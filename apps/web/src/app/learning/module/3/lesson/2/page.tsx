@@ -21,9 +21,6 @@ export default function ModuleThreeLessonTwoPage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: E and O Trigger Flow - Professional Error to Financial Harm to Claim]
-        </div>
 
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">What Triggers E and O Coverage</h2>
@@ -42,9 +39,6 @@ export default function ModuleThreeLessonTwoPage(): JSX.Element {
           <p className="mt-2 text-xs text-slate-500">Source: IRMI professional liability guidance and contractors E and O form structures.</p>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: CGL Trigger vs E and O Trigger Comparison]
-        </div>
 
         <section>
           <h2 className="mb-4 text-xl font-bold text-slate-900">How E and O Triggers Differ from CGL Triggers</h2>

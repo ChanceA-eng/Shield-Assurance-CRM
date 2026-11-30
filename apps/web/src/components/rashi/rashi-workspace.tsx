@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import React, { useEffect, useMemo, useState } from 'react';
 import RashiSheetWorkspace from './rashi-sheet-workspace';
+import { formatRashiDocumentStatus, formatRashiSourceType } from '../../lib/rashi-document-labels';
 
 interface RashiDocument {
   id: string;
@@ -367,7 +368,7 @@ export default function RashiWorkspace({ title, description, scope }: RashiWorks
                         </a>
                       ) : null}
                       <Link href={`/rashi/document/${citation.documentId}` as Route} className="text-cui-primary-strong hover:underline">
-                        Open Key Point
+                        View document
                       </Link>
                     </div>
                   </div>
@@ -376,7 +377,7 @@ export default function RashiWorkspace({ title, description, scope }: RashiWorks
             </div>
           ) : (
             <div className="mt-5 rounded-2xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-4 text-sm leading-6 text-[#475569]">
-              Ask a scoped underwriting question and Rashi will return an answer grounded in your uploaded knowledge with citations.
+              Ask an underwriting question. Rashi uses documents for this topic and includes citations.
             </div>
           )}
         </div>
@@ -395,7 +396,7 @@ export default function RashiWorkspace({ title, description, scope }: RashiWorks
                   form.sourceType === type ? 'bg-cui-text text-white' : 'bg-[#eef3f8] text-cui-text hover:bg-[#dbe8f4]'
                 }`}
               >
-                {type === 'VIDEO_TRANSCRIPT' ? 'Video Link' : type}
+                {type === 'VIDEO_TRANSCRIPT' ? 'Video link' : formatRashiSourceType(type)}
               </button>
             ))}
           </div>
@@ -594,11 +595,23 @@ export default function RashiWorkspace({ title, description, scope }: RashiWorks
         <div className="flex items-center justify-between">
           <div>
             <p className="text-lg font-semibold text-[#081a30]">Recent Uploads</p>
-            <p className="text-sm text-cui-muted">Latest knowledge assets indexed for underwriting answers.</p>
+            <p className="text-sm text-cui-muted">Recent documents available for underwriting reference.</p>
           </div>
         </div>
 
-        {loading ? <p className="mt-4 text-sm text-cui-muted">Loading knowledge documents...</p> : null}
+        {loading ? (
+          <div aria-busy="true" className="mt-4 grid gap-3 lg:grid-cols-2">
+            <p role="status" className="sr-only">Loading knowledge documents</p>
+            {[1, 2].map((item) => (
+              <div key={item} aria-hidden="true" className="animate-pulse rounded-2xl border border-cui-border bg-cui-panel p-4">
+                <div className="h-4 w-2/3 rounded bg-cui-light" />
+                <div className="mt-3 h-3 w-1/3 rounded bg-cui-light" />
+                <div className="mt-5 h-4 w-full rounded bg-cui-light" />
+                <div className="mt-2 h-4 w-4/5 rounded bg-cui-light" />
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         {!loading && documents.length === 0 ? (
           <div className="mt-4 rounded-2xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-4 text-sm text-[#475569]">
@@ -617,15 +630,15 @@ export default function RashiWorkspace({ title, description, scope }: RashiWorks
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <p className="text-sm font-semibold text-[#081a30]">{document.title}</p>
-                    <p className="mt-1 text-xs uppercase tracking-[0.12em] text-cui-muted">{document.sourceType} · {document.status}</p>
+                    <p className="mt-1 text-xs text-cui-muted">{formatRashiSourceType(document.sourceType)} · {formatRashiDocumentStatus(document.status)}</p>
                   </div>
                   <div className="rounded-full bg-[#eef3f8] px-3 py-1 text-xs font-semibold text-cui-text">
                     {document._count?.insights ?? 0} key points
                   </div>
                 </div>
                 <p className="mt-3 text-sm leading-6 text-[#475569]">{document.summary ?? 'Queued for processing.'}</p>
-                <p className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-cui-muted">
-                  Source: {document.sourceType}{document.sourceUrl ? ' · Linked Source Available' : ''}
+                <p className="mt-2 text-xs font-semibold text-cui-muted">
+                  {document.sourceUrl ? 'Source linked' : 'No source linked'}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2 text-xs">
                   {document.carrierName ? <span className="rounded-full bg-[#e8f1fb] px-2.5 py-1 font-semibold text-cui-primary-strong">{document.carrierName}</span> : null}

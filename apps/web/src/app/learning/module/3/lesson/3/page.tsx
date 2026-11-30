@@ -21,9 +21,6 @@ export default function ModuleThreeLessonThreePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: CGL vs E and O Coverage Gap Diagram]
-        </div>
 
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Core Difference: Accident vs Professional Error</h2>
@@ -70,9 +67,6 @@ export default function ModuleThreeLessonThreePage(): JSX.Element {
           <p className="mt-2 text-xs text-slate-500">Sources: ISO CG 00 01 and contractors professional liability form families.</p>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Faulty Workmanship vs Resulting Damage Flow]
-        </div>
 
         <section>
           <h2 className="mb-4 text-xl font-bold text-slate-900">Faulty Workmanship Is the Largest Gap</h2>

@@ -44,7 +44,7 @@ export default function ZoomSettings(): JSX.Element {
     <CardBody className="space-y-3">
       {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
       {notice ? <p role="status" className="text-sm text-cui-success">{notice}</p> : null}
-      {loading ? <p className="text-sm text-cui-muted">Checking Zoom...</p>
+      {loading ? <p className="text-sm text-cui-muted">—</p>
         : status?.connection ? <p className="text-sm">{status.connection.email} - {status.connection.status}</p>
         : <p className="text-sm">{status?.configured ? 'Not connected' : 'Zoom connection is not enabled yet.'}</p>}
       {status?.connection?.last_error ? <p role="alert" className="text-sm text-cui-danger">{status.connection.last_error}</p> : null}

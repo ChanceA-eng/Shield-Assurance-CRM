@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SectionLayout from '../../components/crm/SectionLayout';
 import { isRenewalReviewStatus } from '../../lib/renewal-review';
 
@@ -108,6 +108,8 @@ export default function RenewalsPage(): JSX.Element {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [reviewForm, setReviewForm] = useState<ReviewFormState | null>(null);
   const [policyOptions, setPolicyOptions] = useState<PolicyOption[]>([]);
   const [agencyMembers, setAgencyMembers] = useState<AgencyMember[]>([]);
@@ -115,24 +117,30 @@ export default function RenewalsPage(): JSX.Element {
   const [isSaving, setIsSaving] = useState(false);
 
   const fetchRenewals = async (window: RenewalWindow): Promise<void> => {
+    const version = ++loadVersion.current;
     setLoading(true);
-    setError(null);
-    const res = await fetch(`/api/renewals?window=${window}`, { cache: 'no-store' });
-    if (!res.ok) {
-      const payload = (await res.json().catch(() => ({ message: 'Renewals could not be loaded. Refresh the page to try again.' }))) as { message?: string };
-      setError(payload.message ?? 'Renewals could not be loaded. Refresh the page to try again.');
-      setLoading(false);
-      return;
+    setLoadError(null);
+    try {
+      const res = await fetch(`/api/renewals?window=${window}`, { cache: 'no-store' });
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => ({ message: 'Renewals could not be loaded. Try again.' }))) as { message?: string };
+        throw new Error(payload.message ?? 'Renewals could not be loaded. Try again.');
+      }
+      const data = (await res.json()) as RenewalsResponse;
+      if (version === loadVersion.current) {
+        setRenewals(data.items ?? []);
+        setCounts(data.counts);
+      }
+    } catch (failure) {
+      if (version === loadVersion.current) setLoadError(failure instanceof Error ? failure.message : 'Renewals could not be loaded. Try again.');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
     }
-
-    const data = (await res.json()) as RenewalsResponse;
-    setRenewals(data.items ?? []);
-    setCounts(data.counts);
-    setLoading(false);
   };
 
   useEffect(() => {
     void fetchRenewals(selectedWindow);
+    return () => { loadVersion.current++; };
   }, [selectedWindow]);
 
   const openReview = async (policy: RenewalPolicy): Promise<void> => {
@@ -214,7 +222,7 @@ export default function RenewalsPage(): JSX.Element {
                   : 'border-cui-border bg-white text-cui-muted hover:bg-cui-light'
               }`}
             >
-              {window.label} ({counts[window.value] ?? 0})
+              {window.label}{!loading ? ` (${counts[window.value] ?? 0})` : ''}
             </button>
           ))}
         </div>
@@ -222,14 +230,12 @@ export default function RenewalsPage(): JSX.Element {
 
       <p className="mb-3 text-xs text-cui-muted">Link the issued next term when marking a policy renewed.</p>
       {error ? <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-      {loading ? <div className="text-sm text-cui-muted">Loading renewals...</div> : null}
+      {loadError ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        {loadError} <button type="button" className="underline" onClick={() => void fetchRenewals(selectedWindow)}>Retry</button>
+      </div> : null}
 
-      {!loading ? (
-        <div className="rounded-lg border border-cui-border bg-white shadow-sm">
-          {renewals.length === 0 ? (
-            <div className="p-4 text-sm text-cui-muted">No renewals found for this window.</div>
-          ) : (
-            <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
+            <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
                   <th className="px-3 py-2">Insured</th>
@@ -242,7 +248,8 @@ export default function RenewalsPage(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {renewals.map((policy) => (
+                {loading ? <tr><td colSpan={7} className="h-24 px-3 py-4"><span role="status" className="sr-only">Loading renewals</span></td></tr>
+                  : loadError ? null : renewals.length === 0 ? <tr><td colSpan={7} className="p-4 text-sm text-cui-muted">No renewals found for this window.</td></tr> : renewals.map((policy) => (
                   <React.Fragment key={policy.id}>
                     <tr className="border-t border-cui-light">
                       <td className="px-3 py-2 font-semibold text-cui-primary-strong">{policy.insured_name}</td>
@@ -289,9 +296,7 @@ export default function RenewalsPage(): JSX.Element {
                 ))}
               </tbody>
             </table>
-          )}
         </div>
-      ) : null}
 
       {reviewForm ? (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">

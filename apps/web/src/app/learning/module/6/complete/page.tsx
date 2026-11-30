@@ -9,9 +9,6 @@ export default function ModuleSixCompletePage(): JSX.Element {
           <h1 className="mt-2 text-4xl font-extrabold text-slate-900">Module Complete: Commercial Auto and Hired/Non-Owned Auto Liability</h1>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 6 Completion Badge - Auto Liability Mastery]
-        </div>
 
         <section className="space-y-4">
           <h2 className="text-2xl font-bold text-slate-900">What You Have Mastered</h2>
@@ -48,9 +45,6 @@ export default function ModuleSixCompletePage(): JSX.Element {
             Module 7 transitions to property coverage and inland marine, including tools, equipment, material transit,
             and site-level theft and damage protection strategies.
           </p>
-          <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-            [Image Placeholder: Module 7 Preview - Property Coverage and Inland Marine]
-          </div>
         </section>
 
         <div className="flex flex-col gap-4 pt-10 md:flex-row">

@@ -1,9 +1,9 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import type { WcEntry } from '../src/lib/workers-comp';
 
-test('workers comp review persists, corrects and removes real private API facts without enrolling or sending', async ({ context, settingsOwner }) => {
+ownerTest('workers comp review persists, corrects and removes real private API facts without enrolling or sending', async ({ context, settingsOwner }) => {
   void settingsOwner;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('Supabase QA configuration required.');

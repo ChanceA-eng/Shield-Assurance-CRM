@@ -119,7 +119,7 @@ export default function BuiltInAutomationSettings({ sequences = false }: { seque
     finally { setBusy(false); }
   };
   if (!configuration) return <div>
-    {error ? <p role="alert" className="mb-2 text-sm text-cui-danger">{error}</p> : <p className="text-sm text-cui-muted">Loading settings...</p>}
+    {error ? <p role="alert" className="mb-2 text-sm text-cui-danger">{error}</p> : <p className="text-sm text-cui-muted">—</p>}
     {error ? <button onClick={reload} disabled={busy} className="text-sm font-semibold text-cui-primary underline">Retry loading</button> : null}
   </div>;
   const values = new Map(Object.entries<unknown>(configuration[selected]));
@@ -181,7 +181,7 @@ export default function BuiltInAutomationSettings({ sequences = false }: { seque
             </div>)}
             <p className="text-xs text-cui-muted">Supported subject placeholders: {'{service_type}'} and {'{account_name}'}.</p>
           </fieldset> : null}
-          {notificationsChanged ? <div className="space-y-2 rounded border border-amber-500 bg-amber-50 p-3 text-sm text-amber-950" role="alert">
+          {notificationsChanged ? <div className="space-y-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
             <p className="font-bold">Warning: this changes future agency-wide in-app alerts, including due-task reminders.</p>
             <p>Existing alerts and website-submission requests remain visible. Re-enabling a switch will not replay past alerts.</p>
             <label className="flex items-start gap-2 font-semibold">

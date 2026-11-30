@@ -4,12 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { RecordTarget } from '@crm/shared';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import ConversationTool from './ConversationTool';
+import ConversationMessage from './ConversationMessage';
 
 interface ReplyMessage {
-  id: string; subject: string; sent_at: string; gmail_url?: string | null;
-  metadata?: { attachments?: Array<{ name: string; imported: boolean }> };
+  id: string; direction: string; subject: string; body: string; sent_at: string; gmail_url?: string | null;
+  metadata?: { from?: string; attachments?: Array<{ name: string; imported: boolean }> };
 }
-interface Replies { enabled: boolean; rows?: ReplyMessage[]; next_offset?: number | null }
+interface Replies {
+  enabled: boolean; rows?: ReplyMessage[]; next_offset?: number | null;
+  sender?: { name: string; email: string | null; status: string };
+}
 
 export default function ConversationReplyControl({ target, value, onChange, onDraft, disabled, hasDraft, onBusy }: {
   target: RecordTarget; value: string; onChange: (id: string, subject: string) => void;
@@ -36,7 +40,8 @@ export default function ConversationReplyControl({ target, value, onChange, onDr
   const selected = data?.rows?.find((row) => row.id === value);
   return <ConversationTool label="Reply" title="Reply to an email" selected={Boolean(value)} disabled={disabled}
     onOpen={() => { if (!data && !busy) void load(); }}>
-    <div className="space-y-2">
+    <div role="region" aria-label="Gmail threads" className="space-y-2">
+      {data?.sender ? <p className="text-xs text-cui-muted">Replying from: {data.sender.email ?? data.sender.name}</p> : null}
       {error ? <p role="alert" className="text-xs text-cui-danger">{error}</p> : null}
       {!data && busy ? <p className="text-xs text-cui-muted">Loading emails...</p> : null}
       {data && !data.rows?.length ? <p className="text-xs text-cui-muted">No Gmail thread is available. You can still write a new email below.</p> : null}
@@ -50,8 +55,20 @@ export default function ConversationReplyControl({ target, value, onChange, onDr
           {data.rows.map((row) => <option key={row.id} value={row.id}>{row.subject || '(no subject)'} - {new Date(row.sent_at).toLocaleDateString()}</option>)}
         </select>
       </label> : null}
+      {selected ? <div className="space-y-2 rounded border border-cui-border p-3">
+        <ConversationMessage messageId={selected.id} outbound={selected.direction === 'outbound'} channel="email"
+          subject={selected.subject} body={selected.body} header={<>
+            <span>From: {selected.metadata?.from ?? 'Sender unavailable'}</span>
+            <time dateTime={selected.sent_at}>{new Date(selected.sent_at).toLocaleString()}</time>
+          </>} />
+        {selected.metadata?.attachments?.length ? <ul className="space-y-1 text-xs text-cui-muted">
+          {selected.metadata.attachments.map((file) => <li key={file.name}>
+            {file.name} {file.imported ? '(imported)' : '(not imported)'}
+            {!file.imported && selected.gmail_url ? <> · <a className="text-cui-primary underline" href={selected.gmail_url} target="_blank" rel="noreferrer">View in Gmail</a></> : null}
+          </li>)}
+        </ul> : null}
+      </div> : null}
       {selected?.gmail_url ? <a className="text-xs text-cui-primary underline" href={selected.gmail_url} target="_blank" rel="noreferrer">Open in my Gmail</a> : null}
-      {selected?.metadata?.attachments?.length ? <p className="text-xs text-cui-muted">Attachments: {selected.metadata.attachments.map((file) => file.name).join(', ')}</p> : null}
       {selected ? <button type="button" disabled={busy || disabled} className="rounded border border-cui-primary px-3 py-1.5 text-xs font-semibold text-cui-primary disabled:opacity-50" onClick={() => {
         if (hasDraft && !window.confirm('Replace your current message with an AI reply draft?')) return;
         const attempt = generation.current;

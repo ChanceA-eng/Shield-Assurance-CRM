@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 
 const lead = {
   id: leadId, full_name: 'Campaign fixture contractor', email: 'fixture@example.invalid',
@@ -85,7 +85,7 @@ test('active campaigns retain confirmed pausing while deferred campaigns cannot 
   expect(operations).toBe(0);
 });
 
-test('live campaign API reads installed schema and rejects unauthenticated webhooks', async ({ context, settingsOwner }) => {
+ownerTest('live campaign API reads installed schema and rejects unauthenticated webhooks', async ({ context, settingsOwner }) => {
   void settingsOwner;
   const campaigns = await context.request.get('/api/instantly/campaigns');
   expect(campaigns.status(), await campaigns.text()).toBe(200);

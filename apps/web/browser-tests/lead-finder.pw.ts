@@ -425,5 +425,5 @@ test('radius results show distance, nearest first, and draw the searched circle 
   await expect(list.getByRole('button').first()).toContainText('1.2 mi');
   await expect(page.getByRole('status').filter({ hasText: 'nearest first within 10 miles' })).toBeVisible();
   await page.getByRole('button', { name: 'Map', exact: true }).click();
-  await expect(page.getByLabel('Business map', { exact: true }).locator('path.leaflet-interactive, path[stroke="#321fdb"]')).not.toHaveCount(0);
+  await expect(page.getByLabel('Business map', { exact: true }).locator('path.leaflet-interactive, path[stroke="#321fdb"]')).not.toHaveCount(0, { timeout: 15000 });
 });

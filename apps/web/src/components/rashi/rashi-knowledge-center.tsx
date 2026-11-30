@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { Route } from 'next';
 import React, { useEffect, useMemo, useState } from 'react';
+import { formatRashiSourceType } from '../../lib/rashi-document-labels';
 
 interface KnowledgeAsset {
   id: string;
@@ -27,10 +28,10 @@ function formatSourceDate(value: string): string {
 }
 
 function typeBadgeClasses(type: string): string {
-  if (type === 'video') return 'bg-rose-50 text-rose-700';
-  if (type === 'pdf') return 'bg-sky-50 text-sky-700';
-  if (type === 'manual') return 'bg-amber-50 text-amber-700';
-  return 'bg-slate-100 text-slate-700';
+  if (type === 'video') return 'bg-cui-danger/10 text-cui-danger';
+  if (type === 'pdf') return 'bg-cui-info/10 text-cui-info';
+  if (type === 'manual') return 'bg-cui-warning/15 text-cui-text';
+  return 'bg-cui-light text-cui-muted';
 }
 
 export default function RashiKnowledgeCenter(): JSX.Element {
@@ -38,8 +39,10 @@ export default function RashiKnowledgeCenter(): JSX.Element {
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
+    let active = true;
     const loadAssets = async (): Promise<void> => {
       setLoading(true);
       setError(null);
@@ -47,20 +50,21 @@ export default function RashiKnowledgeCenter(): JSX.Element {
       try {
         const response = await fetch('/api/assets/list', { cache: 'no-store' });
         if (!response.ok) {
-          throw new Error('Assets could not be loaded. Refresh the page to try again.');
+          throw new Error('Assets could not be loaded. Try again.');
         }
 
         const payload = (await response.json()) as { assets?: KnowledgeAsset[] };
-        setAssets(payload.assets ?? []);
-      } catch {
-        setError('Could not load Knowledge Center assets.');
+        if (active) setAssets(payload.assets ?? []);
+      } catch (failure) {
+        if (active) setError(failure instanceof Error ? failure.message : 'Knowledge Center assets could not be loaded.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     void loadAssets();
-  }, []);
+    return () => { active = false; };
+  }, [loadAttempt]);
 
   const filteredAssets = useMemo(() => {
     if (selectedFilter === 'all') {
@@ -71,87 +75,91 @@ export default function RashiKnowledgeCenter(): JSX.Element {
   }, [assets, selectedFilter]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 bg-white">
-      <section className="mb-2 flex items-center justify-between border-b border-gray-100 pb-5">
+    <div className="space-y-5">
+      <section className="flex flex-wrap items-center justify-between gap-4 border-b border-cui-border pb-5">
         <div>
-          <h2 className="text-2xl font-bold text-gray-950">Knowledge Center</h2>
-          <p className="mt-0.5 text-xs text-gray-500">Firm wide underwriting assets, guidelines, and manuals.</p>
+          <h2 className="text-2xl font-bold text-cui-text">Knowledge Center</h2>
+          <p className="mt-0.5 text-sm text-cui-muted">Browse underwriting references and training materials.</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-        <Link href={'/rashi/carrier-appetite' as Route} className="rounded border border-cui-primary px-3 py-1.5 text-xs font-semibold text-cui-primary">
-          Review Carrier Appetite
-        </Link>
-        <Link
-          href={'/rashi/knowledge' as Route}
-          className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-gray-800"
-        >
-          Open Knowledge Manager & Sheets
-        </Link>
+          <Link href={'/rashi/carrier-appetite' as Route} className="crm-button">Carrier Appetite</Link>
+          <Link href={'/rashi/knowledge' as Route} className="crm-button-primary">Knowledge Manager</Link>
         </div>
       </section>
 
       <section className="space-y-6">
-        <div className="flex flex-wrap gap-2 border-b border-gray-100 pb-3 text-xs">
+        <div className="crm-tabs max-w-full" role="group" aria-label="Knowledge asset type">
             <button
               type="button"
+              aria-pressed={selectedFilter === 'all'}
               onClick={() => setSelectedFilter('all')}
-              className={`rounded-full px-3 py-1 font-medium ${selectedFilter === 'all' ? 'bg-gray-950 text-white' : 'text-gray-500 hover:bg-gray-50'}`}
+              className="crm-tab"
             >
               All Assets
             </button>
             <button
               type="button"
+              aria-pressed={selectedFilter === 'carrier_appetite'}
               onClick={() => setSelectedFilter('carrier_appetite')}
-              className={`rounded-full px-3 py-1 font-medium ${selectedFilter === 'carrier_appetite' ? 'bg-gray-950 text-white' : 'text-gray-500 hover:bg-gray-50'}`}
+              className="crm-tab"
             >
               Carrier Appetites
             </button>
             <button
               type="button"
+              aria-pressed={selectedFilter === 'state_manual'}
               onClick={() => setSelectedFilter('state_manual')}
-              className={`rounded-full px-3 py-1 font-medium ${selectedFilter === 'state_manual' ? 'bg-gray-950 text-white' : 'text-gray-500 hover:bg-gray-50'}`}
+              className="crm-tab"
             >
               State Manuals
             </button>
             <button
               type="button"
+              aria-pressed={selectedFilter === 'training_video'}
               onClick={() => setSelectedFilter('training_video')}
-              className={`rounded-full px-3 py-1 font-medium ${selectedFilter === 'training_video' ? 'bg-gray-950 text-white' : 'text-gray-500 hover:bg-gray-50'}`}
+              className="crm-tab"
             >
               Training Videos
             </button>
         </div>
 
-        {loading ? <p className="text-sm text-gray-500">Loading assets...</p> : null}
-        {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+        {error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cui-danger/30 bg-cui-danger/5 px-4 py-3 text-sm text-cui-danger">
+          <span>{error}</span>
+          <button type="button" className="font-semibold underline" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry assets</button>
+        </div> : null}
+
+        {loading ? <div aria-busy="true" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <span role="status" className="sr-only">Loading assets</span>
+          {[0, 1, 2].map((row) => <div key={row} aria-hidden="true" className="h-36 animate-pulse rounded-xl border border-cui-border bg-cui-panel" />)}
+        </div> : null}
 
         {!loading && !error ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {filteredAssets.map((asset) => (
               <div
                 key={asset.id}
-                className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 transition-all hover:border-gray-300"
+                className="flex flex-col justify-between rounded-xl border border-cui-border bg-cui-panel p-4 shadow-card transition-shadow hover:shadow-panel"
               >
                 <div>
                   <div className="mb-2 flex items-center justify-between">
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${typeBadgeClasses(asset.type)}`}>
-                      {asset.type}
+                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${typeBadgeClasses(asset.type)}`}>
+                      {formatRashiSourceType(asset.type)}
                     </span>
-                    <span className={`text-[10px] font-medium ${asset.indexed ? 'text-emerald-600' : 'text-gray-400'}`}>
-                      {asset.indexed ? 'Indexed' : 'Pending'}
+                    <span className={`text-[10px] font-medium ${asset.indexed ? 'text-cui-success' : 'text-cui-muted'}`}>
+                      {asset.indexed ? 'Ready' : 'Not ready'}
                     </span>
                   </div>
-                  <h3 className="truncate text-sm font-semibold text-gray-950">{asset.title}</h3>
-                  <p className="mt-0.5 text-xs text-gray-500">
+                  <h3 className="truncate text-sm font-semibold text-cui-text">{asset.title}</h3>
+                  <p className="mt-0.5 text-xs text-cui-muted">
                     {asset.sourcePublishedAt ? `Reported publication date ${formatSourceDate(asset.sourcePublishedAt)}` : 'Source publication date not recorded'}
                   </p>
-                  <p className="mt-0.5 text-xs text-gray-400">Updated {formatDate(asset.updatedAt)}</p>
+                  <p className="mt-0.5 text-xs text-cui-muted">Updated {formatDate(asset.updatedAt)}</p>
                 </div>
 
                 <Link
                   href={`/rashi/document/${asset.id}` as Route}
-                  className="mt-4 inline-block text-left text-xs font-medium text-blue-600 hover:underline"
+                  className="mt-4 inline-block text-left text-xs font-medium text-cui-primary-strong hover:underline"
                 >
                   View Document
                 </Link>
@@ -161,7 +169,7 @@ export default function RashiKnowledgeCenter(): JSX.Element {
         ) : null}
 
         {!loading && !error && filteredAssets.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 text-sm text-gray-600">
+          <div className="rounded-xl border border-dashed border-cui-border bg-cui-panel p-4 text-sm text-cui-muted">
             No assets found for this filter yet.
           </div>
         ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SectionLayout from '../../components/crm/SectionLayout';
 
 interface Claim {
@@ -49,6 +49,8 @@ export default function ClaimsPage(): JSX.Element {
   const [policies, setPolicies] = useState<PolicyOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [showNewClaim, setShowNewClaim] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -65,19 +67,19 @@ export default function ClaimsPage(): JSX.Element {
   });
 
   const fetchClaims = async (): Promise<void> => {
+    const version = ++loadVersion.current;
     setLoading(true);
-    setError(null);
-
-    const res = await fetch(`/api/claims?status=${statusFilter}`, { cache: 'no-store' });
-    if (!res.ok) {
-      setError('Claims could not be loaded. Refresh the page to try again.');
-      setLoading(false);
-      return;
+    setLoadError(null);
+    try {
+      const res = await fetch(`/api/claims?status=${statusFilter}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Claims could not be loaded. Try again.');
+      const data = (await res.json()) as Claim[];
+      if (version === loadVersion.current) setClaims(data);
+    } catch {
+      if (version === loadVersion.current) setLoadError('Claims could not be loaded. Try again.');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
     }
-
-    const data = (await res.json()) as Claim[];
-    setClaims(data);
-    setLoading(false);
   };
 
   const fetchPolicies = async (): Promise<void> => {
@@ -89,6 +91,7 @@ export default function ClaimsPage(): JSX.Element {
 
   useEffect(() => {
     void fetchClaims();
+    return () => { loadVersion.current++; };
   }, [statusFilter]);
 
   useEffect(() => {
@@ -191,11 +194,10 @@ export default function ClaimsPage(): JSX.Element {
         </button>
       </div>
 
-      {error ? <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-      {loading ? <div className="text-sm text-cui-muted">Loading claims...</div> : null}
+      {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
+      {loadError ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{loadError} <button type="button" className="underline" onClick={() => void fetchClaims()}>Retry</button></div> : null}
 
-      {!loading ? (
-        <div className="rounded-lg border border-cui-border bg-white shadow-sm">
+        <div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-cui-light px-3 py-2">
             <p className="text-xs text-cui-muted">Claim updates are recorded with agent and timestamp.</p>
             <select
@@ -210,10 +212,7 @@ export default function ClaimsPage(): JSX.Element {
               <option value="all">All claims</option>
             </select>
           </div>
-          {claims.length === 0 ? (
-            <div className="p-4 text-sm text-cui-muted">No claims found for this filter.</div>
-          ) : (
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
                   <th className="px-3 py-2">Insured</th>
@@ -225,7 +224,8 @@ export default function ClaimsPage(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {claims.map((claim) => (
+                {loading ? <tr><td colSpan={6} className="h-24 px-3 py-4"><span role="status" className="sr-only">Loading claims</span></td></tr>
+                  : loadError ? null : claims.length === 0 ? <tr><td colSpan={6} className="p-4 text-sm text-cui-muted">No claims found for this filter.</td></tr> : claims.map((claim) => (
                   <React.Fragment key={claim.id}>
                   <tr className="border-t border-cui-light">
                     <td className="px-3 py-2 font-semibold text-cui-primary-strong">{claim.policies?.insured_name ?? claim.clients?.full_name ?? '--'}</td>
@@ -271,9 +271,7 @@ export default function ClaimsPage(): JSX.Element {
                 ))}
               </tbody>
             </table>
-          )}
         </div>
-      ) : null}
 
       {showNewClaim ? (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">

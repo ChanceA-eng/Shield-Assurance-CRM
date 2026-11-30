@@ -9,9 +9,6 @@ export default function ModuleFiveCompletePage(): JSX.Element {
           <h1 className="mt-2 text-4xl font-extrabold text-slate-900">Module Complete: Workers Compensation and Employer Liability</h1>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 5 Completion Badge - Workers Compensation and Employer Liability Mastery]
-        </div>
 
         <section className="space-y-4">
           <h2 className="text-2xl font-bold text-slate-900">What You Have Mastered</h2>
@@ -48,9 +45,6 @@ export default function ModuleFiveCompletePage(): JSX.Element {
             Module 6 advances into commercial auto and hired/non-owned auto liability,
             including employee vehicle exposure patterns in contractor operations.
           </p>
-          <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-            [Image Placeholder: Module 6 Preview - Commercial Auto and Hired/Non-Owned Auto Liability]
-          </div>
         </section>
 
         <div className="flex flex-col gap-4 pt-10 md:flex-row">

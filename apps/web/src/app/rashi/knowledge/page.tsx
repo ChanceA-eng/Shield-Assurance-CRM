@@ -19,7 +19,7 @@ export default function RashiKnowledgePage(): JSX.Element {
 
         <RashiWorkspace
           title="Rashi Knowledge Center"
-          description="Manage ingestion, scoped tags, and knowledge assets for underwriting retrieval."
+          description="Manage the documents and source details that support Rashi's answers."
         />
         <Link href={'/rashi/policy-review' as Route} className="inline-flex text-sm font-semibold text-cui-primary">
           Review de-identified policy wording

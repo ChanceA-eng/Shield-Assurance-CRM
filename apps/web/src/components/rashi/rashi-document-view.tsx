@@ -5,6 +5,7 @@ import type { Route } from 'next';
 import React, { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { formatRashiDocumentStatus, formatRashiSourceType } from '../../lib/rashi-document-labels';
 
 interface DocumentInsight {
   id: string;
@@ -97,6 +98,7 @@ const quickActions: Array<{ id: QuickActionId; label: string; prompt: string }> 
 export default function RashiDocumentView({ documentId }: { documentId: string }): JSX.Element {
   const [document, setDocument] = useState<KnowledgeDocument | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [querying, setQuerying] = useState(false);
   const [reingesting, setReingesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +107,7 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
   const [attachingFile, setAttachingFile] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const loadDocument = async (): Promise<void> => {
       setLoading(true);
       setError(null);
@@ -113,21 +116,22 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
         const response = await fetch(`/api/rashi/documents/${documentId}`, { cache: 'no-store' });
         if (!response.ok) {
           const payload = (await response.json().catch(() => ({ message: 'Document could not be loaded. Refresh the page to try again.' }))) as { message?: string };
-          setError(payload.message ?? 'Document could not be loaded. Refresh the page to try again.');
+          if (active) setError(payload.message ?? 'Document could not be loaded. Refresh the page to try again.');
           return;
         }
 
         const payload = (await response.json()) as KnowledgeDocument;
-        setDocument(payload);
+        if (active) setDocument(payload);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : 'Document could not be loaded. Refresh the page to try again.');
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Document could not be loaded. Refresh the page to try again.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     void loadDocument();
-  }, [documentId]);
+    return () => { active = false; };
+  }, [documentId, loadAttempt]);
 
   const runQuickAction = async (action: QuickActionId, actionPrompt: string): Promise<void> => {
     setQuerying(true);
@@ -187,8 +191,8 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
       });
 
       if (!response.ok) {
-        const payload = (await response.json().catch(() => ({ message: 'Failed to re-ingest document.' }))) as { message?: string };
-        setError(payload.message ?? 'Failed to re-ingest document.');
+        const payload = (await response.json().catch(() => ({ message: 'Document could not be reprocessed.' }))) as { message?: string };
+        setError(payload.message ?? 'Document could not be reprocessed.');
         return;
       }
 
@@ -198,7 +202,7 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
         setDocument(payload);
       }
     } catch (reingestError) {
-      setError(reingestError instanceof Error ? reingestError.message : 'Failed to re-ingest document.');
+      setError(reingestError instanceof Error ? reingestError.message : 'Document could not be reprocessed.');
     } finally {
       setReingesting(false);
     }
@@ -279,11 +283,33 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
   };
 
   if (loading) {
-    return <div className="text-sm text-cui-muted">Loading document...</div>;
+    return (
+      <div aria-busy="true" className="space-y-5">
+        <p role="status" className="sr-only">Loading document</p>
+        <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-4 border-b border-cui-border pb-4">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="h-4 w-12 animate-pulse rounded bg-cui-light" />
+            <div className="h-6 w-1/3 animate-pulse rounded bg-cui-light" />
+            <div className="hidden h-8 w-40 animate-pulse rounded bg-cui-light sm:block" />
+          </div>
+          <div className="h-6 w-28 animate-pulse rounded-full bg-cui-light" />
+        </div>
+        <div aria-hidden="true" className="grid min-h-96 gap-5 lg:grid-cols-2">
+          <div className="animate-pulse rounded-xl border border-cui-border bg-cui-panel" />
+          <div className="space-y-4">
+            <div className="h-32 animate-pulse rounded-xl border border-cui-border bg-cui-panel" />
+            <div className="h-56 animate-pulse rounded-xl border border-cui-border bg-cui-panel" />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (error) {
-    return <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>;
+    return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cui-danger/30 bg-cui-danger/5 px-4 py-3 text-sm text-cui-danger">
+      <span>{error}</span>
+      <button type="button" className="shrink-0 font-semibold underline" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry document</button>
+    </div>;
   }
 
   if (!document) {
@@ -295,19 +321,19 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
   const isVideo = isVideoAsset(document.sourceType, embeddedSourceUrl);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-7xl flex-col space-y-6 bg-white p-6">
-      <header className="flex items-center justify-between border-b border-gray-100 pb-4">
-        <div className="flex items-center gap-3">
+    <div className="mx-auto flex min-h-full w-full max-w-7xl flex-col gap-6">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-cui-border pb-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Link
             href={'/rashi' as Route}
-            className="text-sm font-medium text-gray-400 transition-colors hover:text-gray-900"
+            className="text-sm font-medium text-cui-muted transition-colors hover:text-cui-text"
             title="Back to Knowledge Center"
           >
             ← Back
           </Link>
-          <span className="text-gray-200">|</span>
-          <h2 className="text-xl font-bold text-gray-900">{document.title}</h2>
-          <div className="text-xs text-gray-500">
+          <span className="text-cui-border">|</span>
+          <h2 className="min-w-0 break-words text-xl font-bold text-cui-text">{document.title}</h2>
+          <div className="text-xs text-cui-muted">
             <p>{document.sourcePublishedAt
               ? `Reported publication date ${formatSourceDate(document.sourcePublishedAt)}`
               : 'Source publication date not recorded'}</p>
@@ -316,33 +342,33 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-gray-100 px-2 py-0.5 text-xs font-semibold uppercase text-gray-700">
-            {document.sourceType}
+          <span className="rounded-lg bg-cui-light px-2 py-0.5 text-xs font-semibold uppercase text-cui-muted">
+            {formatRashiSourceType(document.sourceType)}
           </span>
           <span className={`rounded px-2 py-0.5 text-xs font-semibold ${statusBadgeClassName(document.status)}`}>
-            Status: {document.status}
+            {formatRashiDocumentStatus(document.status)}
           </span>
         </div>
       </header>
 
       <section className="grid min-h-[650px] flex-1 grid-cols-1 gap-8 lg:grid-cols-2">
-        <div className="flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
-          <div className="flex items-center justify-between border-b border-gray-100 bg-white p-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Attached Source Asset</span>
+        <div className="flex h-full flex-col overflow-hidden rounded-xl border border-cui-border bg-cui-panel">
+          <div className="flex items-center justify-between border-b border-cui-border bg-cui-panel p-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-cui-muted">Source file</span>
             {document.sourceUrl ? (
               <a
                 href={document.sourceUrl}
                 download
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs font-medium text-blue-600 hover:underline"
+                className="text-xs font-medium text-cui-primary-strong hover:underline"
               >
-                Download Original File
+                Download source file
               </a>
             ) : null}
           </div>
 
-          <div className="h-full min-h-[600px] flex-1 bg-gray-100">
+          <div className="h-full min-h-[600px] flex-1 bg-cui-light">
             {embeddedSourceUrl ? (
               isVideo ? (
                 <video src={embeddedSourceUrl} controls className="h-full max-h-[600px] w-full bg-black" />
@@ -355,10 +381,10 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
                 />
               )
             ) : (
-              <div className="flex h-full flex-col items-center justify-center p-6 text-center text-sm text-gray-400">
-                <p className="font-medium text-gray-500">No source file bound to this reference.</p>
-                <label className="mt-2 cursor-pointer text-xs font-semibold text-blue-600 hover:underline">
-                  {attachingFile ? 'Attaching file...' : 'Attach Original PDF File'}
+              <div className="flex h-full flex-col items-center justify-center p-6 text-center text-sm text-cui-muted">
+                <p className="font-medium text-cui-text">No source file is attached.</p>
+                <label className="mt-2 cursor-pointer text-xs font-semibold text-cui-primary-strong hover:underline">
+                  {attachingFile ? 'Attaching file...' : 'Attach PDF source'}
                   <input
                     type="file"
                     accept=".pdf"
@@ -374,7 +400,7 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
                   />
                 </label>
                 {document.status === 'FAILED' ? (
-                  <p className="mt-2 text-xs text-rose-600">{document.errorMessage ?? 'Asset parsing failed. Re-ingest after updating the source.'}</p>
+                  <p className="mt-2 text-xs text-cui-danger">{document.errorMessage ?? 'Processing failed. Update the source file, then try again.'}</p>
                 ) : null}
               </div>
             )}
@@ -382,8 +408,8 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
         </div>
 
         <div className="flex flex-col space-y-6">
-          <div className="rounded-xl border border-gray-200 bg-white p-5">
-            <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-gray-400">Underwriting Actions</h3>
+          <div className="rounded-xl border border-cui-border bg-cui-panel p-5 shadow-card">
+            <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-cui-muted">Underwriting Actions</h3>
             <div className="grid grid-cols-2 gap-2">
               {quickActions.map((action) => (
                 <button
@@ -391,41 +417,41 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
                   type="button"
                   onClick={() => void runQuickAction(action.id, action.prompt)}
                   disabled={querying || reingesting}
-                  className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-left text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-lg border border-cui-border bg-cui-panel p-2.5 text-left text-xs font-medium text-cui-text transition-colors hover:bg-cui-light disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {querying && activeAction === action.id ? 'Running...' : action.label}
                 </button>
               ))}
             </div>
-            <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
-              <span>{document.insights.length} indexed key points</span>
+            <div className="mt-3 flex items-center justify-between text-xs text-cui-muted">
+              <span>{document.insights.length} key points</span>
               <button
                 type="button"
                 onClick={() => void handleReingest()}
                 disabled={reingesting || querying}
-                className="font-semibold text-blue-600 hover:underline disabled:cursor-not-allowed disabled:text-gray-400"
+                className="font-semibold text-cui-primary-strong hover:underline disabled:cursor-not-allowed disabled:text-cui-muted"
               >
-                {reingesting ? 'Re-ingesting...' : 'Re-generate'}
+                {reingesting ? 'Reprocessing...' : 'Reprocess document'}
               </button>
             </div>
           </div>
 
           {activeActionResult ? (
-            <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-              <div className="mb-4 border-b border-gray-100 pb-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">
+            <div className="rounded-xl border border-cui-border bg-cui-panel p-5 shadow-card">
+              <div className="mb-4 border-b border-cui-border pb-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-cui-muted">
                   {activeActionResult.label || 'Analysis'}
                 </h3>
               </div>
 
-              <div className="space-y-3 text-sm leading-relaxed text-gray-700">
+              <div className="space-y-3 text-sm leading-relaxed text-cui-text">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={{
                     p: ({ children }) => <p className="my-1 whitespace-pre-wrap">{children}</p>,
                     ul: ({ children }) => <ul className="list-disc space-y-1 pl-4">{children}</ul>,
                     li: ({ children }) => <li className="my-1">{children}</li>,
-                    strong: ({ children }) => <strong className="rounded-lg bg-yellow-50 px-1 font-bold text-gray-950">{children}</strong>,
+                    strong: ({ children }) => <strong className="rounded-lg bg-cui-warning/10 px-1 font-bold text-cui-text">{children}</strong>,
                   }}
                 >
                   {activeActionResult.answer}
@@ -433,9 +459,9 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
               </div>
 
               {activeActionResult.citations.length > 0 ? (
-                <div className="mt-3 space-y-2 border-t border-blue-100 pt-3">
+                <div className="mt-3 space-y-2 border-t border-cui-border pt-3">
                   {activeActionResult.citations.map((citation) => (
-                    <p key={`${citation.documentId}-${citation.insightIndex}`} className="text-xs font-medium text-blue-700">
+                    <p key={`${citation.documentId}-${citation.insightIndex}`} className="text-xs font-medium text-cui-primary-strong">
                       {citation.documentTitle}
                     </p>
                   ))}
@@ -444,18 +470,17 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
             </div>
           ) : null}
 
-          <div className="flex flex-1 flex-col rounded-xl border border-gray-200 bg-white p-5">
+          <div className="flex flex-1 flex-col rounded-xl border border-cui-border bg-cui-panel p-5 shadow-card">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">Indexed Document Text</h3>
-              <span className="text-[10px] font-medium text-gray-400">Source Text Context</span>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-cui-muted">Document text</h3>
             </div>
 
-            <div className="max-h-[380px] flex-1 space-y-3 overflow-y-auto pr-2 text-xs leading-relaxed text-gray-600">
+            <div className="max-h-[380px] flex-1 space-y-3 overflow-y-auto pr-2 text-xs leading-relaxed text-cui-text">
               <div className="space-y-2 pt-1">
                 {document.insights.map((insight) => (
-                  <div key={insight.id} className="rounded-lg border border-gray-100 bg-gray-50 p-2.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Key Point {insight.insightIndex + 1}</p>
-                    <p className="mt-1 leading-relaxed text-gray-700">{insight.content}</p>
+                  <div key={insight.id} className="rounded-lg border border-cui-border bg-cui-panel p-2.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-cui-muted">Key Point {insight.insightIndex + 1}</p>
+                    <p className="mt-1 leading-relaxed text-cui-text">{insight.content}</p>
                   </div>
                 ))}
               </div>

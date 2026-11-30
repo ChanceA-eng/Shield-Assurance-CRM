@@ -1,6 +1,8 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
+import { test as publicTest } from '@playwright/test';
 
-test('Google Calendar replaces Zoom in account settings and new bookings', async ({ page }) => {
+ownerTest('Google Calendar replaces Zoom in account settings and new bookings', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   await page.goto('/account?tab=signature');
   await expect(page.getByRole('button', { name: 'Connect Google Calendar', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect Zoom', exact: true })).toHaveCount(0);
@@ -14,7 +16,8 @@ test('Google Calendar replaces Zoom in account settings and new bookings', async
   await expect(meetingType.locator('option[value="zoom"]')).toHaveCount(0);
 });
 
-test('existing Zoom appointments retain meeting type through reschedule and cancellation', async ({ page, data }) => {
+ownerTest('existing Zoom appointments retain meeting type through reschedule and cancellation', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   const existing = { id: 'ac753cd3-cd0d-423b-a30e-66d2709d0d5e', title: 'Zoom quote review', subject: 'Zoom quote review',
     event_date: '2030-01-15', event_time: '10:30', all_day: false, status: 'scheduled', meeting_type: 'zoom',
     duration_minutes: 30, related_type: 'lead', related_id: leadId, updated_at: data.stamp() };
@@ -36,7 +39,7 @@ test('existing Zoom appointments retain meeting type through reschedule and canc
   expect(data.events[0]).toMatchObject({ meeting_type: 'zoom', status: 'cancelled', event_date: '2030-01-16' });
 });
 
-test('public Zoom appointment shows only the attendee link and hides it after cancellation', async ({ page }) => {
+publicTest('public Zoom appointment shows only the attendee link and hides it after cancellation', async ({ page }) => {
   const token = 'Z'.repeat(43), updates: unknown[] = [];
   let appointment = { id: 'public-zoom', subject: 'Quote review', event_date: '2030-01-15', event_time: '10:30', all_day: false, status: 'scheduled',
     meeting_type: 'zoom', duration_minutes: 30, location: null, google_meet_url: null,
@@ -94,7 +97,7 @@ test('uncertain Zoom creation requires explicit confirmation and preserves visib
   expect(bodies).toEqual([{ confirm_zoom_not_created: true, expected_revision: 3 }]);
 });
 
-test('real Zoom status and unavailable setup are honest without modifying Google or sending outreach', async ({ context, settingsOwner }) => {
+ownerTest('real Zoom status and unavailable setup are honest without modifying Google or sending outreach', async ({ context, settingsOwner }) => {
   void settingsOwner;
   const response = await context.request.get('/api/zoom');
   expect(response.status()).toBe(200);

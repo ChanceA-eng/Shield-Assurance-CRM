@@ -1,4 +1,24 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
+
+ownerTest('task loading failures do not look like an empty task list', async ({ settingsOwner, page }) => {
+  void settingsOwner;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let fail = true;
+  await page.route((url) => url.pathname === '/api/tasks' && url.searchParams.has('include'), async (route) => {
+    await pending;
+    await route.fulfill(fail ? { status: 503, json: { message: 'Task list unavailable.' } } : { json: [] });
+  });
+  await page.goto('/tasks');
+  await expect(page.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
+  release();
+  await expect(page.getByRole('alert').filter({ hasText: 'Task list unavailable.' })).toBeVisible();
+  await expect(page.getByText('No saved tasks')).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Refresh tasks' }).click();
+  await expect(page.getByText('No saved tasks')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open (0)', exact: true })).toBeVisible();
+});
 
 test('legacy Workday opens Tasks with one copy of each task, assignment and completed/reopen', async ({ page, data }) => {
   await page.goto('/workday');
@@ -59,15 +79,18 @@ test('Tasks no longer loads a second work queue or duplicates converted website 
 });
 
 test('automated service tasks open their actual request rather than another task screen', async ({ page, data }) => {
-  data.tasks[0].action_href = '/clients/test-account?context_type=claim&context_id=test-claim';
+  const claimId = '168413e9-a6a4-4dff-a8bf-8f8df83dace6';
+  data.tasks[0].action_href = `/clients/${data.account.id}?context_type=claim&context_id=${claimId}`;
   data.tasks[0].action_category = 'service';
-  await page.route('**/clients/test-account?context_type=claim&context_id=test-claim', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<html><body><h1>Selected claim</h1></body></html>' }));
+  await page.route('**/api/clients/*/context?*', (route) => route.fulfill({
+    json: { record: { id: claimId, claim_number: 'Selected claim' } },
+  }));
   await page.goto('/tasks');
   await expect(page.getByText('Service request', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Open Leo Example', exact: true }).click();
-  await expect(page).toHaveURL(/\/clients\/test-account\?context_type=claim&context_id=test-claim/);
-  await expect(page.getByRole('heading', { name: 'Selected claim', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/clients/${data.account.id}\\?context_type=claim&context_id=${claimId}`));
+  await expect(page.getByRole('heading', { name: 'Selected claim record', exact: true })).toBeVisible();
+  await expect(page.getByText('Selected claim', { exact: true })).toBeVisible();
 });
 
 test('Dashboard shows metrics and charts instead of a second task list or intake action desk', async ({ page, data }) => {

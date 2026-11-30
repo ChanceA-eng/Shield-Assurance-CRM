@@ -9,9 +9,6 @@ export default function ModuleSevenCompletePage(): JSX.Element {
           <h1 className="mt-2 text-4xl font-extrabold text-slate-900">Module Complete: Property Coverage and Inland Marine</h1>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 7 Completion Badge - Property and Inland Marine Mastery]
-        </div>
 
         <section className="space-y-4">
           <h2 className="text-2xl font-bold text-slate-900">What You Have Mastered</h2>
@@ -48,9 +45,6 @@ export default function ModuleSevenCompletePage(): JSX.Element {
             Module 8 moves into Builder's Risk / Course of Construction,
             including project property exposure, delay impact, and construction-phase coverage structure.
           </p>
-          <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-            [Image Placeholder: Module 8 Preview - Builder's Risk and Course of Construction]
-          </div>
         </section>
 
         <div className="flex flex-col gap-4 pt-10 md:flex-row">

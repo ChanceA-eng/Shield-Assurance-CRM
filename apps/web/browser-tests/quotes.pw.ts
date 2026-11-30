@@ -1,7 +1,7 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 import type { QuoteHistoryEntry } from '../src/lib/quote-options';
 
-test('manual quotes save multiple options, retain failed drafts across tabs and do not establish coverage', async ({ page, data }) => {
+ownerTest('manual quotes save multiple options, retain failed drafts across tabs and do not establish coverage', async ({ page, data }) => {
   const quotes: Array<Record<string, unknown>> = [];
   const saves: Array<Record<string, unknown>> = [];
   let fail = true;
@@ -43,7 +43,7 @@ test('manual quotes save multiple options, retain failed drafts across tabs and 
 });
 
 for (const workspace of ['account', 'lead'] as const) {
-    test(`${workspace} quote history loads on demand, preserves revisions and retries older pages without losing an edit draft`, async ({ page, data }) => {
+    (workspace === 'lead' ? ownerTest : test)(`${workspace} quote history loads on demand, preserves revisions and retries older pages without losing an edit draft`, async ({ page, data }) => {
       const quote = { id: '39ea3a88-b8e1-4b4f-af28-08c1e5f79c53', client_id: data.account.id, lead_id: leadId,
         carrier: 'Revision Carrier', line_of_business: 'Auto', premium: 1500, effective_date: '2026-11-02', expiration_date: '2027-11-02',
         limits: 'Current limits', deductibles: 'Current deductible', notes: 'Current notes', status: 'accepted' as const,

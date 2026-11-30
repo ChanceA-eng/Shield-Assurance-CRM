@@ -33,7 +33,8 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['Manrope', 'Segoe UI', 'sans-serif'],
+        sans: ['var(--font-body)', 'Segoe UI', 'sans-serif'],
+        display: ['var(--font-display)', 'Segoe UI', 'sans-serif'],
       },
       boxShadow: {
         panel: '0 14px 40px rgba(15, 31, 45, 0.12)',

@@ -23,19 +23,18 @@ export default function SectionLayout({ title, children }: { title: string; chil
 
   return (
     <div className="flex min-h-full min-w-0 flex-col" data-crm-page>
-      <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-cui-border bg-cui-panel px-4 py-4 md:px-6">
-        <span className="h-7 w-1 rounded-full bg-cui-primary" aria-hidden="true" />
-        <h1 className="min-w-0 flex-1 text-2xl font-bold tracking-tight text-cui-text">{title}</h1>
-        {onModuleRoute ? (
+      {!onModuleRoute ? <h1 className="sr-only">{title}</h1> : null}
+      {onModuleRoute ? (
+        <div className="flex justify-end px-4 pt-4 md:px-6">
           <Link
             href={exitHref as Route}
             className="crm-button-danger"
           >
             Exit
           </Link>
-        ) : null}
-      </header>
-      <main className="flex-1 p-4 md:p-6">{children}</main>
+        </div>
+      ) : null}
+      <div className="flex-1 p-4 md:p-6">{children}</div>
     </div>
   );
 }

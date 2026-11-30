@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { agencyDateTimeInput } from '../src/lib/agency-time';
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest, test, expect, leadId } from './workspace-fixtures';
 
-test('lead composer schedules with agency time, retains failed drafts and cancels without sending', async ({ page }) => {
+ownerTest('lead composer schedules with agency time, retains failed drafts and cancels without sending', async ({ page }) => {
   let queued = false, fail = true, requestId = '', sends = 0;
   await page.route('**/api/communication-log', async (route) => {
     if (route.request().method() === 'POST') sends++;
@@ -154,8 +154,10 @@ test('real synthetic lead, account and unmatched queues persist and cancel witho
   const lead = randomUUID(), id = randomUUID(), endpoint = `/api/leads/${lead}/scheduled-messages`;
   const account = randomUUID(), accountSchedule = randomUUID(), unmatchedSchedule = randomUUID();
   try {
-    const member = await db.from('agency_members').insert({ user_id: user.id, email: user.email, role: 'agent', active: true });
-    if (member.error) throw new Error('Synthetic membership creation failed');
+    const member = await db.from('agency_members').select('email,role,active').eq('user_id', user.id).maybeSingle();
+    if (member.error || !member.data || member.data.email !== user.email || member.data.role !== 'agent' || !member.data.active) {
+      throw new Error('The disposable browser user does not have the required agent membership.');
+    }
     const created = await db.from('leads').insert({ id: lead, full_name: 'Synthetic scheduling QA', email: 'synthetic@example.test',
       status: 'new', source: 'browser_qa', agent_user_id: user.id });
     if (created.error) throw new Error('Synthetic lead creation failed');
@@ -199,7 +201,6 @@ test('real synthetic lead, account and unmatched queues persist and cancel witho
       await db.from('scheduled_messages').delete().in('id', [accountSchedule, unmatchedSchedule]).eq('agent_user_id', user.id),
       await db.from('clients').delete().eq('id', account).eq('agent_user_id', user.id),
       await db.from('leads').delete().eq('id', lead),
-      await db.from('agency_members').delete().eq('user_id', user.id),
     ];
     if (results.some((result) => result.error)) throw new Error('Synthetic scheduling cleanup failed');
   }

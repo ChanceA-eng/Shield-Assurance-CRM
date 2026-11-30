@@ -19,9 +19,6 @@ export default function ModuleEightOverviewPage(): JSX.Element {
           </p>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Builder's Risk Coverage Diagram - Structure, Materials, Work in Progress, Temporary Works]
-        </div>
 
         <section className="space-y-6">
           <h2 className="text-2xl font-bold text-slate-900">Key Terms and Definitions</h2>

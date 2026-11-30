@@ -91,6 +91,7 @@ export default function LessonPlayer({ lessonId }: { lessonId: string }): JSX.El
   const [savedProgress, setSavedProgress] = useState<ProgressSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const [quizSelections, setQuizSelections] = useState<Record<string, number>>({});
   const [quizResults, setQuizResults] = useState<Record<string, QuizResult>>({});
   const [completing, setCompleting] = useState(false);
@@ -136,6 +137,7 @@ export default function LessonPlayer({ lessonId }: { lessonId: string }): JSX.El
   }, [lesson, structured]);
 
   useEffect(() => {
+    let active = true;
     async function loadLesson(): Promise<void> {
       setLoading(true);
       setError(null);
@@ -157,6 +159,7 @@ export default function LessonPlayer({ lessonId }: { lessonId: string }): JSX.El
           const progressError = (await progressResponse.json()) as { message?: string };
           throw new Error(progressError.message ?? 'Your learning progress could not be loaded. Refresh and retry.');
         }
+        if (!active) return;
         const progressPayload = (await progressResponse.json()) as { progress?: ProgressSummary[] };
         const previousProgress = progressPayload.progress?.find((item) => item.lessonId === lessonId) ?? null;
 
@@ -176,6 +179,7 @@ export default function LessonPlayer({ lessonId }: { lessonId: string }): JSX.El
             percent: 5,
           }),
         });
+        if (!active) return;
         if (!savedResponse.ok) {
           const saveError = (await savedResponse.json()) as { message?: string };
           throw new Error(saveError.message ?? 'Your lesson progress could not be saved. Refresh and retry.');
@@ -183,14 +187,15 @@ export default function LessonPlayer({ lessonId }: { lessonId: string }): JSX.El
         const savedPayload = (await savedResponse.json()) as { progress?: ProgressSummary };
         if (savedPayload.progress) setSavedProgress(savedPayload.progress);
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : 'Lesson could not be loaded. Refresh the page to try again.');
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Lesson could not be loaded. Refresh the page to try again.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     void loadLesson();
-  }, [lessonId]);
+    return () => { active = false; };
+  }, [lessonId, reload]);
 
   useEffect(() => {
     if (!lesson) {
@@ -334,11 +339,28 @@ export default function LessonPlayer({ lessonId }: { lessonId: string }): JSX.El
   }
 
   if (loading) {
-    return <div className="rounded-lg border border-cui-border bg-white p-6 text-sm text-[#514f4d]">Loading lesson...</div>;
+    return (
+      <div aria-busy="true" className="space-y-4">
+        <p role="status" className="sr-only">Loading lesson</p>
+        <div aria-hidden="true" className="rounded-lg border border-cui-border bg-white p-5 shadow-sm">
+          <div className="h-4 w-1/3 animate-pulse rounded bg-cui-light" />
+          <div className="mt-3 h-7 w-2/3 animate-pulse rounded bg-cui-light" />
+          <div className="mt-4 flex gap-2"><div className="h-6 w-20 animate-pulse rounded-full bg-cui-light" /><div className="h-6 w-24 animate-pulse rounded-full bg-cui-light" /></div>
+        </div>
+        <div aria-hidden="true" className="min-h-48 animate-pulse rounded-lg border border-cui-border bg-white p-5 shadow-sm">
+          <div className="h-4 w-full rounded bg-cui-light" />
+          <div className="mt-3 h-4 w-5/6 rounded bg-cui-light" />
+          <div className="mt-3 h-4 w-2/3 rounded bg-cui-light" />
+        </div>
+      </div>
+    );
   }
 
   if (error || !lesson) {
-    return <div className="rounded-lg border border-cui-border bg-white p-6 text-sm text-[#a61b1b]">{error ?? 'Lesson unavailable.'}</div>;
+    return <div role="alert" className="rounded-lg border border-cui-danger/30 bg-cui-danger/5 p-6 text-sm text-cui-danger">
+      {error ?? 'Lesson unavailable.'}{' '}
+      <button type="button" className="font-semibold underline" onClick={() => setReload((current) => current + 1)}>Retry lesson</button>
+    </div>;
   }
 
   return (

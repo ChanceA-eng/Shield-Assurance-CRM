@@ -22,14 +22,12 @@ export default async function RashiCarrierPage({
     <SectionLayout title={`Rashi · ${carrierName}`}>
       <nav className="mb-3 text-xs text-cui-muted">
         <Link href="/rashi" className="text-cui-primary-strong hover:underline">
-          Rashi
+          Knowledge Center
         </Link>
-        <span> · </span>
-        <span>Carrier · {carrierName}</span>
       </nav>
       <RashiChatWorkspace
         title={`${carrierName} Underwriting Chat`}
-        description={`Conversational intelligence scoped to ${carrierName} appetite, exclusions, eligibility, and coverage rules.`}
+        description={`Ask about ${carrierName} appetite, exclusions, eligibility, and coverage.`}
         scope={{ carrierName }}
       />
     </SectionLayout>

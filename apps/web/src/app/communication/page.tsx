@@ -63,8 +63,8 @@ interface Message {
 
 const KIND_BADGE: Record<ConversationKind, { label: string; className: string }> = {
   client: { label: 'Account', className: 'bg-cui-primary/10 text-cui-primary' },
-  lead: { label: 'Lead', className: 'bg-cui-success/15 text-[#2a7a48]' },
-  unmatched: { label: 'Unmatched', className: 'bg-cui-warning/20 text-[#7a5a00]' },
+  lead: { label: 'Lead', className: 'bg-cui-success/15 text-cui-text' },
+  unmatched: { label: 'Unmatched', className: 'bg-cui-warning/20 text-cui-text' },
 };
 
 function prettyDateTime(value: string | null | undefined): string {
@@ -116,7 +116,9 @@ export default function CommunicationCenterPage(): JSX.Element {
   const workspace = useStaffWorkspace();
   const access = useStaffAccess();
   const canReadReceipts = workspace === 'full' || hasUnrestrictedConversationAccess(access);
-  const canSend = workspace === 'full' || (canReadReceipts && access.mode === 'restricted' && access.grants['messages.send'] === 'agency');
+  const canSend = workspace === 'full' || (access.mode === 'restricted'
+    && ['agency', 'assigned'].includes(String(access.grants['messages.view']))
+    && ['agency', 'assigned'].includes(String(access.grants['messages.send'])));
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [hasLoadedList, setHasLoadedList] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -258,6 +260,11 @@ export default function CommunicationCenterPage(): JSX.Element {
     () => (selectedKey ? conversations.find((conversation) => conversation.key === selectedKey) ?? placeholderConversation(selectedKey) : null),
     [conversations, selectedKey],
   );
+  const canSendToSelected = canSend && (workspace === 'full' || (access.mode === 'restricted' && selected !== null
+    && ((Boolean(selected.client_id) && ['agency', 'assigned'].includes(String(access.grants['accounts.view'])))
+      || (Boolean(selected.lead_id) && ['agency', 'assigned'].includes(String(access.grants['leads.view'])))
+      || (selected.kind === 'unmatched' && hasUnrestrictedConversationAccess(access)
+        && access.grants['messages.send'] === 'agency'))));
   const emailReceipts = useEmailReceipts(selected?.email, Boolean(selected) && canReadReceipts);
   const composerBusy = isSending || scheduleBusy || isDrafting;
 
@@ -415,7 +422,7 @@ export default function CommunicationCenterPage(): JSX.Element {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className={`${selected ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
           {!selected ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-cui-muted">
               <InboxIcon className="h-8 w-8" />
@@ -458,7 +465,7 @@ export default function CommunicationCenterPage(): JSX.Element {
                 </div>
               ) : null}
               {readError ? (
-                <div role="alert" className="mx-4 mt-2 rounded border border-cui-warning/50 bg-cui-warning/15 px-3 py-1.5 text-sm text-[#7a5a00]">{readError}</div>
+                <div role="alert" className="mx-4 mt-2 rounded border border-cui-warning/50 bg-cui-warning/15 px-3 py-1.5 text-sm text-cui-text">{readError}</div>
               ) : null}
 
               <ConversationHistory key={selected.key} revision={messages.map((message) => `${message.id}:${message.sent_at}:${message.body}`).join('|')}>
@@ -485,34 +492,34 @@ export default function CommunicationCenterPage(): JSX.Element {
 
               <div className="shrink-0 space-y-2 border-t border-cui-border/60 bg-white p-3">
                 {sendError ? <div role="alert" className="rounded border border-cui-danger/40 bg-cui-danger/10 px-3 py-1.5 text-sm text-cui-danger">{sendError}</div> : null}
-                {notice ? <div role="status" className="rounded border border-cui-success/40 bg-cui-success/10 px-3 py-1.5 text-sm text-[#2a7a48]">{notice}</div> : null}
-                {!canSend ? <p className="text-sm text-cui-muted">Sending is not available for your current conversation access.</p> : selected.can_email ? (
+                {notice ? <div role="status" className="rounded border border-cui-success/40 bg-cui-success/10 px-3 py-1.5 text-sm text-cui-text">{notice}</div> : null}
+                {!canSendToSelected ? <p className="text-sm text-cui-muted">Sending is not available for your current conversation access.</p> : selected.can_email ? (
                   <MessageComposer conversationKey={selected.key} subject={subjectDraft} body={bodyDraft} onSubjectChange={setSubjectDraft} onBodyChange={setBodyDraft}
                     bodyDocument={bodyDocument} onDocumentChange={setBodyDocument}
                     emailDesign={salesTemplate?.email_design}
                     disabled={composerBusy} bodyPlaceholder={`Email ${selected.name}…`} sender={<AgentSenderBadge />}
                     draftFeedback={sendError ? <p role="alert" className="text-xs text-cui-danger">{sendError}</p> : null}
                     emailProvider={emailProvider} onEmailProviderChange={setEmailProvider}
-                    reply={emailProvider === 'gmail' && (selected.client_id || selected.lead_id) ? <ConversationReplyControl key={`reply:${selected.key}`}
+                    reply={canReadReceipts && emailProvider === 'gmail' && (selected.client_id || selected.lead_id) ? <ConversationReplyControl key={`reply:${selected.key}`}
                       target={selected.client_id ? { type: 'client', id: selected.client_id } : { type: 'lead', id: selected.lead_id ?? '' }}
                       value={replyId} disabled={composerBusy} hasDraft={Boolean(bodyDraft.trim())}
                       onBusy={setScheduleBusy}
                       onChange={(id, subject) => { setReplyId(id); if (subject) setSubjectDraft(subject); sendRequest.current = null; }}
                       onDraft={(body) => { setBodyDraft(body); setSalesTemplate(null); sendRequest.current = null; }} /> : null}
-                    tools={selected.client_id || selected.lead_id ? <ConversationAppointment key={`appointment:${selected.key}`}
+                    tools={canReadReceipts && (selected.client_id || selected.lead_id) ? <ConversationAppointment key={`appointment:${selected.key}`}
                       target={selected.client_id ? { type: 'client', id: selected.client_id } : { type: 'lead', id: selected.lead_id ?? '' }}
                       name={selected.name} disabled={composerBusy} /> : null}
-                    templates={<SalesTemplatePicker key={`sales:${selected.key}`} conversation={selected.key} disabled={composerBusy}
+                    templates={(workspace === 'full' || (access.mode === 'restricted' && access.grants['content.view'] === 'agency')) ? <SalesTemplatePicker key={`sales:${selected.key}`} conversation={selected.key} disabled={composerBusy}
                       appliedTemplate={salesTemplate} onRemove={() => {
                         setSubjectDraft(''); setBodyDraft(''); setSalesTemplate(null); sendRequest.current = null;
                       }}
                       hasDraft={Boolean(bodyDraft.trim())} onBusy={setScheduleBusy} onApply={(draft) => {
                         setSubjectDraft(draft.subject); setBodyDraft(draft.body); setSalesTemplate(draft.template); sendRequest.current = null;
-                      }} />}
-                    draftAction={<>
+                      }} /> : null}
+                    draftAction={canReadReceipts ? <>
                       {selected.client_id || selected.lead_id ? <button type="button" disabled={composerBusy || Boolean(selected.client_id && !bodyDraft.trim())}
                         className={composerDraftClass} onClick={() => void draftMessage()}>{isDrafting ? 'Drafting...' : 'Draft with AI'}</button> : null}
-                    </>}
+                    </> : null}
                     actions={<>
                       <button
                         type="button"
@@ -523,15 +530,15 @@ export default function CommunicationCenterPage(): JSX.Element {
                         <Send className="h-3.5 w-3.5" />
                         {isSending ? 'Sending…' : 'Send email'}
                       </button></>}
-                    schedule={<ScheduleSend key={`schedule:${selected.key}`} conversationKey={selected.key} subject={subjectDraft} body={bodyDraft} bodyDocument={bodyDocument}
+                    schedule={canReadReceipts ? <ScheduleSend key={`schedule:${selected.key}`} conversationKey={selected.key} subject={subjectDraft} body={bodyDraft} bodyDocument={bodyDocument}
                         replySelected={Boolean(replyId)} template={salesTemplate}
                         emailProvider={emailProvider} disabled={isSending || isDrafting} onBusy={setScheduleBusy}
-                        onScheduled={() => { setBodyDraft(''); setSubjectDraft(''); setSalesTemplate(null); sendRequest.current = null; }} />}
-                    footer={<>
+                        onScheduled={() => { setBodyDraft(''); setSubjectDraft(''); setSalesTemplate(null); sendRequest.current = null; }} /> : null}
+                    footer={canReadReceipts ? <>
                       {selected.client_id ? <ConversationSequences key={`sequences:${selected.key}`} target={{ type: 'client', id: selected.client_id }} />
                         : selected.lead_id ? <ConversationSequences key={`sequences:${selected.key}`} target={{ type: 'lead', id: selected.lead_id }} /> : null}
-                    </>}>
-                    {selected.client_id || selected.lead_id ? <label className="flex gap-2 text-xs">
+                    </> : null}>
+                    {canReadReceipts && (selected.client_id || selected.lead_id) ? <label className="flex gap-2 text-xs">
                       <input type="checkbox" checked={includeDossier} disabled={composerBusy} onChange={(event) => setIncludeDossier(event.target.checked)} />
                       Include current confirmed dossier findings in this AI draft only
                     </label> : null}

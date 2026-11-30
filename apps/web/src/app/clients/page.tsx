@@ -111,8 +111,7 @@ function ClientsContent(): JSX.Element {
 
   return (
     <SectionLayout title="Accounts">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-cui-muted">{total} accounts in your book of business.</p>
+      <div className="mb-4 flex justify-end">
         <button
           type="button"
           onClick={() => setShowNewClient(true)}
@@ -138,14 +137,9 @@ function ClientsContent(): JSX.Element {
         </CardBody>
       </Card>
       {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error} <button onClick={() => void fetchClients()} className="underline">Retry</button></div> : null}
-      {loading ? <div className="text-sm text-cui-muted">Loading clients...</div> : null}
-
-      {!loading && !error ? (
+      {loading || !error ? (
         <div className="overflow-x-auto rounded-xl border border-cui-border bg-cui-panel shadow-card">
-          {clients.length === 0 ? (
-            <div className="p-4 text-sm text-cui-muted">No clients found.</div>
-          ) : (
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
                   <th className="px-3 py-2">Account / Contact</th>
@@ -156,7 +150,9 @@ function ClientsContent(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {clients.map((client) => (
+                {loading ? <tr><td colSpan={5} className="h-24 px-3 py-4">
+                  <span role="status" className="sr-only">Loading accounts</span>
+                </td></tr> : clients.length === 0 ? <tr><td colSpan={5} className="p-4 text-sm text-cui-muted">No accounts found.</td></tr> : clients.map((client) => (
                   <tr key={client.id} className="border-t border-cui-border/60 transition hover:bg-cui-light/70">
                     <td className="px-3 py-2 font-semibold text-cui-primary-strong">
                       <div className="flex items-center gap-2">
@@ -199,10 +195,9 @@ function ClientsContent(): JSX.Element {
                 ))}
               </tbody>
             </table>
-          )}
         </div>
       ) : null}
-      {!loading && !error ? <div className="mt-3 flex items-center justify-between gap-3 text-sm text-cui-muted">
+      {!loading && !error ? <div className="mt-3 flex items-center justify-between gap-3 pr-20 text-sm text-cui-muted">
         <p role="status">{total} matching accounts · Page {page + 1} of {Math.max(1, Math.ceil(total / 25))}</p>
         <div className="flex gap-2">
           <button disabled={page === 0} onClick={() => setPage((value) => value - 1)} className="crm-button">Previous</button>

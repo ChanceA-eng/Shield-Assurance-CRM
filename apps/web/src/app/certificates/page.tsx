@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SectionLayout from '../../components/crm/SectionLayout';
 
 interface Certificate {
@@ -69,6 +69,8 @@ export default function CertificatesPage(): JSX.Element {
   const [accountDocuments, setAccountDocuments] = useState<AccountDocumentOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [showNewCertificate, setShowNewCertificate] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -83,19 +85,19 @@ export default function CertificatesPage(): JSX.Element {
   });
 
   const fetchCertificates = async (): Promise<void> => {
+    const version = ++loadVersion.current;
     setLoading(true);
-    setError(null);
-
-    const res = await fetch('/api/certificates', { cache: 'no-store' });
-    if (!res.ok) {
-      setError('Certificates could not be loaded. Refresh the page to try again.');
-      setLoading(false);
-      return;
+    setLoadError(null);
+    try {
+      const res = await fetch('/api/certificates', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Certificates could not be loaded. Try again.');
+      const data = (await res.json()) as Certificate[];
+      if (version === loadVersion.current) setCertificates(data);
+    } catch (failure) {
+      if (version === loadVersion.current) setLoadError(failure instanceof Error ? failure.message : 'Certificates could not be loaded. Try again.');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
     }
-
-    const data = (await res.json()) as Certificate[];
-    setCertificates(data);
-    setLoading(false);
   };
 
   const fetchPolicies = async (): Promise<void> => {
@@ -119,6 +121,7 @@ export default function CertificatesPage(): JSX.Element {
   useEffect(() => {
     void fetchCertificates();
     void fetchPolicies();
+    return () => { loadVersion.current++; };
   }, []);
 
   const handleCreateCertificate = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
@@ -223,15 +226,13 @@ export default function CertificatesPage(): JSX.Element {
       </div>
       <p className="mb-3 text-xs text-cui-muted">Upload the certificate to account Documents before issuing it.</p>
 
-      {error ? <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-      {loading ? <div className="text-sm text-cui-muted">Loading certificates...</div> : null}
+      {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
+      {loadError ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        {loadError} <button type="button" className="underline" onClick={() => void fetchCertificates()}>Retry</button>
+      </div> : null}
 
-      {!loading ? (
-        <div className="rounded-lg border border-cui-border bg-white shadow-sm">
-          {certificates.length === 0 ? (
-            <div className="p-4 text-sm text-cui-muted">No certificates found.</div>
-          ) : (
-            <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
+            <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
                   <th className="px-3 py-2">Insured</th>
@@ -243,7 +244,8 @@ export default function CertificatesPage(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {certificates.map((certificate) => (
+                {loading ? <tr><td colSpan={6} className="h-24 px-3 py-4"><span role="status" className="sr-only">Loading certificates</span></td></tr>
+                  : loadError ? null : certificates.length === 0 ? <tr><td colSpan={6} className="p-4 text-sm text-cui-muted">No certificates found.</td></tr> : certificates.map((certificate) => (
                   <React.Fragment key={certificate.id}>
                   <tr className="border-t border-cui-light">
                     <td className="px-3 py-2 font-semibold text-cui-primary-strong">
@@ -303,9 +305,7 @@ export default function CertificatesPage(): JSX.Element {
                 ))}
               </tbody>
             </table>
-          )}
         </div>
-      ) : null}
 
       {showNewCertificate ? (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">

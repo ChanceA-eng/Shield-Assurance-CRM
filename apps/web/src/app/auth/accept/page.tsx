@@ -64,7 +64,10 @@ export default function AcceptInvitation(): JSX.Element {
             if (result.error) throw new Error('Invitation could not be accepted. Request a fresh invitation.');
           }
         }
-        const status = await workspaceFetch<{ needsActivation: boolean; challengeRequired?: boolean }>('/api/agency?activation=true');
+        const statusResponse = await fetch('/api/agency?activation=true', { cache: 'no-store' });
+        if (statusResponse.status === 401) throw new Error('This invitation could not be verified. Ask your administrator for a new invitation.');
+        const status = await statusResponse.json() as { needsActivation: boolean; challengeRequired?: boolean; message?: string };
+        if (!statusResponse.ok) throw new Error(status.message || `Request failed (${statusResponse.status}).`);
         if (!status.needsActivation) {
           sessionStorage.removeItem('crm:team-setup-challenge');
           sessionStorage.removeItem('crm:team-setup-member');

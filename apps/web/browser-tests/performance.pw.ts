@@ -1,4 +1,5 @@
-import { test, managerTest, expect } from './workspace-fixtures';
+import { test as base, expect } from '@playwright/test';
+import { test, managerTest } from './workspace-fixtures';
 
 test('initial lead load uses one shell request and one pipeline read without duplicate badge calls', async ({ page, data }) => {
   const startedAt = performance.now();
@@ -26,12 +27,14 @@ test('initial lead load uses one shell request and one pipeline read without dup
   expect(data.requests.filter((item) => item === 'GET /api/communication-log/unread-by-lead')).toHaveLength(0);
 });
 
-test('login never starts protected background polling', async ({ page, data }) => {
-  await page.context().clearCookies({ name: /^(?!_vercel_jwt$)/ });
+base('login never starts protected background polling', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(new URL(request.url()).pathname));
   await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'CRM Access Portal', exact: true })).toBeVisible();
-  expect(data.requests.filter((item) => item === 'GET /api/shell')).toHaveLength(0);
-  expect(data.requests.filter((item) => item === 'GET /api/leads/attention')).toHaveLength(0);
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(requests).not.toContain('/api/shell');
+  expect(requests).not.toContain('/api/leads/attention');
 });
 
 managerTest('dashboard renders metrics while the renewals request is still pending', async ({ page }) => {

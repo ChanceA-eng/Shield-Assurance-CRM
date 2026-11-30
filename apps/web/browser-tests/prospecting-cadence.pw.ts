@@ -1,10 +1,10 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 import { prospectingSchedule } from '../src/lib/prospecting-schedule';
 import { prospectingReadiness } from '../src/lib/prospecting-evidence';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 
-test('deployed contact preferences and prospecting APIs read the installed schema', async ({ context, settingsOwner }) => {
+ownerTest('deployed contact preferences and prospecting APIs read the installed schema', async ({ context, settingsOwner }) => {
   void settingsOwner;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;

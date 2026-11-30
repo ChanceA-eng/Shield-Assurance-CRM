@@ -80,12 +80,12 @@ export default function DashboardPage(): JSX.Element {
     {renewalsError && <p role="alert" className="rounded border border-cui-danger/40 bg-cui-danger/10 p-3 text-sm text-cui-danger">
       {renewalsError} <button type="button" className="underline" onClick={() => setRenewalsRevision((value) => value + 1)}>Retry renewals</button>
     </p>}
-    {loading && !data && <p className="text-sm text-cui-muted">Loading dashboard...</p>}
+    {loading && !data && <div role="status" aria-label="Loading dashboard" className="h-24 rounded-xl border border-cui-border bg-slate-50" />}
     {data && !policies && !leads && !tasks && !taskLoading && !taskError && <Card><CardBody><p className="text-sm text-cui-muted">No dashboard data is available for your current access.</p></CardBody></Card>}
     {(policies || leads) && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {policies && <StatWidget label={policies.scope === 'assigned' ? 'Assigned Written Premium' : 'Total Written Premium'} value={currency(premiumCount)} color="primary" icon={CircleDollarSign} href="/policies" />}
       {leads && <StatWidget label={leads.scope === 'assigned' ? 'Assigned Active Leads' : 'Active Leads'} value={String(Math.floor(leadCount))}
-        color="info" icon={Users} href="/leads" footer={<p className="text-xs text-white/90">{Math.round(leads.conversion * 100)}% conversion</p>} />}
+        color="info" icon={Users} href="/leads" footer={<p className="text-xs">{Math.round(leads.conversion * 100)}% conversion</p>} />}
       {policies && <StatWidget label={policies.scope === 'assigned' ? 'Assigned Renewals (30 Days)' : 'Renewals (30 Days)'} value={String(Math.floor(renewalCount))} color="warning" icon={CalendarClock} href="/renewals" />}
       {policies && <StatWidget label={policies.scope === 'assigned' ? 'Assigned Open Claims' : 'Open Claims'} value={String(Math.floor(claimCount))} color="danger" icon={ShieldAlert} href="/claims" />}
     </div>}
@@ -107,17 +107,25 @@ export default function DashboardPage(): JSX.Element {
     {policies && <Card>
       <CardHeader actions={<Link href="/renewals" className="text-xs font-semibold text-cui-primary hover:underline">View renewals</Link>}>Upcoming Renewals (30 Days)</CardHeader>
       <CardBody className="p-0">
-        {renewalsLoading ? <p className="p-6 text-center text-sm text-cui-muted">Loading renewals...</p>
-          : renewals?.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead><tr className="border-b border-cui-border bg-cui-light text-xs uppercase text-cui-muted">{['Insured', 'Carrier', 'Line of business', 'Renewal date', 'Premium'].map((label) => <th key={label} className="px-4 py-2 font-semibold">{label}</th>)}</tr></thead>
-          <tbody className="divide-y divide-cui-border/50">{renewals.map((renewal) => <tr key={renewal.id} className="hover:bg-cui-light/60">
-            <td className="px-4 py-3 font-medium text-cui-text">{renewal.insured_name}</td>
-            <td className="px-4 py-3 text-cui-muted">{renewal.carrier}</td>
-            <td className="px-4 py-3 text-cui-muted">{renewal.line_of_business}</td>
-            <td className="px-4 py-3 text-cui-muted">{renewal.renewal_date ?? renewal.expiration_date ?? '--'}</td>
-            <td className="px-4 py-3 font-medium text-cui-text">{renewal.premium === null ? '--' : currency(Number(renewal.premium))}</td>
-          </tr>)}</tbody>
-        </table></div> : <p className="p-6 text-center text-sm text-cui-muted">{renewalsError ? 'Renewal data unavailable.' : 'No renewals due in the next 30 days.'}</p>}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm" aria-busy={renewalsLoading}>
+            <thead><tr className="border-b border-cui-border bg-cui-light text-xs uppercase text-cui-muted">{['Insured', 'Carrier', 'Line of business', 'Renewal date', 'Premium'].map((label) => <th key={label} className="px-4 py-2 font-semibold">{label}</th>)}</tr></thead>
+            <tbody className="divide-y divide-cui-border/50">
+              {renewalsLoading ? <tr><td colSpan={5} className="px-4 py-6">
+                <span role="status" className="sr-only">Loading renewals</span>
+                <div aria-hidden="true" className="h-8 animate-pulse rounded bg-cui-light" />
+              </td></tr> : renewals?.length ? renewals.map((renewal) => <tr key={renewal.id} className="hover:bg-cui-light/60">
+                <td className="px-4 py-3 font-medium text-cui-text">{renewal.insured_name}</td>
+                <td className="px-4 py-3 text-cui-muted">{renewal.carrier}</td>
+                <td className="px-4 py-3 text-cui-muted">{renewal.line_of_business}</td>
+                <td className="px-4 py-3 text-cui-muted">{renewal.renewal_date ?? renewal.expiration_date ?? '--'}</td>
+                <td className="px-4 py-3 font-medium text-cui-text">{renewal.premium === null ? '--' : currency(Number(renewal.premium))}</td>
+              </tr>) : <tr><td colSpan={5} className="p-6 text-center text-sm text-cui-muted">
+                {renewalsError || renewals === null ? 'Renewal data unavailable.' : 'No renewals due in the next 30 days.'}
+              </td></tr>}
+            </tbody>
+          </table>
+        </div>
       </CardBody>
     </Card>}
   </div></SectionLayout>;

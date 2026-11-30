@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 import { createClient } from '@supabase/supabase-js';
 import { oauthStateHash } from '../src/lib/gmail-provider';
 
@@ -55,7 +55,7 @@ test('selected contacts retain separate reviewed Gmail schedules and cancellatio
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('configured production Gmail generates send-only authorization without connecting or sending', async ({ context, settingsOwner }) => {
+ownerTest('configured production Gmail generates send-only authorization without connecting or sending', async ({ context, settingsOwner }) => {
   test.skip(process.env.CRM_GMAIL_CONFIG_QA !== '1', 'Run only against an intentionally Gmail-enabled deployment.');
   void settingsOwner;
   const databaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

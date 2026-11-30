@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { EMPTY_DOSSIER_FINDINGS, type IntelligenceDossier } from '@crm/shared';
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 
-test('mobile dossier confirms findings, shows evidence and retains edits on stale save', async ({ page }) => {
+ownerTest('mobile dossier confirms findings, shows evidence and retains edits on stale save', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   page.on('pageerror', (error) => console.error('Dossier browser error:', error));
   let dossier: IntelligenceDossier = {
     scope_key: `lead:${leadId}`, record_name: 'Leo Example', version: 0, findings: { ...EMPTY_DOSSIER_FINDINGS },
@@ -76,7 +77,6 @@ test('mobile dossier confirms findings, shows evidence and retains edits on stal
   await panel.getByRole('button', { name: 'Save confirmed findings' }).click();
   await expect(panel.getByRole('status')).toContainText('Findings confirmed');
   await page.reload();
-  await page.getByRole('button', { name: /Leo Example/ }).click();
   await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await expect(panel).toContainText('Synthetic CFO; buying authority confirmed');
   await panel.getByText('Evidence and confirmation history', { exact: true }).click();
@@ -115,8 +115,10 @@ test('real linked dossier saves once, rejects stale scope/version and preserves 
   const actor = user.id, lead = randomUUID(), account = randomUUID(), request = randomUUID();
   const findings = { ...EMPTY_DOSSIER_FINDINGS, decision_maker: 'Synthetic CFO, buying authority confirmed', next_step: 'Review synthetic documents' };
   try {
-    const member = await admin.from('agency_members').insert({ user_id: actor, email: user.email, role: 'agent', active: true });
-    if (member.error) throw new Error('Synthetic dossier QA membership could not be created.');
+    const member = await admin.from('agency_members').select('email,role').eq('user_id', actor).maybeSingle();
+    if (member.error || !member.data || member.data.email !== user.email || member.data.role !== 'agent') {
+      throw new Error('The disposable browser user does not have the expected agent membership.');
+    }
     const createdAccount = await admin.from('clients').insert({ id: account, full_name: 'Synthetic dossier account', agent_user_id: actor });
     const createdLead = await admin.from('leads').insert({ id: lead, full_name: 'Synthetic dossier lead', source: 'intelligence_browser_qa', status: 'new', agent_user_id: actor });
     if (createdAccount.error || createdLead.error) throw new Error('Synthetic dossier QA records could not be created.');
@@ -157,7 +159,6 @@ test('real linked dossier saves once, rejects stale scope/version and preserves 
       await admin.from('leads').delete().eq('id', lead),
       await admin.from('clients').delete().eq('id', account),
       await admin.from('agency_audit').delete().eq('actor_id', actor),
-      await admin.from('agency_members').delete().eq('user_id', actor),
     ];
     if (results.some((result) => result.error)) throw new Error('Synthetic dossier QA cleanup failed.');
   }

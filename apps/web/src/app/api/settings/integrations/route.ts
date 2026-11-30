@@ -6,6 +6,7 @@ import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { databaseError, friendlyErrorMessage, workspaceApiError } from '../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../lib/record-scope';
 import { requireTeamPermission } from '../../../../lib/team-request-access';
+import { INTEGRATION_NAMES } from '../../../../lib/integration-catalog';
 
 type IntegrationState = 'missing' | 'configured' | 'healthy' | 'failed';
 
@@ -21,6 +22,27 @@ function isHealthyGmailWatch(expiresAt: string | null): boolean {
   return expiresAt !== null && Date.parse(expiresAt) > Date.now();
 }
 
+async function emailIntegration(db: NonNullable<ReturnType<typeof getSupabaseServerClient>>, actor: string): Promise<IntegrationStatus> {
+  try {
+    const email = await emailConnectionStatus(db, actor);
+    return {
+      id: 'resend',
+      name: INTEGRATION_NAMES.resend,
+      state: email.sendingEnabled && email.domainStatus === 'verified' && email.issues.length === 0
+        ? 'healthy' : process.env.RESEND_API_KEY?.trim() ? 'configured' : 'missing',
+      detail: email.issues.length ? email.issues.join(' ') : `Sending domain ${email.domainStatus}; reply verification ${email.replyReady ? 'complete' : 'pending'}.`,
+    };
+  } catch (failure) {
+    console.error('[settings/integrations] Resend status check failed', failure);
+    return {
+      id: 'resend',
+      name: INTEGRATION_NAMES.resend,
+      state: 'failed',
+      detail: friendlyErrorMessage({ message: failure instanceof Error ? failure.message : 'Provider check failed.' }),
+    };
+  }
+}
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
   if (session.error) return session.error;
@@ -29,41 +51,31 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   try {
     requireTeamPermission(session.teamAccess, 'integrations.manage');
+    const section = request.nextUrl.searchParams.get('section');
+    if (section !== null && section !== 'email' && section !== 'other') {
+      throw new WorkspaceError('Choose a valid integration status section.', 400);
+    }
+    if (section === 'email') {
+      return NextResponse.json({ integrations: [await emailIntegration(db, session.user.id)] }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const databaseCheck = await db.from('agency_members').select('user_id', { head: true, count: 'exact' });
     if (databaseCheck.error) throw databaseError(databaseCheck.error);
 
     const [emailResult, membersResult, gmailResult] = await Promise.allSettled([
-      emailConnectionStatus(db, session.user.id),
+      section === 'other' ? Promise.resolve(null) : emailIntegration(db, session.user.id),
       db.from('agency_members').select('user_id').eq('active', true),
       db.from('gmail_connections').select('user_id,email,status,last_sync_at,watch_expires_at,bootstrap_complete').order('email'),
     ]);
 
     const integrations: IntegrationStatus[] = [{
       id: 'database',
-      name: 'CRM database',
+      name: INTEGRATION_NAMES.database,
       state: 'healthy',
       detail: 'Connected and responding.',
     }];
 
-    if (emailResult.status === 'fulfilled') {
-      const email = emailResult.value;
-      integrations.push({
-        id: 'resend',
-        name: 'Email delivery (Resend)',
-        state: email.sendingEnabled && email.domainStatus === 'verified' && email.issues.length === 0
-          ? 'healthy'
-          : process.env.RESEND_API_KEY?.trim() ? 'configured' : 'missing',
-        detail: email.issues.length ? email.issues.join(' ') : `Sending domain ${email.domainStatus}; reply verification ${email.replyReady ? 'complete' : 'pending'}.`,
-      });
-    } else {
-      console.error('[settings/integrations] Resend status check failed', emailResult.reason);
-      integrations.push({
-        id: 'resend',
-        name: 'Email delivery (Resend)',
-        state: 'failed',
-        detail: friendlyErrorMessage({ message: emailResult.reason instanceof Error ? emailResult.reason.message : 'Provider check failed.' }),
-      });
-    }
+    if (emailResult.status === 'rejected') throw emailResult.reason;
+    if (emailResult.value) integrations.push(emailResult.value);
 
     const setupIssues = gmailSetupIssues();
     if (membersResult.status === 'rejected' || membersResult.value.error) {
@@ -98,12 +110,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       : connections.length
         ? `${connections.filter((connection) => connection.status === 'connected').length} of ${connections.length} active mailboxes connected.`
         : 'Google OAuth is configured; no agent mailbox is connected.';
-    integrations.push({ id: 'gmail', name: 'Agent Gmail', state: gmailState, detail: gmailDetail, connections });
+    integrations.push({ id: 'gmail', name: INTEGRATION_NAMES.gmail, state: gmailState, detail: gmailDetail, connections });
 
     const aiConfigured = Boolean(process.env.OPENAI_API_KEY?.trim());
     integrations.push({
       id: 'openai',
-      name: 'AI assistance (OpenAI)',
+      name: INTEGRATION_NAMES.openai,
       state: aiConfigured ? 'configured' : 'missing',
       detail: aiConfigured
         ? 'Provider credentials are present; provider reachability is checked when an AI feature runs.'

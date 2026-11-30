@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 
 interface PublicAppointment {
@@ -18,22 +18,34 @@ export default function ManageAppointmentPage(): JSX.Element {
   const [appointment, setAppointment] = useState<PublicAppointment | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [changing, setChanging] = useState(false);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const requestVersion = useRef(0);
   const endpoint = `/api/appointments/manage/${encodeURIComponent(token)}`;
 
   const load = useCallback(async (): Promise<void> => {
+    const version = ++requestVersion.current;
+    setLoading(true);
+    setAppointment(null);
     setError('');
     try {
       const response = await fetch(endpoint, { cache: 'no-store' });
       const body = await response.json().catch(() => ({})) as { appointment?: PublicAppointment; message?: string };
       if (!response.ok || !body.appointment) throw new Error(body.message ?? 'This appointment link is invalid or expired.');
-      setAppointment(body.appointment);
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'This appointment could not be loaded.'); }
+      if (version === requestVersion.current) setAppointment(body.appointment);
+    } catch (failure) {
+      if (version === requestVersion.current) setError(failure instanceof Error ? failure.message : 'This appointment could not be loaded.');
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
+    }
   }, [endpoint]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { requestVersion.current += 1; };
+  }, [load]);
 
   const submit = async (payload: Record<string, unknown>, done: string): Promise<void> => {
     if (!appointment) return;
@@ -53,8 +65,17 @@ export default function ManageAppointmentPage(): JSX.Element {
     <div className="w-full max-w-md space-y-4 rounded-xl border border-cui-border bg-white p-6 shadow-card">
       <p className="text-xs font-semibold uppercase tracking-widest text-cui-muted">Shield Assurance</p>
       <h1 className="text-xl font-semibold text-cui-text">Your appointment</h1>
-      {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
+      {error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-cui-danger">
+        <span>{error}</span>
+        <button type="button" className="font-semibold underline" onClick={() => void load()}>Retry</button>
+      </div> : null}
       {notice ? <p role="status" className="text-sm text-cui-success">{notice}</p> : null}
+      {loading && !appointment ? <div aria-busy="true" className="space-y-3 py-2">
+        <span role="status" className="sr-only">Loading appointment</span>
+        <div aria-hidden="true" className="h-5 w-3/4 animate-pulse rounded bg-cui-light" />
+        <div aria-hidden="true" className="h-4 w-1/2 animate-pulse rounded bg-cui-light" />
+        <div aria-hidden="true" className="h-4 w-2/3 animate-pulse rounded bg-cui-light" />
+      </div> : null}
       {appointment ? <>
         <div className="space-y-1 text-sm">
           <p className="font-semibold">{appointment.subject}</p>
@@ -80,7 +101,7 @@ export default function ManageAppointmentPage(): JSX.Element {
           <button disabled={busy} className="rounded border border-cui-danger px-4 py-2 text-sm font-semibold text-cui-danger disabled:opacity-50"
             onClick={() => { if (window.confirm('Cancel this appointment?')) void submit({ action: 'cancel' }, 'Appointment cancelled.'); }}>Cancel appointment</button>
         </div> : null}
-      </> : error ? null : <p className="text-sm text-cui-muted">Loading...</p>}
+      </> : null}
     </div>
   </main>;
 }

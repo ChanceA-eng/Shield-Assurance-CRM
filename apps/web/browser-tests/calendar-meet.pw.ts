@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
+import { test as publicTest } from '@playwright/test';
 
-test('calendar connection is separate from Gmail and supports visible connection failures', async ({ page }) => {
+ownerTest('calendar connection is separate from Gmail and supports visible connection failures', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   let unavailable = false, connectRequests = 0;
   await page.route('**/api/google-calendar', (route) => route.fulfill(unavailable
     ? { status: 503, json: { message: 'Calendar status temporarily unavailable.' } }
@@ -20,9 +22,16 @@ test('calendar connection is separate from Gmail and supports visible connection
   unavailable = true;
   await page.getByRole('button', { name: 'Refresh calendar status', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Calendar status temporarily unavailable' })).toBeVisible();
+  await expect(page.getByText('Calendar status unavailable.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Not connected', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Connect Google Calendar', exact: true })).toHaveCount(0);
+  unavailable = false;
+  await page.getByRole('button', { name: 'Refresh calendar status', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Connect Google Calendar', exact: true })).toBeVisible();
 });
 
-test('conversation booking includes meeting type and duration, reschedules and cancels without losing history', async ({ page, data }) => {
+ownerTest('conversation booking includes meeting type and duration, reschedules and cancels without losing history', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
   await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Appointments', exact: true }).click();
@@ -66,7 +75,7 @@ test('calendar retains cancelled appointments and offers no false completion or 
   expect(data.events[0]?.status).toBe('cancelled');
 });
 
-test('customer appointment link works without CRM navigation or private data and cancels', async ({ page }) => {
+publicTest('customer appointment link works without CRM navigation or private data and cancels', async ({ page }) => {
   const token = 'A'.repeat(43);
   const posts: Array<Record<string, unknown>> = [];
   let appointment = { id: 'public-1', subject: 'Coverage review', event_date: '2030-01-15', event_time: '10:30', all_day: false, status: 'scheduled',
@@ -93,7 +102,80 @@ test('customer appointment link works without CRM navigation or private data and
   expect(internal).toEqual([]);
 });
 
-test('failed calendar sync can be retried from the conversation', async ({ page }) => {
+publicTest('appointment link keeps its layout while loading and retries a failed lookup', async ({ page }) => {
+  const token = 'B'.repeat(43);
+  let releaseFirst: () => void = () => {};
+  const firstRequest = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let requests = 0;
+  await page.route(`**/api/appointments/manage/${token}`, async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await firstRequest;
+      await route.fulfill({ status: 503, json: { message: 'Appointment lookup temporarily failed.' } });
+      return;
+    }
+    await route.fulfill({ json: { appointment: {
+      subject: 'Policy review',
+      event_date: '2030-01-15',
+      event_time: '10:30',
+      all_day: false,
+      status: 'scheduled',
+      meeting_type: 'phone',
+      duration_minutes: 30,
+      location: null,
+      zoom_join_url: null,
+      google_meet_url: null,
+      sync_error: null,
+      revision: 1,
+      time_zone: 'America/Phoenix',
+    } } });
+  });
+
+  try {
+    await page.goto(`/appointments/manage/${token}`);
+    await expect(page.getByRole('heading', { name: 'Your appointment' })).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+  } finally {
+    releaseFirst();
+  }
+  await expect(page.getByRole('alert').filter({ hasText: 'Appointment lookup temporarily failed.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByText('Policy review', { exact: true })).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+publicTest('business questionnaire keeps its privacy copy visible and retries a failed lookup', async ({ page }) => {
+  const token = 'C'.repeat(43);
+  let releaseFirst: () => void = () => {};
+  const firstRequest = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let requests = 0;
+  await page.route(`**/api/intelligence/questionnaire/${token}`, async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await firstRequest;
+      await route.fulfill({ status: 503, json: { message: 'Questionnaire temporarily unavailable.' } });
+      return;
+    }
+    await route.fulfill({ json: { questions: 'Describe your business operations.', submitted: false } });
+  });
+
+  try {
+    await page.goto(`/intelligence/questionnaire/${token}`);
+    await expect(page.getByRole('heading', { name: 'Business insurance discovery' })).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+  } finally {
+    releaseFirst();
+  }
+  await expect(page.getByRole('alert').filter({ hasText: 'Questionnaire temporarily unavailable.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByText('Describe your business operations.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Business information only.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /This is not marketing consent/ })).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+ownerTest('failed calendar sync can be retried from the conversation', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   let syncs = 0, failed = true;
   await page.route('**/api/events?related_type=lead*', (route) => route.fulfill({ json: [{ id: 'sync-1', subject: 'Coverage review', event_date: '2030-01-15', event_time: '10:30',
     status: 'scheduled', meeting_type: 'google_meet', duration_minutes: 30, sync_status: failed ? 'failed' : 'synced', sync_error: failed ? 'Calendar update needs an agency retry.' : null,
@@ -120,8 +202,10 @@ test('real appointment lifecycle keeps cancelled history, cancels its task and r
   if (!user) throw new Error('Temporary verification user is unavailable.');
   const accountId = randomUUID(), eventId = randomUUID(), meetId = randomUUID();
   try {
-    const member = await admin.from('agency_members').insert({ user_id: user.id, email: user.email, role: 'agent', active: true });
-    if (member.error) throw new Error(member.error.message);
+    const member = await admin.from('agency_members').select('email,role').eq('user_id', user.id).maybeSingle();
+    if (member.error || !member.data || member.data.email !== user.email || member.data.role !== 'agent') {
+      throw new Error('The disposable browser user does not have the expected agent membership.');
+    }
     const account = await admin.from('clients').insert({ id: accountId, full_name: 'Disposable appointment lifecycle' });
     if (account.error) throw new Error(account.error.message);
     const created = await context.request.post('/api/events', { data: { id: eventId, subject: 'Disposable lifecycle call', event_date: '2030-03-04', event_time: '10:00',
@@ -148,7 +232,6 @@ test('real appointment lifecycle keeps cancelled history, cancels its task and r
     await admin.from('events').delete().in('id', ids);
     await admin.from('client_activities').delete().eq('client_id', accountId);
     const removed = await admin.from('clients').delete().eq('id', accountId);
-    const unmember = await admin.from('agency_members').delete().eq('user_id', user.id);
-    if (removed.error || unmember.error) throw new Error('Cleanup failed.');
+    if (removed.error) throw new Error('Cleanup failed.');
   }
 });

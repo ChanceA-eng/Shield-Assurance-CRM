@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { EMPTY_OPPORTUNITY_PROFILE, type DiscoveryCandidate, type OpportunityProfileRecord, type PublicDiscoveryPage } from '@crm/shared';
-import { test, expect } from './workspace-fixtures';
+import { ownerTest as test, expect } from './workspace-fixtures';
 
 test('real FMCSA discovery retains provenance and enforces reviewed, contact-aware promotion without outreach', async ({ context, authCookies, settingsOwner: _owner }) => {
   test.skip(process.env.CRM_FMCSA_QA_ALLOWED !== '1', 'Requires explicit authorization for live FMCSA retrieval and disposable CRM storage.');

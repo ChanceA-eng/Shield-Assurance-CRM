@@ -1,7 +1,7 @@
-import { test, expect } from './workspace-fixtures';
+import { ownerTest, test, expect } from './workspace-fixtures';
 import type { SocialDraft, SocialMediaAsset, SocialIntent, SocialEngineCommand, SocialEngineList, SocialPublishConnection } from '@crm/shared';
 
-test('social workspace has visual browsing, separate media, live preview and responsive save controls', async ({ page, context }) => {
+ownerTest('social workspace has visual browsing, separate media, live preview and responsive save controls', async ({ page, context }) => {
   const actor = '11111111-1111-4111-8111-111111111111';
   const mediaId = '22222222-2222-4222-8222-222222222222';
   const post: SocialDraft = {
@@ -191,7 +191,7 @@ test('social workspace has visual browsing, separate media, live preview and res
   expect(socialRequests.every((path) => ['/api/social-marketing/drafts', '/api/social-marketing/media', '/api/social-marketing/reviews', '/api/social-marketing/connections'].includes(path))).toBe(true);
 });
 
-  test('approved content has destination-bound review, safe scheduling and truthful test calendar controls', async ({ page, context }) => {
+  ownerTest('approved content has destination-bound review, safe scheduling and truthful test calendar controls', async ({ page, context }) => {
     const actor = '11111111-1111-4111-8111-111111111111';
     const post: SocialDraft = { id: '33333333-3333-4333-8333-333333333333', workspace_id: actor,
       title: 'Ready for test scheduling', caption: 'Ask our team about your coverage.', media_ids: [], revision: 2,
@@ -267,13 +267,14 @@ test('social workspace has visual browsing, separate media, live preview and res
     await expect(page.getByText('Test completed', { exact: false }).first()).toBeVisible();
     await expect(page.getByText(`Test receipt: test-${intents[0].id}`, { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Toggle navigation' }).click();
     await page.getByRole('link', { name: 'Social Marketing', exact: true }).click();
     await page.getByRole('button', { name: 'Execution list', exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(pageErrors).toEqual([]);
   });
 
-test('live publish now requires destination approval and an active unpaused worker', async ({ page, context }) => {
+ownerTest('live publish now requires destination approval and an active unpaused worker', async ({ page, context }) => {
   const actor = '11111111-1111-4111-8111-111111111111';
   const post: SocialDraft = {
     id: '33333333-3333-4333-8333-333333333333', workspace_id: actor, title: 'Ready for Facebook',

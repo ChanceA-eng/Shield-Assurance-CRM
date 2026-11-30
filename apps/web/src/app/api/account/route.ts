@@ -9,6 +9,7 @@ import { signatureFormatting } from '../../../lib/email-formatting';
 import { emailDocumentText, parseEmailDocument, parseEmailRows } from '@crm/shared';
 import { databaseError } from '../../../lib/workspace-api';
 import { hasTeamPermission } from '../../../lib/team-request-access';
+import { readAccountData } from '../../../lib/account-read';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -16,22 +17,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const db = getSupabaseServerClient();
   if (!db) return NextResponse.json({ message: 'The CRM database is not connected. Contact your administrator.' }, { status: 503 });
   try {
-    const member = await accountMembership(db, session.user.id);
-    const changes = await db.from('account_email_changes').select('id,user_id,old_email,new_email,status,expires_at,created_at')
-      .eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(1).maybeSingle<EmailChange>();
-    if (changes.error) throw new WorkspaceError('Your email change status could not load. Retry.', 503);
-    return NextResponse.json({
-      email: session.user.email ?? '',
-      full_name: typeof session.user.user_metadata.full_name === 'string' ? session.user.user_metadata.full_name : '',
-      contact_phone: typeof session.user.user_metadata.contact_phone === 'string' ? session.user.user_metadata.contact_phone : '',
-      signature: typeof session.user.user_metadata.signature === 'string' ? session.user.user_metadata.signature : '',
-      role: member?.active ? member.role : null,
-      active: member?.active ?? false,
-      email_verified: Boolean(session.user.email_confirmed_at),
-      can_change_email: Boolean(member?.active && hasTeamPermission(session.teamAccess, 'team.manage')),
-      email_change: changes.data,
-      ...await signatureFormatting(db, session.user.id),
-    }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json(await readAccountData(db, session.user, session.teamAccess), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) { return workspaceApiError(error, 'account/read'); }
 }
 

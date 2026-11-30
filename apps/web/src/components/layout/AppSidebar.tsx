@@ -59,7 +59,7 @@ function SidebarNavigation(): JSX.Element {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const activeHref = activeNavigationHref(pathname, search);
-  const { isNavOpen, closeNav } = useNav();
+  const { isNavOpen, isNavReady, closeNav } = useNav();
   const workspace = useStaffWorkspace();
   const access = useStaffAccess();
   const { dueTodayCount, unreadMessages } = useNotifications();
@@ -83,7 +83,7 @@ function SidebarNavigation(): JSX.Element {
   }, [activeHref]);
 
   const closeMobileNav = (): void => {
-    if (window.matchMedia('(max-width: 767px)').matches) closeNav();
+    if (window.matchMedia('(max-width: 767px)').matches) window.setTimeout(closeNav, 0);
   };
 
   const toggleGroup = (id: string): void => {
@@ -250,7 +250,7 @@ function SidebarNavigation(): JSX.Element {
       </aside>
 
       {/* Mobile overlay sidebar */}
-      {isNavOpen ? (
+      {isNavReady && isNavOpen ? (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={closeNav} aria-hidden="true" />
           <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-cui-sidebar shadow-xl">

@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest as test, expect, leadId } from './workspace-fixtures';
 
 for (const surface of ['lead', 'account', 'inbox'] as const) {
   test(`${surface} conversation books a calendar appointment and safely retries a lost save response`, async ({ page, data }) => {

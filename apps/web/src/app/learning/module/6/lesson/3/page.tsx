@@ -21,9 +21,6 @@ export default function ModuleSixLessonThreePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Employee Driving Exposure Chain - Driver to Employer]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Common Business-Use Triggers</h2>
@@ -50,9 +47,6 @@ export default function ModuleSixLessonThreePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Personal Auto Business-Use Denial Path]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Operational Controls That Help</h2>

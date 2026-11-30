@@ -21,9 +21,6 @@ export default function ModuleFiveLessonTwoPage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Workers Compensation vs Employer Liability Coverage Flow]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">What Employer Liability Covers</h2>
@@ -38,9 +35,6 @@ export default function ModuleFiveLessonTwoPage(): JSX.Element {
           </ul>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: CGL Employee Injury Exclusion Diagram]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Why CGL Does Not Fill This Gap</h2>

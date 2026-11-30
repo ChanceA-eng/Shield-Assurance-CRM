@@ -8,7 +8,7 @@ import { ArrowLeft, Bell, BellRing, ChevronDown, ClipboardList, LogOut, Menu, Me
 import { useNav } from '../../context/NavContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { createSupabaseBrowserAuthClient } from '../../lib/supabase-auth-browser';
-import { navigationBreadcrumbs, navigationFallback } from '../../lib/workspace-navigation';
+import { navigationContextBreadcrumbs, navigationFallback } from '../../lib/workspace-navigation';
 import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import { useStaffRecords, useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import { staffRecords } from '../../lib/staff-records';
@@ -26,25 +26,18 @@ function relativeTime(value: string): string {
 
 function Breadcrumbs(): JSX.Element {
   const pathname = usePathname();
-  const breadcrumbs = navigationBreadcrumbs(pathname);
+  const breadcrumbs = navigationContextBreadcrumbs(pathname);
+
+  if (breadcrumbs.length === 0) return <></>;
 
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 lg:block"><ol className="flex items-center gap-1.5 text-sm text-cui-muted">
-      {breadcrumbs.map(({ href, label }, index) => {
-        const isLast = index === breadcrumbs.length - 1;
-        return (
-          <li key={href} className="flex items-center gap-1.5">
-            {index ? <span className="text-cui-border">/</span> : null}
-            {isLast ? (
-              <span aria-current="page" className="font-medium text-cui-text">{label}</span>
-            ) : (
-              <Link href={href as Route} className="hover:text-cui-primary">
-                {label}
-              </Link>
-            )}
-          </li>
-        );
-      })}
+      {breadcrumbs.map(({ href, label }, index) => (
+        <li key={href} className="flex items-center gap-1.5">
+          {index ? <span className="text-cui-border">/</span> : null}
+          <Link href={href as Route} className="hover:text-cui-primary">{label}</Link>
+        </li>
+      ))}
     </ol></nav>
   );
 }

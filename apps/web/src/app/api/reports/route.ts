@@ -5,6 +5,7 @@ import { getAgencyTimeZone } from '../../../lib/automation-settings';
 import type { AgencyTimeZone } from '../../../lib/agency-time';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
 import { getReportDateRange, getReportPeriodStarts, isReportRangeKey } from '../../../lib/reporting-range';
+import { CRM_COLORS, REPORT_SERIES_COLORS } from '../../../lib/crm-colors';
 
 import { friendlyErrorMessage, workspaceApiError } from '../../../lib/workspace-api';
 
@@ -25,7 +26,6 @@ interface ReportCard {
   title: string;
   href: string;
   summary: string;
-  accent: string;
 }
 
 function safeNumber(value: unknown): number {
@@ -38,8 +38,7 @@ function safeNumber(value: unknown): number {
 }
 
 function getColor(index: number): string {
-  const colors = ['#38bdf8', '#818cf8', '#34d399', '#f59e0b', '#f43f5e', '#a78bfa'];
-  return colors[index % colors.length];
+  return REPORT_SERIES_COLORS[index % REPORT_SERIES_COLORS.length] ?? CRM_COLORS.secondary;
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -96,12 +95,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ message: 'The reporting summary response was invalid. Contact your administrator.' }, { status: 500 });
   }
   const leadColors: Record<string, string> = {
-    new: '#38bdf8',
-    contacted: '#818cf8',
-    quoted: '#34d399',
-    won: '#4dbd74',
-    lost: '#f86c6b',
-    inactive: '#c8ced3',
+    new: CRM_COLORS.primary,
+    contacted: CRM_COLORS.info,
+    quoted: CRM_COLORS.warning,
+    won: CRM_COLORS.success,
+    lost: CRM_COLORS.danger,
+    inactive: CRM_COLORS.secondary,
   };
   const leadNames: Record<string, string> = {
     new: 'New', contacted: 'Contacted', quoted: 'Quoted', won: 'Won', lost: 'Lost', inactive: 'Inactive',
@@ -114,16 +113,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const leadPipeline: LeadPipelineRow[] = summary.leadPipeline.map((row) => ({
     stage: leadNames[row.stage] ?? row.stage,
     value: safeNumber(row.value),
-    color: leadColors[row.stage] ?? '#c8ced3',
+    color: leadColors[row.stage] ?? CRM_COLORS.secondary,
   }));
 
   const reportCards: ReportCard[] = [
-    { id: 'production', title: 'Production Report', href: '/reports/production', summary: 'Written premium and production by period.', accent: 'sky' },
-    { id: 'renewals', title: 'Renewals Report', href: '/reports/renewals', summary: 'Policies coming due by window and carrier.', accent: 'amber' },
-    { id: 'claims', title: 'Claims Report', href: '/reports/claims', summary: 'Open claims by status and recent activity.', accent: 'rose' },
-    { id: 'endorsements', title: 'Endorsements Report', href: '/reports/endorsements', summary: 'Open service changes and completion rate.', accent: 'violet' },
-    { id: 'leads', title: 'Leads Pipeline Report', href: '/reports/leads', summary: 'Lead velocity by stage and source.', accent: 'emerald' },
-    { id: 'carriers', title: 'Carrier Mix Report', href: '/reports/carriers', summary: 'Distribution of premium and count by carrier.', accent: 'indigo' },
+    { id: 'production', title: 'Production Report', href: '/reports/production', summary: 'Written premium and production by period.' },
+    { id: 'renewals', title: 'Renewals Report', href: '/reports/renewals', summary: 'Policies coming due by window and carrier.' },
+    { id: 'claims', title: 'Claims Report', href: '/reports/claims', summary: 'Open claims by status and recent activity.' },
+    { id: 'endorsements', title: 'Endorsements Report', href: '/reports/endorsements', summary: 'Open service changes and completion rate.' },
+    { id: 'leads', title: 'Leads Pipeline Report', href: '/reports/leads', summary: 'Lead velocity by stage and source.' },
+    { id: 'carriers', title: 'Carrier Mix Report', href: '/reports/carriers', summary: 'Distribution of premium and count by carrier.' },
   ];
 
   return NextResponse.json(

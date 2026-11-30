@@ -8,6 +8,10 @@ import { WorkspaceNavigationProvider } from '../context/WorkspaceNavigationConte
 import { StaffWorkspaceProvider } from '../context/StaffWorkspaceContext';
 import { POLICY_ADMIN_HEADER, readStaffTeamAccess, readStaffWorkspace, STAFF_TEAM_ACCESS_HEADER, STAFF_TRAINING_HEADER, STAFF_WORKSPACE_HEADER, TEAM_MANAGER_HEADER } from '../lib/staff-workspace';
 import { readStaffRecords, STAFF_RECORDS_HEADER } from '../lib/staff-records';
+import { Sora, Source_Sans_3 } from 'next/font/google';
+
+const display = Sora({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-display', display: 'swap' });
+const body = Source_Sans_3({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-body', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Shield Assurance CRM',
@@ -20,7 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const records = readStaffRecords(requestHeaders.get(STAFF_RECORDS_HEADER));
   const access = readStaffTeamAccess(requestHeaders.get(STAFF_TEAM_ACCESS_HEADER));
   return (
-    <html lang="en">
+    <html lang="en" className={`${display.variable} ${body.variable}`}>
       <body className="bg-cui-body text-cui-text antialiased">
         <StaffWorkspaceProvider workspace={workspace} records={records} policyAdmin={requestHeaders.get(POLICY_ADMIN_HEADER) === 'true'}
           teamManager={requestHeaders.get(TEAM_MANAGER_HEADER) === 'true'} training={requestHeaders.get(STAFF_TRAINING_HEADER) === 'true'} access={access}>

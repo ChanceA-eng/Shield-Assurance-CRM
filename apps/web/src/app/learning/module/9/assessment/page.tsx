@@ -166,9 +166,6 @@ export default function ModuleNineAssessmentPage(): JSX.Element {
 
         <StaticAssessmentHistory attempts={assessment.attempts} loading={assessment.loading} error={assessment.error} />
 
-        <div className="flex h-52 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Assessment Dashboard - BOP and CPP]
-        </div>
 
         <section className="space-y-8">
           {questions.map((question) => {

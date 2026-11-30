@@ -1,4 +1,4 @@
-import { test, expect } from './workspace-fixtures';
+import { ownerTest as test, expect } from './workspace-fixtures';
 
 type PdfText = string | { text: string; x: number; y: number };
 function textPdf(lines: PdfText[], additionalPages: PdfText[][] = []): Buffer {

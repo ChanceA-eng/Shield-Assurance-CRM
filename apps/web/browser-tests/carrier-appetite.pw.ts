@@ -1,4 +1,4 @@
-import { test, expect } from './workspace-fixtures';
+import { test, ownerTest, expect } from './workspace-fixtures';
 import type { CarrierAppetiteDocument, CarrierAppetiteValues } from '@crm/shared';
 import type { Route } from '@playwright/test';
 import { extractCarrierAppetite, parseCarrierAppetite } from '../src/lib/carrier-appetite';
@@ -329,7 +329,7 @@ test('saved auto and property guides are read once in bulk and keep their separa
 
 test.describe('live synthetic AI guide contract', () => {
   test.skip(process.env.CRM_CARRIER_AI_QA_ALLOWED !== '1', 'Explicit opt-in required for a real OpenAI call and disposable guide writes.');
-  test('original PDF is interpreted, reused and persisted without another AI reading', async ({ page, settingsOwner }) => {
+  ownerTest('original PDF is interpreted, reused and persisted without another AI reading', async ({ page, settingsOwner }) => {
     void settingsOwner;
     test.setTimeout(150000);
     const id = randomUUID(), pdf = carrierPdf(false, false, id), name = 'synthetic-ai-qa.pdf';

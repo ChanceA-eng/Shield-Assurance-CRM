@@ -27,8 +27,7 @@ function DiscoverySettings({ active }: { active: boolean }): JSX.Element {
   const [lastSection, setLastSection] = useState(requested);
   if (active && lastSection !== requested) setLastSection(requested);
   const section = active ? requested : lastSection;
-  const [visited, setVisited] = useState([section]);
-  if (!visited.includes(section)) setVisited([...visited, section]);
+  const [visited] = useState<readonly string[]>(['research', 'targeting', 'sources']);
   return <div className="space-y-4">
     <nav aria-label="Lead discovery tools" className="flex flex-wrap gap-2">
       {([['research', 'Business research'], ['targeting', 'Targeting'], ['sources', 'Source approvals']] as const).map(([id, label]) =>
@@ -54,9 +53,7 @@ export default function SettingsWorkspace({ team, emailRequests, restricted = fa
   const section: AutomationSection = requestedSection === 'sequences' || requestedSection === 'sender'
     || requestedSection === 'runs' || requestedSection === 'templates' ? requestedSection
       : params.get('tab') === 'outreach' ? 'sender' : params.get('tab') === 'operations' ? 'runs' : 'rules';
-  const [visited, setVisited] = useState<SettingsTab[]>([tab]);
   const destinations = useRef<Partial<Record<SettingsTab, string>>>({});
-  if (!visited.includes(tab)) setVisited([...visited, tab]);
 
   const select = (next: SettingsTab): void => {
     if (next === tab) return;
@@ -74,7 +71,7 @@ export default function SettingsWorkspace({ team, emailRequests, restricted = fa
   };
   return <div onClick={followSettingsLink}>
     <SettingsTabs active={tab} onSelect={select} visibleTabs={visibleTabs} />
-    {visited.map((id) => <div key={id} role="tabpanel" hidden={tab !== id} id={`panel-${id}`}
+    {visibleTabs.map(([id]) => <div key={id} role="tabpanel" hidden={tab !== id} id={`panel-${id}`}
       aria-labelledby={`tab-${id}`} tabIndex={0} className="space-y-5 focus:outline-none">
       {id === 'team' ? <><AgencyTeamSettings initial={team} /><AccountEmailApprovals initial={emailRequests} /></> : null}
       {id === 'email' ? <EmailConnectionSettings /> : null}

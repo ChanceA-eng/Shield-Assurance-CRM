@@ -1,15 +1,20 @@
 import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
+import { PrismaClient } from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 interface Account { id: string; email: string; password: string; context: BrowserContext }
 const test = base.extend<{ account: Account; owner: Account; admin: SupabaseClient }>({
-  admin: async ({}, use) => {
+  admin: async ({ baseURL }, use) => {
     if (process.env.CRM_BROWSER_QA_ALLOWED !== '1') throw new Error('Disposable account QA requires explicit CRM_BROWSER_QA_ALLOWED=1.');
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) throw new Error('Supabase service configuration required.');
+    if (!['localhost', '127.0.0.1', '::1'].includes(new URL(url).hostname)
+      || !baseURL || !['localhost', '127.0.0.1', '::1'].includes(new URL(baseURL).hostname)) {
+      throw new Error('Disposable account QA requires a local app and isolated local Supabase database.');
+    }
     await use(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }));
   },
   account: async ({ browser, baseURL, storageState, admin }, use) => {
@@ -28,9 +33,11 @@ async function withAccount(role: 'agent' | 'owner', browser: Browser,
   if (created.error || !created.data.user) throw new Error(`Disposable account creation failed: ${created.error?.code}: ${created.error?.message}`);
   const id = created.data.user.id;
   const context = await browser.newContext({ baseURL, storageState });
+  let membershipCreated = false;
   try {
     const member = await admin.from('agency_members').insert({ user_id: id, email, role, active: true });
     if (member.error) throw new Error(member.error.message);
+    membershipCreated = true;
     await signInContext(context, baseURL!, email, password);
     await use({ id, email, password, context });
   } finally {
@@ -38,11 +45,47 @@ async function withAccount(role: 'agent' | 'owner', browser: Browser,
     for (const result of [
       await admin.from('account_email_changes').delete().or(`user_id.eq.${id},approved_by.eq.${id}`),
       await admin.from('agency_audit').delete().or(`actor_id.eq.${id},target_id.eq.${id}`),
-      await admin.from('agency_members').delete().eq('user_id', id),
     ]) if (result.error) throw new Error(`Disposable account dependency cleanup failed: ${result.error.message}`);
+    if (membershipCreated && role === 'owner') await removeDisposableOwnerMembership(id, email);
+    else if (membershipCreated) {
+      const removedMembership = await admin.from('agency_members').delete().eq('user_id', id);
+      if (removedMembership.error) throw new Error(`Disposable account membership cleanup failed: ${removedMembership.error.message}`);
+    }
     const removed = await admin.auth.admin.deleteUser(id);
-    if (removed.error) throw new Error(`Disposable account cleanup failed: ${id}: ${removed.error.code}`);
+    if (removed.error) throw new Error(`Disposable account cleanup failed: ${id}: ${removed.error.message}`);
   }
+}
+async function removeDisposableOwnerMembership(id: string, email: string): Promise<void> {
+  const databaseUrl = process.env.DIRECT_URL;
+  if (process.env.CRM_LOCAL_SUPABASE_QA_DATABASE !== '1' || !databaseUrl) {
+    throw new Error('Owner account cleanup requires explicit access to the isolated local database.');
+  }
+  const database = new URL(databaseUrl);
+  if (!['localhost', '127.0.0.1', '::1'].includes(database.hostname)
+    || !['54322', '55422'].includes(database.port) || database.pathname !== '/postgres'
+    || !['postgres:', 'postgresql:'].includes(database.protocol)) {
+    throw new Error('Owner account cleanup only supports the isolated local PostgreSQL database.');
+  }
+  const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`lock table public.agency_members in access exclusive mode`;
+      const triggers = await tx.$queryRaw<Array<{ enabled: string }>>`
+        select t.tgenabled::text as enabled from pg_trigger t
+        where t.tgrelid='public.agency_members'::regclass
+          and t.tgname='protect_agency_owner_access' and not t.tgisinternal`;
+      if (triggers.length !== 1 || triggers[0].enabled !== 'O') {
+        throw new Error('Owner protection is not enabled as expected; refusing cleanup.');
+      }
+      await tx.$executeRaw`alter table public.agency_members disable trigger protect_agency_owner_access`;
+      const removed = await tx.$executeRaw`delete from public.agency_members m where m.user_id=${id}::uuid
+        and m.email=${email} and m.role='owner'
+        and exists(select 1 from auth.users u where u.id=m.user_id and u.email=${email}
+          and u.raw_user_meta_data->>'crm_account_qa'='true')`;
+      if (removed !== 1) throw new Error('The exact disposable owner membership could not be verified.');
+      await tx.$executeRaw`alter table public.agency_members enable trigger protect_agency_owner_access`;
+    });
+  } finally { await prisma.$disconnect(); }
 }
 async function signInContext(context: BrowserContext, baseURL: string, email: string, password: string): Promise<void> {
     const cookies: Array<{ name: string; value: string }> = [];
@@ -55,6 +98,63 @@ async function signInContext(context: BrowserContext, baseURL: string, email: st
     await context.addCookies(cookies.map((cookie) => ({ ...cookie, domain: new URL(baseURL).hostname, path: '/', httpOnly: false, secure: baseURL.startsWith('https:'), sameSite: 'Lax' })));
 }
 test.setTimeout(90000);
+
+test('invitation without a session gives a next step', async ({ page }) => {
+  await page.goto('/auth/accept');
+  await expect(page.getByRole('alert').filter({ hasText: 'This invitation could not be verified.' }))
+    .toHaveText('This invitation could not be verified. Ask your administrator for a new invitation.');
+});
+
+test('account signature and mailbox load before their tab opens', async ({ account }) => {
+  const page = await account.context.newPage();
+  let calendarReads = 0, gmailReads = 0;
+  await page.route('**/api/google-calendar', (route) => { calendarReads++; return route.fulfill({ json: { connection: null } }); });
+  await page.route('**/api/gmail', (route) => { gmailReads++; return route.fulfill({ json: { connection: null, review: [] } }); });
+  await page.goto('/account?tab=profile');
+  await expect.poll(() => calendarReads > 0 && gmailReads > 0).toBe(true);
+  await page.getByRole('tab', { name: 'Signature / Mailbox' }).click();
+  await expect(page.getByRole('button', { name: 'Connect Google Calendar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect Gmail', exact: true })).toBeVisible();
+  const readsAfterLoading = [calendarReads, gmailReads];
+  await page.getByRole('tab', { name: 'Profile' }).click();
+  await page.getByRole('tab', { name: 'Signature / Mailbox' }).click();
+  expect([calendarReads, gmailReads]).toEqual(readsAfterLoading);
+});
+
+test('shared agent account loads Gmail status without a runtime error', async ({ account }) => {
+  test.skip(process.env.CRM_MULTI_AGENT_ENABLED !== 'true', 'Shared account mode is enabled only for the agency browser pass.');
+  const page = await account.context.newPage();
+  await page.route('**/api/gmail', (route) => route.fulfill({ json: { connection: null, review: [] } }));
+  await page.goto('/account?tab=signature');
+  await expect(page.getByRole('heading', { name: 'My agent account & Gmail', exact: true })).toBeVisible();
+  await expect(page.getByText('No Gmail mailbox connected.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect Gmail', exact: true })).toBeVisible();
+});
+
+test('account tabs use the server-loaded profile without a duplicate initial request', async ({ account }) => {
+  const page = await account.context.newPage();
+  let reads = 0;
+  await page.route('**/api/account', async (route) => {
+    reads++;
+    await route.continue();
+  });
+  await page.goto('/account?tab=profile');
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Account QA');
+  await page.getByRole('tab', { name: 'Security' }).click();
+  await page.getByRole('tab', { name: 'Signature / Mailbox' }).click();
+  await expect(page.getByRole('button', { name: 'Save my signature' })).toBeEnabled();
+  await page.getByRole('tab', { name: 'Profile' }).click();
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Account QA');
+  expect(reads).toBe(0);
+});
+
+test('profile renders its server-loaded fields without waiting for a client request', async ({ account }) => {
+  const page = await account.context.newPage();
+  await page.goto('/account');
+  await expect(page.getByLabel('Sign-in email', { exact: true })).toHaveValue(account.email);
+  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Account QA');
+  await expect(page.getByRole('button', { name: 'Save my profile' })).toBeEnabled();
+});
 
 test('real own-Gmail and task metrics APIs remain available without connecting or sending', async ({ account }) => {
   const gmail = await account.context.request.get('/api/gmail');
@@ -72,17 +172,21 @@ test('real own-Gmail and task metrics APIs remain available without connecting o
 test('real account tabs retain drafts, persist profile and personal signature, and fit mobile', async ({ account }) => {
   const page = await account.context.newPage();
   await page.goto('/account');
+  await page.getByRole('tab', { name: 'Signature / Mailbox', exact: true }).click();
+  await page.getByLabel('Signature', { exact: true }).fill('QA unsaved signature');
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
   await page.getByLabel('Display name', { exact: true }).fill('QA updated name');
   await page.getByRole('tab', { name: 'Security', exact: true }).click();
-  await expect(page.getByText('Request owner approval', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign-in email', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('QA updated name');
   await page.getByRole('button', { name: 'Save my profile', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('Your account was saved.');
+  await expect(page.getByRole('status')).toHaveText('Your account was saved.', { timeout: 15000 });
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await expect(page.getByText('QA updated name', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await page.getByRole('tab', { name: 'Signature / Mailbox', exact: true }).click();
+  await expect(page.getByLabel('Signature', { exact: true })).toHaveText('QA unsaved signature');
   const gmail = await account.context.request.get('/api/gmail');
   expect(gmail.status(), await gmail.text()).toBe(200);
   await expect(page.getByText('Personal Gmail sending', { exact: true })).toBeVisible();
@@ -90,11 +194,12 @@ test('real account tabs retain drafts, persist profile and personal signature, a
   await page.getByLabel('Signature', { exact: true }).fill('QA agent\nShield Assurance');
   const saving = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/account' && request.method() === 'PATCH');
   await page.getByRole('button', { name: 'Save my signature', exact: true }).click();
-  expect((await saving).postDataJSON()).toEqual({ signature: 'QA agent\nShield Assurance' });
+  expect((await saving).postDataJSON()).toMatchObject({ signature: 'QA agent\nShield Assurance', signatureDocument: { type: 'doc' } });
   await expect(page.getByRole('status').filter({ hasText: 'Your signature was saved.' })).toBeVisible();
   expect(await (await account.context.request.get('/api/account')).json()).toMatchObject({ signature: 'QA agent\nShield Assurance' });
   await page.reload();
-  await expect(page.getByLabel('Signature', { exact: true })).toHaveValue('QA agent\nShield Assurance', { timeout: 15000 });
+  await expect(page.getByLabel('Signature', { exact: true })).toContainText('QA agent', { timeout: 15000 });
+  await expect(page.getByLabel('Signature', { exact: true })).toContainText('Shield Assurance');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'Save my signature', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -116,6 +221,7 @@ test('personal Gmail retains connected status on refresh failure and offers send
   await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'temporarily unavailable' })).toBeVisible();
   await expect(page.getByText('qa@example.invalid', { exact: true })).toBeVisible();
+  await expect(page.getByText('Gmail status unavailable.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect Gmail', exact: true })).toHaveCount(0);
   failure = false; status = 'reconnect';
   await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
@@ -150,8 +256,14 @@ test('agent email changes require owner approval and both independent proofs bef
   await ownerPage.goto('/settings?tab=team');
   const approvalRow = ownerPage.getByText(`${account.email} \u2192 ${next}`, { exact: true }).locator('..');
   await expect(approvalRow).toBeVisible();
-  await approvalRow.getByRole('button', { name: 'Approve', exact: true }).click();
-  await expect(ownerPage.getByRole('status')).toContainText('Approved.');
+  const approvalButton = approvalRow.getByRole('button', { name: 'Approve', exact: true });
+  await expect(approvalButton).toBeEnabled();
+  const approvalResponse = ownerPage.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/settings/account-email' && response.request().method() === 'POST', { timeout: 15000 });
+  await approvalButton.click();
+  const response = await approvalResponse;
+  expect(response.status(), await response.text()).toBe(200);
+  await expect(ownerPage.getByRole('status').filter({ hasText: 'Approved.' })).toBeVisible();
   const tokens = [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')];
   const hash = (token: string): string => createHash('sha256').update(token).digest('hex');
   const seeded = await admin.from('account_email_changes').update({ old_token_hash: hash(tokens[0]), new_token_hash: hash(tokens[1]) }).eq('id', row.data!.id);

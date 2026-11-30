@@ -21,9 +21,6 @@ export default function ModuleFiveLessonThreePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: 1099 Misclassification and Upstream Liability Flow]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">1099 Does Not Override Statute</h2>
@@ -38,9 +35,6 @@ export default function ModuleFiveLessonThreePage(): JSX.Element {
           </ul>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Uninsured Subcontractor Injury Chain]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Uninsured Subcontractor Exposure</h2>

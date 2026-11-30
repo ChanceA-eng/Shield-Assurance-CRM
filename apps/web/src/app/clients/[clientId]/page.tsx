@@ -996,21 +996,21 @@ export default function ClientWorkspacePage(): JSX.Element {
     <SectionLayout title="Account">
       {!loading && loadingSavedWork ? <p role="status" className="mb-2 text-xs text-cui-muted">Loading saved notes, tasks and documents...</p> : null}
       {searchParams.get('context_type') && searchParams.get('context_id') ? <AccountContextRecord clientId={clientId} type={searchParams.get('context_type')!} id={searchParams.get('context_id')!} /> : null}
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div className={`mb-4 flex flex-wrap items-start justify-between gap-3 ${isConversationOpen ? 'xl:pr-[26rem]' : ''}`}>
         <div>
           <Link href="/clients" className="text-sm font-semibold text-cui-primary-strong hover:underline">
             Back to Accounts
           </Link>
-          <h2 className="mt-1 text-2xl font-bold text-cui-text">{client?.full_name ?? 'Loading account workspace...'}</h2>
-          <p className="text-sm text-cui-muted">
+          <h2 className="mt-1 text-2xl font-bold text-cui-text">{client?.full_name ?? (loading ? 'Loading account...' : 'Account unavailable')}</h2>
+          {client && <p className="text-sm text-cui-muted">
             {contactEmail ? doNotContact ? contactEmail : <a href={`mailto:${contactEmail}`} className="text-cui-primary underline-offset-2 hover:underline focus-visible:underline">{contactEmail}</a> : '--'}
             {' · '}
             {contactPhone ? doNotContact ? contactPhone : <a href={`tel:${contactPhone}`} className="text-cui-primary underline-offset-2 hover:underline focus-visible:underline">{contactPhone}</a> : '--'}
-          </p>
+          </p>}
           {client ? <div className="mt-2 max-w-md"><ContactPreferenceControl type="client" id={clientId} onValue={setDoNotContact} /></div> : null}
         </div>
         <div className="flex flex-wrap gap-2 text-xs text-cui-muted">
-          <span className="inline-flex items-center rounded-lg bg-cui-primary/10 px-3 py-1 font-semibold text-cui-primary-strong">{lifecycleStage}</span>
+          {client && <span className="inline-flex items-center rounded-lg bg-cui-primary/10 px-3 py-1 font-semibold text-cui-primary-strong">{lifecycleStage}</span>}
           <button type="button" disabled={loading || !client} onClick={() => navigate(`/policies?account_id=${clientId}`)}
             className="crm-button min-h-8 px-2 py-1.5 text-xs">Record policy</button>
           <button type="button" disabled={loading || !client} onClick={() => setShowIntake(true)}
@@ -1040,28 +1040,54 @@ export default function ClientWorkspacePage(): JSX.Element {
       </div>
 
       {openAccountWork > 0 ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#f4c7c3] bg-[#fff5f4] px-4 py-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cui-warning/40 bg-cui-warning/10 px-4 py-3">
           <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-xs font-bold text-white">
+            <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-cui-warning text-xs font-bold text-cui-dark">
               {openAccountWork}
             </span>
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#9f2f2f]">Open account work</p>
-              <p className="mt-1 text-sm text-[#5a2f2f]">Review and complete due tasks in Tasks.</p>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-cui-text">Open account work</p>
+              <p className="mt-1 text-sm text-cui-muted">Review and complete due tasks in Tasks.</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setProfileTab('tasks')}
-            className="rounded-lg border border-[#cf6a63] bg-white px-3 py-1.5 text-xs font-semibold text-[#7f2d2d] hover:bg-[#fff0ef]"
+            className="crm-button"
           >
             Review tasks
           </button>
         </div>
       ) : null}
 
-      {error ? <div role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{error} <button type="button" onClick={() => void loadData()} className="font-semibold underline">Refresh</button></div> : null}
-      {loading ? <div className="text-sm text-cui-muted">Loading client workspace...</div> : null}
+      {error ? <div role="alert" className="mb-3 rounded-lg border border-cui-danger/30 bg-cui-danger/10 px-3 py-2 text-sm text-cui-text">{error} <button type="button" onClick={() => void loadData()} className="font-semibold underline">Refresh</button></div> : null}
+
+      {loading && !client ? (
+        <div role="status" aria-label="Loading account details" aria-busy="true"
+          className={`relative grid grid-cols-1 gap-4 ${isConversationOpen ? 'xl:pr-[26rem]' : ''}`}>
+          <section aria-hidden="true" className="rounded-xl border border-cui-border bg-cui-panel shadow-card">
+            <div className="border-b border-cui-light px-3 py-3">
+              <div className="flex flex-wrap gap-2">
+                {['w-20', 'w-16', 'w-14', 'w-24', 'w-16', 'w-14', 'w-20'].map((width, index) => (
+                  <span key={index} className={`h-8 animate-pulse rounded-lg bg-cui-light ${width}`} />
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-4 p-4 lg:grid-cols-2">
+              {[0, 1, 2, 3].map((card) => (
+                <div key={card} className="rounded-xl border border-cui-border bg-white p-4">
+                  <div className="mb-4 h-5 w-32 animate-pulse rounded bg-cui-light" />
+                  <div className="space-y-3">
+                    <div className="h-4 w-full animate-pulse rounded bg-cui-light" />
+                    <div className="h-4 w-4/5 animate-pulse rounded bg-cui-light" />
+                    <div className="h-4 w-3/5 animate-pulse rounded bg-cui-light" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : null}
 
       {!loading && client ? (
         <div className={`relative grid grid-cols-1 gap-4 transition-all duration-300 ${isConversationOpen ? 'xl:pr-[26rem]' : ''}`}>
@@ -1133,7 +1159,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                   <Card>
                     <CardHeader>Account details</CardHeader>
                     <CardBody>
-                    <div className="mt-2 grid grid-cols-1 gap-2 text-sm text-[#425468] md:grid-cols-2">
+                    <div className="mt-2 grid grid-cols-1 gap-2 text-sm text-cui-muted md:grid-cols-2">
                       <p>Name: {client?.full_name || '--'}</p>
                       <p>Email: {contactEmail ? doNotContact ? contactEmail : <a href={`mailto:${contactEmail}`} className="break-all text-cui-primary underline-offset-2 hover:underline focus-visible:underline">{contactEmail}</a> : '--'}</p>
                       <p>Phone: {contactPhone ? doNotContact ? contactPhone : <a href={`tel:${contactPhone}`} className="text-cui-primary underline-offset-2 hover:underline focus-visible:underline">{contactPhone}</a> : '--'}</p>
@@ -1176,10 +1202,10 @@ export default function ClientWorkspacePage(): JSX.Element {
                     {commercialSubmissionAssets.map((asset) => {
                       const metadata = (asset.metadata ?? {}) as Record<string, unknown>;
                       return (
-                        <article key={asset.id} className="mt-3 rounded-lg border border-[#d8e3f0] bg-white p-3">
-                          <p className="text-sm font-semibold text-[#14324f]">Commercial Submission</p>
+                        <article key={asset.id} className="mt-3 rounded-lg border border-cui-border bg-white p-3">
+                          <p className="text-sm font-semibold text-cui-text">Commercial Submission</p>
                           <p className="text-xs text-cui-muted">{asset.title}</p>
-                          <div className="mt-2 grid grid-cols-1 gap-1 text-xs text-[#425468] md:grid-cols-2">
+                          <div className="mt-2 grid grid-cols-1 gap-1 text-xs text-cui-muted md:grid-cols-2">
                             <p>Industry: {String(metadata.industry_group ?? '--')}</p>
                             <p>NAICS: {String(metadata.naics_code ?? '--')}</p>
                             <p>FEIN: {String(metadata.fein ?? '--')}</p>
@@ -1192,10 +1218,10 @@ export default function ClientWorkspacePage(): JSX.Element {
                     {personalSubmissionAssets.map((asset) => {
                       const metadata = (asset.metadata ?? {}) as Record<string, unknown>;
                       return (
-                        <article key={asset.id} className="mt-3 rounded-lg border border-[#d8e3f0] bg-white p-3">
-                          <p className="text-sm font-semibold text-[#14324f]">Personal Submission</p>
+                        <article key={asset.id} className="mt-3 rounded-lg border border-cui-border bg-white p-3">
+                          <p className="text-sm font-semibold text-cui-text">Personal Submission</p>
                           <p className="text-xs text-cui-muted">{asset.title}</p>
-                          <div className="mt-2 grid grid-cols-1 gap-1 text-xs text-[#425468] md:grid-cols-2">
+                          <div className="mt-2 grid grid-cols-1 gap-1 text-xs text-cui-muted md:grid-cols-2">
                             <p>Current Carrier: {String(metadata.current_carrier ?? '--')}</p>
                             <p>Policy Expiration: {String(metadata.current_policy_expiration ?? '--')}</p>
                             <p>DOB: {String(metadata.dob ?? '--')}</p>
@@ -1217,12 +1243,12 @@ export default function ClientWorkspacePage(): JSX.Element {
                   {policies.length === 0 ? <p className="text-sm text-cui-muted">No linked policies.</p> : null}
                   {policies.map((policy) => (
                     <article key={policy.id} className="rounded-lg border border-cui-light bg-cui-panel p-3">
-                      <p className="text-sm font-semibold text-[#14324f]">{policy.carrier || '--'} · {policy.line_of_business || 'Policy'}</p>
+                      <p className="text-sm font-semibold text-cui-text">{policy.carrier || '--'} · {policy.line_of_business || 'Policy'}</p>
                       <p className="text-xs text-cui-muted">
                         Premium {formatCurrency(policy.premium)} · Status {policy.status || '--'} · Policy # {policy.policy_number || '--'}
                       </p>
-                      <p className="mt-1 text-xs text-[#425468]">Effective {safeDateOnly(policy.effective_date)} · Renewal {safeDateOnly(policy.renewal_date)}</p>
-                      <p className="text-xs text-[#425468]">Expires {safeDateOnly(policy.expiration_date)} · Billing {policy.billing_type || 'Not recorded'}</p>
+                      <p className="mt-1 text-xs text-cui-muted">Effective {safeDateOnly(policy.effective_date)} · Renewal {safeDateOnly(policy.renewal_date)}</p>
+                      <p className="text-xs text-cui-muted">Expires {safeDateOnly(policy.expiration_date)} · Billing {policy.billing_type || 'Not recorded'}</p>
                       <Link className="mt-2 inline-block text-xs font-semibold text-cui-primary underline"
                         href={`/clients/${clientId}?context_type=policy&context_id=${encodeURIComponent(policy.id)}`}>View policy term details</Link>
                       <PolicyQuoteProvenance snapshot={policy.quote_snapshot} />
@@ -1245,18 +1271,18 @@ export default function ClientWorkspacePage(): JSX.Element {
               {profileTab === 'files' ? (
                 <div className="space-y-4">
                   <section className="rounded-lg border border-cui-light bg-cui-panel p-3">
-                    <h4 className="text-sm font-semibold text-[#14324f]">Documents & References</h4>
+                    <h4 className="text-sm font-semibold text-cui-text">Documents & References</h4>
                     <p className="mt-1 text-xs text-cui-muted">Upload a private file (up to 25 MB), or save a web reference.</p>
                     <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3">
                       <input
-                        className="rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                        className="crm-input"
                         placeholder="File name"
                         aria-label="Document name"
                         value={fileForm.file_name}
                         onChange={(e) => setFileForm((prev) => ({ ...prev, file_name: e.target.value }))}
                       />
                       <input
-                        className="rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                        className="crm-input"
                         placeholder="File URL"
                         aria-label="External reference URL"
                         disabled={Boolean(selectedUpload) || savingFile}
@@ -1264,7 +1290,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                         onChange={(e) => setFileForm((prev) => ({ ...prev, file_url: e.target.value }))}
                       />
                       <select
-                        className="rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                        className="crm-input"
                         value={fileForm.file_type}
                         onChange={(e) => setFileForm((prev) => ({ ...prev, file_type: e.target.value }))}
                       >
@@ -1279,7 +1305,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                         aria-label="Choose document file"
                         disabled={savingFile}
                         accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.tif,.tiff,.doc,.docx,.xls,.xlsx,.csv,.txt"
-                        className="cursor-pointer rounded-lg border border-dashed border-[#bfd2e8] bg-cui-light px-3 py-2 text-sm md:col-span-3"
+                        className="cursor-pointer rounded-lg border border-dashed border-cui-border bg-cui-light px-3 py-2 text-sm md:col-span-3"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           setSelectedUpload(file ?? null);
@@ -1331,12 +1357,12 @@ export default function ClientWorkspacePage(): JSX.Element {
                       {editingFileId === item.id ? (
                         <div className="space-y-2">
                           <input
-                            className="w-full rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                            className="crm-input"
                             value={fileEditForm.file_name}
                             onChange={(e) => setFileEditForm((prev) => ({ ...prev, file_name: e.target.value }))}
                           />
                           <input
-                            className="w-full rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                            className="crm-input"
                             value={fileEditForm.file_url}
                             aria-label="Edit reference URL"
                             disabled={item.source_kind !== 'link'}
@@ -1344,12 +1370,12 @@ export default function ClientWorkspacePage(): JSX.Element {
                           />
                           <div className="grid grid-cols-2 gap-2">
                             <input
-                              className="rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                              className="crm-input"
                               value={fileEditForm.file_type}
                               onChange={(e) => setFileEditForm((prev) => ({ ...prev, file_type: e.target.value }))}
                             />
                             <input
-                              className="rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                              className="crm-input"
                               value={fileEditForm.status}
                               onChange={(e) => setFileEditForm((prev) => ({ ...prev, status: e.target.value }))}
                             />
@@ -1373,7 +1399,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                         </div>
                       ) : (
                         <>
-                          <p className="text-sm font-semibold text-[#14324f]">{item.file_name}</p>
+                          <p className="text-sm font-semibold text-cui-text">{item.file_name}</p>
                           <p className="text-xs text-cui-muted">{item.file_type || '--'} · {item.status || 'uploaded'} · {safeDate(item.uploaded_at)}</p>
                           {item.source_kind === 'stored' && item.download_url ? (
                             <button type="button" className="mt-1 text-xs font-semibold text-cui-primary hover:underline" onClick={() => {
@@ -1383,7 +1409,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                             <a href={item.file_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-cui-primary-strong hover:underline">
                               Open external reference
                             </a>
-                          ) : <p className="mt-1 text-xs text-amber-800">Legacy record only: no stored file. Upload the original document.</p>}
+                          ) : <p className="mt-1 inline-block rounded bg-cui-warning/15 px-2 py-1 text-xs text-cui-text">Legacy record only: no stored file. Upload the original document.</p>}
                           {item.intake_review && Object.keys(item.intake_review).length ? <details className="mt-2 text-xs">
                             <summary className="cursor-pointer font-semibold text-cui-primary">Reviewed policy details</summary>
                             <dl className="mt-2 space-y-2">
@@ -1403,7 +1429,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                             </button>
                             <button
                               type="button"
-                              className="rounded-lg bg-[#ffe8e8] px-3 py-1.5 text-xs font-semibold text-[#9f2f2f]"
+                              className="crm-button-danger"
                               onClick={() => void deleteFileRecord(item.id)}
                             >
                               Delete
@@ -1419,10 +1445,10 @@ export default function ClientWorkspacePage(): JSX.Element {
               {profileTab === 'tags' ? (
                 <div className="space-y-3">
                   <section className="rounded-lg border border-cui-light bg-cui-panel p-3">
-                    <h4 className="text-sm font-semibold text-[#14324f]">Add Tag</h4>
+                    <h4 className="text-sm font-semibold text-cui-text">Add Tag</h4>
                     <div className="mt-2 flex gap-2">
                       <input
-                        className="w-full rounded-lg border border-[#d8e3f0] px-3 py-2 text-sm"
+                        className="crm-input"
                         placeholder="Tag"
                         value={newTag}
                         onChange={(e) => setNewTag(e.target.value)}
@@ -1444,7 +1470,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                         {tag.tag}
                         <button
                           type="button"
-                          className="text-[#9f2f2f]"
+                          className="text-cui-danger"
                           onClick={() => void deleteTag(tag.id)}
                         >
                           x
@@ -1461,8 +1487,8 @@ export default function ClientWorkspacePage(): JSX.Element {
                   {activities.map((item) => (
                     <article key={item.id} className="rounded-lg border border-cui-light bg-cui-panel p-3">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cui-muted">{item.activity_type}</p>
-                      <p className="text-sm font-semibold text-[#14324f]">{item.title}</p>
-                      {item.body ? <p className="mt-1 whitespace-pre-line text-sm text-[#425468]">{item.body}</p> : null}
+                      <p className="text-sm font-semibold text-cui-text">{item.title}</p>
+                      {item.body ? <p className="mt-1 whitespace-pre-line text-sm text-cui-muted">{item.body}</p> : null}
                       <p className="mt-1 text-xs text-cui-muted">{safeDate(item.occurred_at)}</p>
                     </article>
                   ))}
@@ -1482,16 +1508,16 @@ export default function ClientWorkspacePage(): JSX.Element {
                 <div className="space-y-4">
                   {loadingCommunications ? <p role="status" className="text-sm text-cui-muted">Loading conversation for risk insights...</p> : null}
                   {communicationLoadError ? (
-                    <div role="alert" className="text-sm text-red-700">
+                    <div role="alert" className="text-sm text-cui-text">
                       <p>{communicationLoadError}</p>
                       <button type="button" className="mt-1 font-semibold underline" onClick={() => setCommunicationReload((value) => value + 1)}>Retry conversation</button>
                     </div>
                   ) : null}
                   <section className="rounded-lg border border-cui-light bg-cui-panel p-3">
-                    <h4 className="text-sm font-semibold text-[#14324f]">Underwriting Risk Flags</h4>
+                    <h4 className="text-sm font-semibold text-cui-text">Underwriting Risk Flags</h4>
                     <button
                       type="button"
-                      className="mt-2 rounded-lg bg-[#fff3de] px-3 py-2 text-xs font-semibold text-[#8a4d00] disabled:opacity-60"
+                      className="crm-button"
                       disabled={loadingCommunications || Boolean(communicationLoadError) || runningAiAction === 'flags'}
                       onClick={() => void runRiskExtraction()}
                     >
@@ -1500,14 +1526,14 @@ export default function ClientWorkspacePage(): JSX.Element {
                     <div className="mt-2 space-y-1">
                       {aiRiskSignals.length === 0 ? <p className="text-sm text-cui-muted">Run extraction to view current flags.</p> : null}
                       {aiRiskSignals.map((flag) => (
-                        <p key={flag} className="text-sm text-[#425468]">• {flag}</p>
+                        <p key={flag} className="text-sm text-cui-muted">• {flag}</p>
                       ))}
                     </div>
                   </section>
 
                   <section className="rounded-lg border border-cui-light bg-cui-panel p-3">
-                    <h4 className="text-sm font-semibold text-[#14324f]">Service Items Snapshot</h4>
-                    <p className="mt-1 text-sm text-[#425468]">
+                    <h4 className="text-sm font-semibold text-cui-text">Service Items Snapshot</h4>
+                    <p className="mt-1 text-sm text-cui-muted">
                       Claims {claims.length} · Endorsements {endorsements.length} · Certificates {certificates.length}
                     </p>
                   </section>

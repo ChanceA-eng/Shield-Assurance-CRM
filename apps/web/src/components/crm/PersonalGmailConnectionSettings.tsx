@@ -21,6 +21,7 @@ export default function PersonalGmailConnectionSettings(): JSX.Element {
   const [connection, setConnection] = useState<GmailConnection | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [statusUnavailable, setStatusUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -31,7 +32,9 @@ export default function PersonalGmailConnectionSettings(): JSX.Element {
     try {
       const result = await workspaceFetch<GmailStatus>('/api/gmail');
       setConnection(result.connection);
+      setStatusUnavailable(false);
     } catch (failure) {
+      setStatusUnavailable(true);
       setError(failure instanceof Error ? failure.message : 'Gmail connection status is unavailable.');
     } finally {
       setLoading(false);
@@ -75,13 +78,16 @@ export default function PersonalGmailConnectionSettings(): JSX.Element {
 
   return <Card>
     <CardHeader actions={<button type="button" onClick={() => void load()} disabled={loading || busy}
-      className="text-sm font-semibold text-cui-primary disabled:opacity-50">{loading ? 'Checking...' : 'Refresh status'}</button>}>
+      className="text-sm font-semibold text-cui-primary disabled:opacity-50">Refresh status</button>}>
       Personal Gmail sending
     </CardHeader>
     <CardBody className="space-y-4">
       {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
       {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
-      {connection && connection.sync_enabled ? <>
+      {loading ? <p className="text-sm text-cui-muted">—</p> : statusUnavailable ? <div className="space-y-2 text-sm text-cui-muted">
+        <p>Gmail status unavailable.</p>
+        {connection ? <p>Last known: <strong>{connection.email}</strong> · {connection.status}</p> : null}
+      </div> : connection && connection.sync_enabled ? <>
         <p className="text-sm"><strong>{connection.email}</strong> · {connection.status}</p>
         <p className="text-sm text-cui-muted">This mailbox has shared CRM conversation sync enabled. Manage it in the team Gmail settings.</p>
         {connection.last_error ? <p role="alert" className="text-sm text-cui-danger">{connection.last_error}</p> : null}
@@ -101,7 +107,7 @@ export default function PersonalGmailConnectionSettings(): JSX.Element {
           className="rounded border border-cui-danger px-3 py-1.5 text-sm font-semibold text-cui-danger disabled:opacity-50">
           {busy ? 'Disconnecting...' : 'Disconnect Gmail'}
         </button>
-      </> : loading ? <p className="text-sm text-cui-muted">Checking Gmail connection...</p> : <div className="space-y-3">
+      </> : <div className="space-y-3">
         <p className="text-sm text-cui-muted">Connect your Google mailbox to send human-written one-to-one follow-ups from its Sent folder. The CRM will not read or sync your mailbox.</p>
         <label className="flex items-start gap-2 text-sm text-cui-text">
           <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />

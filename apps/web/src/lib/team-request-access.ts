@@ -91,7 +91,6 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
   if ((['/api/communication-log/delivery', '/api/communication-log/unread', '/api/communication-log/unread-by-lead',
     '/api/communication-log/mark-read', '/api/communication/scheduled', '/api/scheduled-messages', '/api/gmail/threads'].includes(pathname)
     || /^\/api\/leads\/[^/]+\/scheduled-messages$/.test(pathname)) && !hasUnrestrictedConversationAccess(access)) return false;
-  if (pathname === '/api/communication-log' && method === 'POST' && !hasUnrestrictedConversationAccess(access)) return false;
   if (read && ['/api/metrics/home', '/api/briefing', '/api/recent'].includes(pathname)) {
     const required: TeamPermission[] = pathname === '/api/metrics/home'
       ? ['dashboard.view', 'leads.view', 'accounts.view', 'policies.view']
@@ -226,6 +225,7 @@ function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: 
       && (pathname === '/api/communication-log' || pathname === '/api/communication/inbox'
         || /^\/api\/leads\/[^/]+\/conversation$/.test(pathname)))
     || (permission === 'messages.view' && pathname === '/api/communication-log' && method === 'PATCH')
+    || (permission === 'messages.send' && pathname === '/api/communication-log' && method === 'POST')
     || (/^\/api\/clients\/[^/]+$/.test(pathname) && method === 'GET'
       && accountRecordScope(access, 'accounts.view') === 'assigned')
     || (pathname === '/api/clients' && method === 'PATCH'

@@ -29,8 +29,61 @@ test('course overview uses the selected database course and resumes the learner 
   await expect(page.getByText('Final lesson', { exact: true })).toBeVisible();
 });
 
+test('course overview and lesson player show stable loading states and retry failed requests', async ({ page }) => {
+  let courseRequests = 0;
+  await page.route('**/api/learning/courses/list', (route) => {
+    courseRequests += 1;
+    return route.fulfill(courseRequests === 1
+      ? { status: 503, json: { message: 'Course unavailable.' } }
+      : { json: { courses: [{
+        id: 'course-retry-view',
+        title: 'Retry view course',
+        description: null,
+        level: 'BEGINNER',
+        modules: [{ id: 'module-retry-view', title: 'Module', order: 0, lessons: [{ id: 'lesson-retry-view', title: 'Lesson', order: 0 }] }],
+      }] } });
+  });
+  await page.route('**/api/learning/progress/get', (route) => route.fulfill({ json: { progress: [] } }));
+
+  await page.goto('/learning/course/course-retry-view/overview');
+  await expect(page.getByRole('alert').filter({ hasText: 'Course unavailable.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry course', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry course', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Retry view course', exact: true })).toBeVisible();
+
+  let lessonRequests = 0;
+  await page.route('**/api/learning/lessons/get?id=lesson-retry-view', (route) => {
+    lessonRequests += 1;
+    return route.fulfill(lessonRequests === 1
+      ? { status: 503, json: { message: 'Lesson unavailable.' } }
+      : { json: { lesson: {
+        id: 'lesson-retry-view',
+        title: 'Retry lesson',
+        contentType: 'TEXT',
+        contentUrl: null,
+        body: 'Lesson introduction.',
+        module: { id: 'module-retry-view', title: 'Module', course: { id: 'course-retry-view', title: 'Retry view course' } },
+        quizzes: [],
+        blocks: [],
+      }, navigation: { previousLesson: null, nextLesson: null } } });
+  });
+  await page.route('**/api/learning/progress/update', (route) => route.fulfill({ json: { progress: {
+    lessonId: 'lesson-retry-view', completed: false, percent: 5, score: null, lastViewedAt: '2026-11-02T10:00:00Z',
+  } } }));
+
+  await page.goto('/learning/lesson/lesson-retry-view');
+  await expect(page.getByRole('alert').filter({ hasText: 'Lesson unavailable.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry lesson', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry lesson', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Retry lesson', exact: true })).toBeVisible();
+  expect(lessonRequests).toBe(2);
+});
+
 test('static Module 11 completion returns to Learning Center instead of a missing Module 12', async ({ page }) => {
   await page.goto('/learning/module/11/complete');
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Exit', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to Learning Center', exact: true })).toHaveAttribute('href', '/learning');
   await expect(page.locator('a[href="/learning/module/12"]')).toHaveCount(0);
 });
@@ -107,6 +160,65 @@ test('course snapshot restore reports failure and refreshes the course after suc
   await page.getByRole('button', { name: 'Restore: Saved version', exact: true }).click();
   await expect(page.getByText('Course snapshot restored.', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Restored course', exact: true })).toBeVisible();
+});
+
+test('course and module editors replace failed initial loading with an actionable retry', async ({ page }) => {
+  let courseRequests = 0;
+  await page.route('**/api/learning/courses/list', (route) => {
+    courseRequests += 1;
+    if (courseRequests === 1 || courseRequests === 3) {
+      const message = courseRequests === 1 ? 'Course data unavailable.' : 'Module data unavailable.';
+      return route.fulfill({ status: 503, json: { message } });
+    }
+
+    return route.fulfill({ json: { courses: [{
+      id: 'course-retry',
+      title: 'Retry course',
+      description: null,
+      level: 'BEGINNER',
+      modules: [{ id: 'module-retry', title: 'Retry module', order: 1, lessons: [] }],
+    }] } });
+  });
+  await page.route('**/api/learning/snapshots/list?courseId=course-retry', (route) => route.fulfill({ json: { snapshots: [] } }));
+
+  await page.goto('/learning/course-builder/course-retry');
+  await expect(page.getByRole('alert').filter({ hasText: 'Course data unavailable.' })).toBeVisible();
+  await expect(page.getByText('Loading course...', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry course', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Retry course', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to Studio Courses', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Exit Studio', exact: true })).toHaveCount(0);
+
+  await page.goto('/learning/course-builder/course-retry/module/module-retry');
+  await expect(page.getByRole('alert').filter({ hasText: 'Module data unavailable.' })).toBeVisible();
+  await expect(page.getByText('Loading module...', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry module', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Retry module', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to Course Editor', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Exit Studio', exact: true })).toHaveCount(0);
+});
+
+test('course editor waits for snapshot data before allowing edits after an initial failure', async ({ page }) => {
+  let snapshotRequests = 0;
+  await page.route('**/api/learning/courses/list', (route) => route.fulfill({ json: { courses: [{
+    id: 'course-retry',
+    title: 'Retry course',
+    description: null,
+    level: 'BEGINNER',
+    modules: [],
+  }] } }));
+  await page.route('**/api/learning/snapshots/list?courseId=course-retry', (route) => {
+    snapshotRequests += 1;
+    return route.fulfill(snapshotRequests === 1
+      ? { status: 503, json: { message: 'Snapshots unavailable.' } }
+      : { json: { snapshots: [] } });
+  });
+
+  await page.goto('/learning/course-builder/course-retry');
+  await expect(page.getByRole('alert').filter({ hasText: 'Snapshots unavailable.' })).toBeVisible();
+  await expect(page.getByPlaceholder('Course title')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry course', exact: true }).click();
+  await expect(page.getByPlaceholder('Course title')).toHaveValue('Retry course');
 });
 
 test('static assessment results are saved to the agent and remain visible after reload', async ({ page }) => {

@@ -14,6 +14,27 @@ test('navigation distinguishes Pipeline and Work Queue without closing the deskt
   await expect(nav.getByRole('link', { name: 'Marketplace', exact: true })).toHaveCount(0);
 });
 
+test('direct Work Queue navigation shows its loading structure before task data arrives', async ({ page }) => {
+  let releaseTasks: () => void = () => {};
+  const taskGate = new Promise<void>((resolve) => { releaseTasks = resolve; });
+  await page.route('**/api/tasks?**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('related_type') !== 'lead') return route.fallback();
+    await taskGate;
+    await route.fulfill({ json: [] });
+  });
+
+  try {
+    await page.goto('/leads?view=queue');
+    await expect(page.getByText('follow-ups due today or overdue', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Loading work queue' })).toBeAttached();
+    await expect(page.getByText('Queue is clear. Nothing due today — nice work.', { exact: true })).toHaveCount(0);
+  } finally {
+    releaseTasks();
+  }
+  await expect(page.getByText('Queue is clear. Nothing due today — nice work.', { exact: true })).toBeVisible();
+});
+
 test('snooze failure retains custom time and succeeds after a deliberate retry', async ({ page, data }) => {
   await page.goto('/tasks');
   const task = data.tasks[0];

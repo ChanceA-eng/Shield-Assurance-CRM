@@ -21,9 +21,6 @@ export default function ModuleFourLessonThreePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Primary and Noncontributory plus Waiver Flowchart]
-        </div>
 
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Primary and Noncontributory</h2>
@@ -38,9 +35,6 @@ export default function ModuleFourLessonThreePage(): JSX.Element {
           <p className="mt-2 text-xs text-slate-500">Source concept: ISO primary and noncontributory endorsement family.</p>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Waiver of Subrogation Recovery Block Diagram]
-        </div>
 
         <section className="rounded-lg border border-slate-200 bg-white p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Waiver of Subrogation</h2>

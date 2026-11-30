@@ -48,7 +48,7 @@ export default function PolicyKnowledgeReviewPage(): JSX.Element {
   };
   const act = async (candidate: PolicyKnowledgeCandidate, action: 'approve' | 'reject' | 'publish' | 'withdraw'): Promise<void> => {
     if (busy) return;
-    if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} this exact wording revision?${action === 'withdraw' ? ' Its Rashi text, insights and embeddings will be removed.' : ''}`)) return;
+    if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} this exact wording revision?${action === 'withdraw' ? ' Its text and related search data will be removed from Rashi.' : ''}`)) return;
     setBusy(true); setError(''); setStatus('');
     try {
       await workspaceFetch('/api/policy-knowledge', {
@@ -68,7 +68,7 @@ export default function PolicyKnowledgeReviewPage(): JSX.Element {
       {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
       {status ? <p role="status" className="text-sm text-cui-text">{status}</p> : null}
       <Card><CardHeader>{editing ? 'Edit proposed wording' : 'Propose reusable wording'}</CardHeader><CardBody>
-        <p className="mb-3 text-xs text-cui-muted">Enter only reusable policy language you have permission to store and reuse. No originals, private links, customer names, contacts, addresses, policy numbers, VINs or premiums. An owner must approve the exact revision before it reaches Rashi.</p>
+        <p className="mb-3 text-xs text-cui-muted">Submit only de-identified policy wording you are authorized to reuse. Do not upload original documents or private links; remove client names, contacts, addresses, policy numbers, VINs and premiums. An owner must approve each revision before it appears in Rashi.</p>
         <form className="space-y-3" onSubmit={(event) => {
           event.preventDefault();
           if (busy) return;

@@ -1,6 +1,66 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 
-test('lead editing opens a popup, retains failed edits and saves without duplicate header controls', async ({ page, data }) => {
+test('accounts remain identifiable while loading and show errors before retry', async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let requests = 0;
+  await page.route('**/api/staff-records?*', async (route) => {
+    requests++;
+    if (requests === 1) {
+      await pending;
+      return route.fulfill({ status: 503, json: { message: 'Accounts are unavailable.' } });
+    }
+    return route.fulfill({ json: { rows: [], more: false } });
+  });
+  await page.goto('/clients');
+  await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
+  await expect(page.getByText('Loading accounts...')).toBeVisible();
+  await expect(page.getByText('No matching accounts.')).toHaveCount(0);
+  release();
+  await expect(page.getByRole('alert').filter({ hasText: 'Accounts are unavailable.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('No matching accounts.')).toBeVisible();
+});
+
+test('claims retain their filter while loading and recover from a failed request', async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let requests = 0;
+  await page.route(/\/api\/claims\?/, async (route) => {
+    requests++;
+    if (requests === 1) {
+      await pending;
+      return route.abort('failed');
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/claims');
+  await expect(page.getByLabel('Claim status filter')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Insured' })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByText('No claims found for this filter.')).toHaveCount(0);
+  release();
+  await expect(page.getByRole('alert').filter({ hasText: 'Claims could not be loaded.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('table')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.getByText('No claims found for this filter.')).toBeVisible();
+});
+
+ownerTest('client-side account navigation does not schedule state updates during router insertion effects', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
+  const consoleErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+  await page.goto('/clients');
+  await page.locator(`main a[href="/clients/${data.account.id}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/clients/${data.account.id}`));
+  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
+  expect(consoleErrors).not.toContain('useInsertionEffect must not schedule updates.');
+});
+
+ownerTest('lead editing opens a popup, retains failed edits and saves without duplicate header controls', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   const updates: Array<Record<string, unknown>> = [];
   let saved: Record<string, unknown> | null = null;
   await page.route(/\/api\/leads(?:\?.*)?$/, async (route) => {
@@ -57,7 +117,8 @@ test('lead editing opens a popup, retains failed edits and saves without duplica
   await expect(edit).toBeFocused();
 });
 
-test('lead profile remains scrollable and composer controls are not covered by Rashi', async ({ page }) => {
+ownerTest('lead profile remains scrollable and composer controls are not covered by Rashi', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   await page.goto(`/leads?lead=${leadId}`);
   const profile = page.getByRole('complementary', { name: 'Lead profile' });
   for (const viewport of [{ width: 489, height: 426 }, { width: 390, height: 844 }, { width: 1280, height: 720 }]) {
@@ -78,7 +139,8 @@ test('lead profile remains scrollable and composer controls are not covered by R
   }
 });
 
-test('banners retain every unworked arrival in newest-first order and acknowledge only the opened request', async ({ page, data }) => {
+ownerTest('banners retain every unworked arrival in newest-first order and acknowledge only the opened request', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   data.addArrivals(26);
   await page.goto('/');
   const queue = page.getByRole('region', { name: 'Unreviewed website requests' });
@@ -96,7 +158,8 @@ test('banners retain every unworked arrival in newest-first order and acknowledg
   expect(data.arrivals.every((arrival) => arrival.id !== leadId)).toBe(true);
 });
 
-test('a brief queue refresh failure stays out of the banner and recovers when connected', async ({ page }) => {
+ownerTest('a brief queue refresh failure stays out of the banner and recovers when connected', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   let attempts = 0;
   await page.route('**/api/leads/attention', async (route) => {
     attempts += 1;
@@ -111,7 +174,8 @@ test('a brief queue refresh failure stays out of the banner and recovers when co
   await expect(page.getByRole('region', { name: 'Unreviewed website requests' })).toHaveCount(0);
 });
 
-test('persistent queue failures show one useful retry while keeping loaded requests', async ({ page, data }) => {
+ownerTest('persistent queue failures show one useful retry while keeping loaded requests', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   data.addArrivals(1);
   await page.goto('/');
   const queue = page.getByRole('region', { name: 'Unreviewed website requests' });
@@ -131,7 +195,8 @@ test('persistent queue failures show one useful retry while keeping loaded reque
   await expect(queue.getByRole('alert')).toHaveCount(0);
 });
 
-test('notes and dated named reminders survive a failed response, complete and reopen across profile and global Tasks', async ({ page, data }) => {
+ownerTest('notes and dated named reminders survive a failed response, complete and reopen across profile and global Tasks', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await page.getByRole('button', { name: 'Add note', exact: true }).first().click();
@@ -167,7 +232,8 @@ test('notes and dated named reminders survive a failed response, complete and re
   expect(data.requests.some((request) => request.includes('/api/ai/') || request.endsWith('/draft-outreach'))).toBe(false);
 });
 
-test('multiple assets retain per-type drafts and archive/restore without changing coverage', async ({ page, data }) => {
+ownerTest('multiple assets retain per-type drafts and archive/restore without changing coverage', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Assets', exact: true }).click();
   await page.getByRole('button', { name: 'Add asset', exact: true }).first().click();
@@ -203,7 +269,8 @@ test('multiple assets retain per-type drafts and archive/restore without changin
   await expect(page.getByRole('heading', { name: 'Truck 2', exact: true })).toBeVisible();
 });
 
-test('explicit account linking preserves saved-work IDs and client refreshes do not discard another tab draft', async ({ page, data }) => {
+ownerTest('explicit account linking preserves saved-work IDs and client refreshes do not discard another tab draft', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await page.getByRole('button', { name: 'Add note', exact: true }).first().click();
@@ -216,7 +283,7 @@ test('explicit account linking preserves saved-work IDs and client refreshes do 
   await page.getByRole('button', { name: 'Create separate prospect account', exact: true }).click();
   await page.getByRole('link', { name: 'Open account: Leo Example', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${data.account.id}`), { timeout: 15000 });
-  await expect(page.getByText('Lifecycle: Prospect', { exact: true })).toBeVisible();
+  await expect(page.getByText('Prospect', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add note', exact: true }).first().click();
   await expect(page.getByText('Call notes to carry forward to the account.', { exact: true })).toBeVisible();
   expect(data.notes[0].id).toBe(noteId);
@@ -239,10 +306,11 @@ test('explicit account linking preserves saved-work IDs and client refreshes do 
   await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Unsaved call draft must survive another tab save.');
   data.policies = [{ id: 'policy', client_id: data.account.id, status: 'active', effective_date: '2020-01-01', expiration_date: '2099-01-01', carrier: 'Test carrier' }];
   await page.reload();
-  await expect(page.getByText('Lifecycle: Active client', { exact: true })).toBeVisible();
+  await expect(page.getByText('Active client', { exact: true })).toBeVisible();
 });
 
-test('dedicated account directory supports search, filters, pagination and a focused mobile profile', async ({ page, data }) => {
+ownerTest('dedicated account directory supports search, filters, pagination and a focused mobile profile', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.goto('/');
   await page.getByRole('link', { name: 'Accounts', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
@@ -253,7 +321,7 @@ test('dedicated account directory supports search, filters, pagination and a foc
   await page.getByRole('searchbox', { name: 'Search accounts', exact: true }).fill('Leo');
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await page.getByRole('button', { name: 'Active clients', exact: true }).click();
-  await expect(page.getByText('No clients found.', { exact: true })).toBeVisible();
+  await expect(page.getByText('No accounts found.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Prospects', exact: true }).click();
   await page.getByRole('link', { name: 'Leo Example', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Next actions', exact: true })).toBeVisible();
@@ -269,7 +337,8 @@ test('dedicated account directory supports search, filters, pagination and a foc
   expect(data.requests.some((request) => request.includes('/api/ai/'))).toBe(false);
 });
 
-test('new lead intake warns about existing records, prefills drivers, and opens the created lead', async ({ page, data }) => {
+ownerTest('new lead intake warns about existing records, prefills drivers, and opens the created lead', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.goto('/leads');
   await page.getByRole('button', { name: '+ New Lead', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New Lead' });
@@ -294,7 +363,8 @@ test('new lead intake warns about existing records, prefills drivers, and opens 
   expect(intake?.vehicles).toEqual([expect.objectContaining({ make: 'Toyota' })]);
 });
 
-test('VIN Enter only decodes, unfinished intake survives, and explicit lead save retains optional details', async ({ page, data }) => {
+ownerTest('VIN Enter only decodes, unfinished intake survives, and explicit lead save retains optional details', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.route('**/api/vehicles?vin=*', (route) => route.fulfill({ json: { details: { vin: '1HGCM82633A004352', year: '2003', make: 'HONDA', model: 'Accord' } } }));
   await page.goto('/leads');
   await page.getByRole('button', { name: '+ New Lead', exact: true }).click();
@@ -343,7 +413,8 @@ test('VIN Enter only decodes, unfinished intake survives, and explicit lead save
   } });
 });
 
-test('explicit account destination retains manual occupation and opens the account without a lead save', async ({ page, data }) => {
+ownerTest('explicit account destination retains manual occupation and opens the account without a lead save', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   await page.route('**/api/leads/intake', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     data.intakeBodies.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -365,7 +436,8 @@ test('explicit account destination retains manual occupation and opens the accou
   expect(data.intakeBodies[0]).toMatchObject({ destination: 'account', intake: { additional_details: { occupation: 'Specialist profession', occupation_code: '' } } });
 });
 
-test('unread client messages raise a red badge and tasks snooze to a picked Arizona date and time', async ({ page, data }) => {
+ownerTest('unread client messages raise a red badge and tasks snooze to a picked Arizona date and time', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   data.unreadMessages = { total: 2, byClient: { [data.account.id]: 2 }, byLead: { [leadId]: 2 } };
   await page.goto('/tasks');
   await expect(page.getByLabel('2 unread messages', { exact: true }).first()).toBeVisible();

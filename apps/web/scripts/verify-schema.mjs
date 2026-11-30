@@ -17,7 +17,7 @@ const supabase = createClient(url, serviceRoleKey, {
 });
 
 const checks = [
-  supabase.from('agency_members').select('team_name,role_title,direct_grants,setup_state,access_version').limit(0),
+  supabase.from('agency_members').select('team_name,role_title,direct_grants,setup_state,access_version,is_test_account').limit(0),
   supabase.rpc('team_profile_manager', { p_actor: null }),
   supabase.from('team_profile_presets').select('id').limit(0),
   supabase.from('team_setup_challenges').select('user_id').limit(0),

@@ -5,6 +5,7 @@ import type { Route } from 'next';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { formatRashiDocumentStatus, formatRashiSourceType } from '../../lib/rashi-document-labels';
 
 interface ScopeFilters {
   carrierName?: string;
@@ -173,7 +174,7 @@ function getEmbeddedSourceUrl(sourceUrl: string): string {
 
 const RASHI_GREETING: ChatMessage = {
   role: 'assistant',
-  text: 'Shalom! I am Rashi, your underwriting intelligence assistant. Ask me about carrier appetite, exclusions, eligibility, state requirements, or any coverage question — I\'ll answer based on your indexed knowledge base.',
+  text: 'Ask about carrier appetite, exclusions, eligibility, or coverage. When available, answers include source citations.',
 };
 
 function generateSessionId(): string {
@@ -184,10 +185,11 @@ function generateSessionId(): string {
 
 export default function RashiChatWorkspace({ title, description, scope }: RashiChatWorkspaceProps): JSX.Element {
   const [documents, setDocuments] = useState<RashiDocument[]>([]);
-  const [stats, setStats] = useState<StatsResponse>({ documents: 0, readyDocuments: 0, totalInsights: 0 });
+  const [stats, setStats] = useState<StatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([RASHI_GREETING]);
   const [input, setInput] = useState('');
   const [sessionId, setSessionId] = useState<string>(() => generateSessionId());
@@ -195,6 +197,7 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
   const [activeSourceTitle, setActiveSourceTitle] = useState<string>('Source Viewer');
   const [selectedTopic, setSelectedTopic] = useState('');
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const sourceRequest = useRef(0);
 
   const topics = useMemo(() => {
     const topicSet = new Set<string>();
@@ -206,8 +209,10 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
   }, [documents]);
 
   const loadScopedData = async (): Promise<void> => {
+    const requestId = ++sourceRequest.current;
     setLoading(true);
-    setError(null);
+    setSourceError(null);
+    setStats(null);
 
     const params = new URLSearchParams();
     if (scope?.carrierName) params.set('carrierName', scope.carrierName);
@@ -215,40 +220,40 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
     if (scope?.policyType) params.set('policyType', scope.policyType);
     if (selectedTopic) params.set('topic', selectedTopic);
 
-    const [documentsResponse, statsResponse] = await Promise.all([
-      fetch(`/api/rashi/documents?${params.toString()}`, { cache: 'no-store' }),
-      fetch(`/api/rashi/stats?${params.toString()}`, { cache: 'no-store' }),
-    ]);
-
-    if (!documentsResponse.ok) {
-      const payload = (await documentsResponse.json().catch(() => ({ message: 'Rashi documents could not be loaded. Refresh the page to try again.' }))) as { message?: string };
-      setError(payload.message ?? 'Rashi documents could not be loaded. Refresh the page to try again.');
-      setLoading(false);
-      return;
-    }
-
-    const docsPayload = (await documentsResponse.json()) as RashiDocument[];
-    setDocuments(docsPayload);
-
-    if (statsResponse.ok) {
+    try {
+      const [documentsResponse, statsResponse] = await Promise.all([
+        fetch(`/api/rashi/documents?${params.toString()}`, { cache: 'no-store' }),
+        fetch(`/api/rashi/stats?${params.toString()}`, { cache: 'no-store' }),
+      ]);
+      if (!documentsResponse.ok) throw new Error('Rashi documents could not be loaded. Try again.');
+      if (!statsResponse.ok) throw new Error('Rashi document counts could not be loaded. Try again.');
+      const docsPayload = (await documentsResponse.json()) as RashiDocument[];
       const statsPayload = (await statsResponse.json()) as StatsResponse;
+      if (requestId !== sourceRequest.current) return;
+      setDocuments(docsPayload);
       setStats(statsPayload);
-    }
 
-    if (!activeSourceUrl) {
-      const firstSource = docsPayload.find((document) => Boolean(document.sourceUrl));
-      const resolvedSourceUrl = firstSource ? resolveDocumentSource(firstSource) : null;
-      if (firstSource && resolvedSourceUrl) {
-        setActiveSourceUrl(resolvedSourceUrl);
-        setActiveSourceTitle(firstSource.title);
+      if (!activeSourceUrl) {
+        const firstSource = docsPayload.find((document) => Boolean(document.sourceUrl));
+        const resolvedSourceUrl = firstSource ? resolveDocumentSource(firstSource) : null;
+        if (firstSource && resolvedSourceUrl) {
+          setActiveSourceUrl(resolvedSourceUrl);
+          setActiveSourceTitle(firstSource.title);
+        }
       }
+    } catch (failure) {
+      if (requestId !== sourceRequest.current) return;
+      setSourceError(failure instanceof Error && !(failure instanceof TypeError)
+        ? failure.message
+        : 'Rashi sources could not be loaded. Check your connection and try again.');
+    } finally {
+      if (requestId === sourceRequest.current) setLoading(false);
     }
-
-    setLoading(false);
   };
 
   useEffect(() => {
     void loadScopedData();
+    return () => { sourceRequest.current += 1; };
   }, [scope?.carrierName, scope?.stateContext, scope?.policyType, selectedTopic]);
 
   useEffect(() => {
@@ -336,22 +341,21 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
       <section className="rounded-2xl border border-cui-border bg-[radial-gradient(circle_at_top_left,_rgba(1,118,211,0.18),_transparent_42%),linear-gradient(135deg,_#ffffff,_#edf4fb)] p-5 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-cui-primary-strong">Conversational Rashi</p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#081a30]">{title}</h2>
+            <h2 className="text-3xl font-bold tracking-tight text-[#081a30]">{title}</h2>
             <p className="mt-2 text-sm leading-6 text-[#334155]">{description}</p>
           </div>
           <div className="grid min-w-[280px] grid-cols-3 gap-3 rounded-2xl border border-white/70 bg-white/80 p-4 backdrop-blur">
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-[#5f6b7a]">Docs</p>
-              <p className="mt-1 text-xl font-bold text-[#081a30]">{stats.documents}</p>
+              <p className="mt-1 text-xl font-bold text-[#081a30]">{stats?.documents ?? '—'}</p>
             </div>
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-[#5f6b7a]">Ready</p>
-              <p className="mt-1 text-xl font-bold text-[#081a30]">{stats.readyDocuments}</p>
+              <p className="mt-1 text-xl font-bold text-[#081a30]">{stats?.readyDocuments ?? '—'}</p>
             </div>
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-[#5f6b7a]">Key Points</p>
-              <p className="mt-1 text-xl font-bold text-[#081a30]">{stats.totalInsights}</p>
+              <p className="mt-1 text-xl font-bold text-[#081a30]">{stats?.totalInsights ?? '—'}</p>
             </div>
           </div>
         </div>
@@ -386,8 +390,8 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
         <div className="flex min-h-[72vh] flex-col overflow-hidden rounded-2xl border border-cui-border bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-100 p-4">
             <div>
-              <p className="text-lg font-semibold text-[#081a30]">Rashi Underwriting Chat</p>
-              <p className="mt-1 text-xs text-cui-muted">Rashi answers from your indexed knowledge base. Follow-up questions retain full context.</p>
+              <p className="text-lg font-semibold text-[#081a30]">Chat</p>
+              <p className="mt-1 text-xs text-cui-muted">Answers use the sources available for this topic. Follow-up questions build on this conversation.</p>
             </div>
             <button
               type="button"
@@ -527,7 +531,7 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
         <div className="flex min-h-[72vh] flex-col overflow-hidden rounded-2xl border border-cui-border bg-white shadow-sm">
           <div className="border-b border-slate-100 p-4">
             <p className="text-lg font-semibold text-[#081a30]">Source Viewer</p>
-            <p className="mt-1 text-xs text-cui-muted">{activeSourceTitle}</p>
+            {activeSourceUrl ? <p className="mt-1 text-xs text-cui-muted">{activeSourceTitle}</p> : null}
           </div>
 
           <div className="flex-1 bg-slate-50 p-3">
@@ -539,16 +543,28 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
               />
             ) : (
               <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#cbd5e1] bg-white p-6 text-center text-sm text-cui-muted">
-                Select a citation or document source to view the underlying asset.
+                Choose a citation or document to view its source.
               </div>
             )}
           </div>
 
           <div className="border-t border-slate-100 p-3">
-            <p className="px-1 text-xs font-semibold uppercase tracking-[0.12em] text-cui-muted">Recent Uploads</p>
+            <p className="px-1 text-xs font-semibold uppercase tracking-[0.12em] text-cui-muted">Documents</p>
             <div className="mt-2 max-h-40 space-y-2 overflow-y-auto">
               {loading ? (
-                <p className="px-1 text-xs text-cui-muted">Loading sources...</p>
+                <div aria-busy="true" className="space-y-2">
+                  <p role="status" className="sr-only">Loading source documents</p>
+                  {[1, 2, 3].map((item) => (
+                    <div key={item} aria-hidden="true" className="animate-pulse rounded-lg border border-cui-border bg-cui-panel px-3 py-3">
+                      <div className="h-3 w-3/4 rounded bg-cui-light" />
+                      <div className="mt-2 h-3 w-1/2 rounded bg-cui-light" />
+                    </div>
+                  ))}
+                </div>
+              ) : sourceError ? (
+                <p role="alert" className="px-1 text-xs text-cui-danger">{sourceError}{' '}
+                  <button type="button" className="font-semibold underline" onClick={() => void loadScopedData()}>Retry sources</button>
+                </p>
               ) : documents.length === 0 ? (
                 <p className="px-1 text-xs text-cui-muted">No documents in this scope.</p>
               ) : (
@@ -570,7 +586,7 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
                     title={document.sourceUrl ? document.title : `${document.title} has no source asset URL`}
                   >
                     <p className="font-semibold text-[#081a30]">{document.title}</p>
-                    <p className="mt-1 text-cui-muted">{document.sourceType} · {document.status} · {formatDate(document.updatedAt)}</p>
+                    <p className="mt-1 text-cui-muted">{formatRashiSourceType(document.sourceType)} · {formatRashiDocumentStatus(document.status)} · {formatDate(document.updatedAt)}</p>
                   </button>
                 ))
               )}

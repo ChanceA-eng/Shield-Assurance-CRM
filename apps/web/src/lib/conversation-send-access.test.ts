@@ -73,6 +73,7 @@ describe('manual conversation send authorization', () => {
       method: 'POST', body: JSON.stringify({ channel: 'email', body: 'Hello', client_id: account,
         email_provider: provider, request_id: actor }),
     });
+
     allowed = false;
     expect((await POST(request())).status).toBe(403);
     expect(sendAgentEmail).not.toHaveBeenCalled();
@@ -84,6 +85,43 @@ describe('manual conversation send authorization', () => {
     expect((await POST(request())).status).toBe(201);
     if (provider === 'gmail') expect(sendAgentEmail).toHaveBeenCalledOnce();
     else expect(sendOutboundEmail).toHaveBeenCalledOnce();
+  });
+
+  it('allows assigned-only members to send only after the record authorization check', async () => {
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: {
+      'messages.view': 'assigned', 'messages.send': 'assigned', 'leads.view': 'assigned', 'accounts.view': 'assigned',
+    } } });
+    const request = () => new NextRequest('https://crm.example.test/api/communication-log', {
+      method: 'POST', body: JSON.stringify({ channel: 'email', body: 'Hello', client_id: account,
+        email_provider: 'resend', request_id: actor }),
+    });
+
+    allowed = false;
+    expect((await POST(request())).status).toBe(403);
+    expect(sendOutboundEmail).not.toHaveBeenCalled();
+
+    allowed = true;
+    expect((await POST(request())).status).toBe(201);
+    expect(sendOutboundEmail).toHaveBeenCalledOnce();
+    expect(requests.filter((item) => item.path.endsWith('/team_record_dispatch_allowed'))).toHaveLength(3);
+  });
+
+  it('checks assigned record access before recording an inbound message', async () => {
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: {
+      'messages.view': 'assigned', 'messages.send': 'assigned', 'leads.view': 'assigned', 'accounts.view': 'assigned',
+    } } });
+    const request = () => new NextRequest('https://crm.example.test/api/communication-log', {
+      method: 'POST', body: JSON.stringify({ channel: 'email', direction: 'inbound', body: 'Reply',
+        lead_id: account }),
+    });
+
+    allowed = false;
+    expect((await POST(request())).status).toBe(403);
+    expect(requests.some((item) => item.path.endsWith('/communication_log'))).toBe(false);
+
+    allowed = true;
+    expect((await POST(request())).status).toBe(201);
+    expect(requests.some((item) => item.path.endsWith('/communication_log'))).toBe(true);
   });
 
   it('does not contact either provider if the authorization check fails', async () => {

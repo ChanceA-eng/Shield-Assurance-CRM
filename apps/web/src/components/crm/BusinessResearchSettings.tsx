@@ -16,7 +16,14 @@ export default function BusinessResearchSettings(): JSX.Element {
   const [data, setData] = useState<Configuration | null>(null), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { setData(await workspaceFetch<Configuration>('/api/intelligence/business-research-settings')); }, []);
-  useEffect(() => { void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Research settings could not be loaded.')); }, [load]);
+  const [loading, setLoading] = useState(true);
+  const loadInitial = useCallback(async () => {
+    setLoading(true); setError('');
+    try { await load(); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Research settings could not be loaded.'); }
+    finally { setLoading(false); }
+  }, [load]);
+  useEffect(() => { void loadInitial(); }, [loadInitial]);
   return <Card><CardHeader>Automatic business research</CardHeader><CardBody className="space-y-3">
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
     {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
@@ -44,9 +51,19 @@ export default function BusinessResearchSettings(): JSX.Element {
             value={data.settings[field]} onChange={(event) => setData({ ...data, settings: { ...data.settings, [field]: Number(event.target.value) } })} /></label>)}</div>
         <button className="crm-button-primary">Save research settings</button>
       </fieldset>
-    </form> : !error ? <p role="status" className="text-sm">Loading research settings...</p> : null}
+    </form> : loading ? <div aria-busy="true" className="space-y-3 text-sm">
+      <span role="status" className="sr-only">Loading research settings</span>
+      <p>Enable Lead Finder and automatic research <span aria-hidden="true" className="text-cui-muted">—</span></p>
+      <div className="space-y-2">{Object.values(labels).map((label) => <div key={label} className="rounded border border-cui-border p-3">
+        {label} <span aria-hidden="true" className="text-cui-muted">—</span>
+      </div>)}</div>
+      <p>Create internal tasks for saved or linked businesses <span aria-hidden="true" className="text-cui-muted">—</span></p>
+      <div className="grid gap-3 sm:grid-cols-3">{['Tasks per agent / day', 'Task due in days', 'Refresh source records (days)'].map((label) =>
+        <p key={label}>{label} <span aria-hidden="true" className="text-cui-muted">—</span></p>)}</div>
+    </div>
+      : <button type="button" onClick={() => void loadInitial()} className="text-sm text-cui-primary underline">Retry loading research settings</button>}
     {data?.partitions.some((partition) => partition.status === 'failed') ? <section aria-label="Source repairs"><h3 className="text-sm font-semibold">Sources needing attention</h3>
-      <ul className="mt-3 space-y-2">{data.partitions.filter((partition) => partition.status === 'failed').map((partition) => <li key={`${partition.provider}:${partition.state}`} className="rounded-lg border border-cui-border p-3 text-sm">
+      <ul className="mt-3 space-y-2">{data.partitions.filter((partition) => partition.status === 'failed').map((partition) => <li key={`${partition.provider}:${partition.state}`} className="rounded-xl border border-cui-border bg-white p-4 text-sm">
         <p className="font-semibold">{labels[partition.provider]} - {partition.state}</p>
         {partition.error ? <p role="alert" className="mt-1 text-cui-danger">{partition.error}</p> : null}
         {partition.status === 'failed' ? <button type="button" disabled={busy} className="text-cui-primary underline" onClick={() => {

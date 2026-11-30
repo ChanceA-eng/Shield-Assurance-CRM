@@ -21,6 +21,7 @@ export interface TeamMember {
   setup_state: 'pending' | 'delivery_failed' | 'sent' | 'accepted' | 'revoked' | null;
   access_version: number;
   invitation_id: string | null;
+  is_test_account: boolean;
 }
 
 export interface TeamPreset {
@@ -48,14 +49,26 @@ async function requireTeamManager(db: SupabaseClient, actor: string): Promise<vo
 
 export async function readTeamSettings(db: SupabaseClient, actor: string): Promise<TeamSettingsData> {
   await requireTeamManager(db, actor);
+  const baseColumns = 'user_id,email,role,active,team_name,role_title,direct_grants,setup_state,access_version,invitation_id';
+  const readRoster = async (): Promise<{ data: TeamMember[]; error: null } | { data: null; error: NonNullable<Awaited<ReturnType<typeof db.rpc>>['error']> }> => {
+    const withLabel = await db.from('agency_members').select(`${baseColumns},is_test_account`)
+      .order('email').returns<TeamMember[]>();
+    if (withLabel.error?.code !== '42703') {
+      return withLabel.error ? { data: null, error: withLabel.error } : { data: withLabel.data, error: null };
+    }
+    // Databases that have not applied the test-account migration still load the roster.
+    const legacy = await db.from('agency_members').select(baseColumns).order('email')
+      .returns<Omit<TeamMember, 'is_test_account'>[]>();
+    return legacy.error ? { data: null, error: legacy.error }
+      : { data: legacy.data.map((row) => ({ ...row, is_test_account: false })), error: null };
+  };
   const [roster, audit, presets] = await Promise.all([
-    db.from('agency_members').select('user_id,email,role,active,team_name,role_title,direct_grants,setup_state,access_version,invitation_id')
-      .order('email').returns<TeamMember[]>(),
+    readRoster(),
     db.from('agency_audit').select('id,created_at,action,target_id')
       .in('action', ['team_profile_invited', 'team_profile_updated', 'team_profile_activated', 'team_setup_email_accepted',
         'team_setup_email_unconfirmed', 'team_profile_revoked', 'team_contact_updated', 'team_reset_email_accepted',
         'team_reset_email_unconfirmed', 'personnel_document_added', 'personnel_document_share', 'personnel_document_unshare',
-        'personnel_document_remove', 'personnel_document_removed', 'personnel_document_access_requested'])
+        'personnel_document_remove', 'personnel_document_removed', 'personnel_document_access_requested', 'team_test_account_label_changed'])
       .order('created_at', { ascending: false }).limit(20).returns<TeamSettingsData['activity']>(),
     db.rpc('list_team_profile_presets', { p_actor: actor }),
   ]);
@@ -87,6 +100,17 @@ export async function writeTeamSettings(request: NextRequest, db: SupabaseClient
   await requireTeamManager(db, actor);
   const body = await workspaceBody(request);
   const { action } = body;
+  if (action === 'test-label') {
+    if (!isUuid(body.user_id) || typeof body.version !== 'number' || !Number.isInteger(body.version)
+      || body.version < 1 || body.version > 2147483647 || typeof body.is_test_account !== 'boolean') {
+      throw new WorkspaceError('Choose a member and test-account status.', 400);
+    }
+    const result = await db.rpc('set_team_test_account', {
+      p_actor: actor, p_target: body.user_id, p_version: body.version, p_is_test: body.is_test_account,
+    });
+    if (result.error) throw databaseError(result.error);
+    return;
+  }
   if (action === 'preset') {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const id = body.id === null ? null : body.id;
@@ -259,5 +283,5 @@ async function deliver(db: SupabaseClient, actor: string, user: string, email: s
   catch { console.error('[team/setup] Resend did not confirm acceptance'); }
   const result = await db.rpc('finish_team_setup', { p_actor: actor, p_target: user, p_digest: challengeDigest(challenge), p_sent: sent });
   if (result.error) throw databaseError(result.error);
-  if (!sent) throw new WorkspaceError('Delivery could not be confirmed. This person has no access; use Resend setup in the roster.', 503);
+  if (!sent) throw new WorkspaceError('Delivery could not be confirmed. This person has no access; use Resend setup in their profile.', 503);
 }

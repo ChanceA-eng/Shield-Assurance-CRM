@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest as test, expect, leadId } from './workspace-fixtures';
 import { navigationCategories } from '../src/config/navigation';
 
 test('Back returns to the originating CRM view and survives a reload', async ({ page }) => {
@@ -125,7 +125,7 @@ test('refreshing Gmail status preserves unsaved sender edits and their leave war
   } }));
   await page.route('**/api/gmail', (route) => route.fulfill({ json: { connection: null, review: [] } }));
   await page.goto('/account?tab=signature');
-  const sender = page.getByLabel('My display name', { exact: true }).or(page.getByRole('textbox', { name: 'Signature', exact: true }));
+  const sender = page.getByRole('textbox', { name: 'My display name', exact: true });
   await sender.fill('Unfinished sender');
   await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
   await expect(sender).toHaveValue('Unfinished sender');
@@ -158,7 +158,18 @@ test('Dashboard closes the mobile navigation and leaves content usable', async (
   await expect(page.getByRole('navigation', { name: 'Main navigation', exact: true })).not.toBeVisible();
 });
 
+test('a lead in list view can be opened with the keyboard on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/leads?view=list');
+  const lead = page.getByRole('button', { name: 'Leo Example', exact: true });
+  await expect(lead).toBeVisible();
+  await lead.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('complementary', { name: 'Lead profile' })).toBeVisible();
+});
+
 test('all sidebar destinations resolve without authentication redirects or broken pages', async ({ context }) => {
+  test.setTimeout(120_000);
   const destinations = ['/', ...navigationCategories.flatMap((category) => category.sections
     ? category.sections.flatMap((section) => section.items.map((item) => item.href)) : category.href ? [category.href] : [])];
   for (const href of destinations) {
@@ -167,3 +178,55 @@ test('all sidebar destinations resolve without authentication redirects or broke
     expect(new URL(response.url()).pathname, href).not.toBe('/login');
   }
 });
+
+for (const viewport of [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'mobile', width: 390, height: 844 },
+] as const) {
+  test(`core workspaces load with accessible headings and fit ${viewport.name}`, async ({ page }, testInfo) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.route('**/api/communication/inbox?**', (route) => route.fulfill({ json: { conversations: [], total: 0 } }));
+    await page.route('**/api/learning/courses/list', (route) => route.fulfill({ json: { courses: [] } }));
+    await page.route('**/api/learning/progress/get', (route) => route.fulfill({ json: { progress: [] } }));
+    await page.route('**/api/claims?**', (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/certificates', (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/endorsements?**', (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/import', (route) => route.fulfill({ json: [] }));
+    await page.route('**/api/reports?**', (route) => route.fulfill({ json: {
+      metrics: { mtd_written_premium: 120, ytd_written_premium: 120, active_clients: 1, active_policies: 1, open_claims: 0, open_endorsements: 0 },
+      premiumTrend: [{ month: 'Nov 2026', premium: 120 }], carrierMix: [], carrierOptions: [],
+      claimsStatus: [], leadPipeline: [], reportCards: [], drilldowns: { policies: [], claims: [], endorsements: [], leads: [] },
+    } }));
+    const routes = [
+      { path: '/', name: 'dashboard', heading: 'Dashboard', loaded: 'Total Written Premium' },
+      { path: '/tasks', name: 'tasks', heading: 'Tasks', loaded: 'Leo Example: respond to website request' },
+      { path: '/clients', name: 'accounts', heading: 'Accounts', loaded: 'Leo Example' },
+      { path: '/policies', name: 'policies', heading: 'Policies', loaded: 'No policies found.' },
+      { path: '/leads?view=list', name: 'leads', heading: 'Leads', loaded: 'Leo Example' },
+      { path: '/communication', name: 'communication', heading: 'Communication Center', loaded: 'No conversations yet. Send a message from any lead or account and the thread will appear here.' },
+      { path: '/scheduler?view=list', name: 'calendar', heading: 'Calendar & Events', loaded: 'Calendar & appointments' },
+      { path: '/learning', name: 'learning', heading: 'Learning Center', loaded: 'Contractor Liability and Risk Master Course' },
+      { path: '/claims', name: 'claims', heading: 'Claims', loaded: 'No claims found for this filter.' },
+      { path: '/certificates', name: 'certificates', heading: 'Certificates', loaded: 'No certificates found.' },
+      { path: '/renewals', name: 'renewals', heading: 'Renewals', loaded: 'No renewals found for this window.' },
+      { path: '/outreach', name: 'outreach', heading: 'Outreach', loaded: 'Nothing waiting. Enroll a lead from its profile drawer (Overview tab) or run the engine to draft due steps.' },
+      { path: '/endorsements', name: 'endorsements', heading: 'Endorsements', loaded: 'No open endorsements found.' },
+      { path: '/leads/import', name: 'import', heading: 'Import Center', loaded: 'No imports yet.' },
+      { path: '/reports', name: 'reports', heading: 'Reports', loaded: 'MTD Premium' },
+    ];
+    for (const route of routes) {
+      await page.goto(route.path);
+      await expect(page.getByRole('main').getByRole('heading', { name: route.heading, level: 1, exact: true })).toBeAttached();
+      await expect(page.getByText(route.loaded, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+      if (route.name === 'dashboard') {
+        await expect(page.getByRole('img', { name: /Task timing:/ })).toBeAttached({ timeout: 30_000 });
+        await expect(page.getByText('No renewals due in the next 30 days.', { exact: true })).toBeVisible();
+      }
+      if (route.name === 'calendar') await expect(page.getByRole('status', { name: 'Loading calendar' })).toHaveCount(0);
+      if (route.name === 'learning') await expect(page.getByRole('status', { name: 'Loading courses and progress' })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), route.path).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`${route.name}-${viewport.name}.png`) });
+    }
+  });
+}

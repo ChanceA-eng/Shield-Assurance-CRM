@@ -30,13 +30,13 @@ export default function StatWidget({ label, value, color, icon: Icon, href, foot
   const body = (
     <div
       className={clsx(
-        'relative flex h-full min-h-[118px] flex-col overflow-hidden rounded p-4 text-white shadow-card transition hover:brightness-105',
+        'relative flex h-full min-h-[118px] flex-col overflow-hidden rounded p-4 text-cui-dark shadow-card transition hover:brightness-105',
         colorClasses[color],
       )}
     >
       <Icon className="absolute -right-2 -top-2 h-16 w-16 opacity-20" />
       <p className="text-2xl font-bold leading-tight">{value}</p>
-      <p className="mt-0.5 text-sm text-white/80">{label}</p>
+      <p className="mt-0.5 text-sm">{label}</p>
       {footer ? <div className="mt-auto pt-3">{footer}</div> : null}
     </div>
   );

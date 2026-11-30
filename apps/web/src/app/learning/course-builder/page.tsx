@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import SectionLayout from '../../../components/crm/SectionLayout';
 import { CONTRACTOR_MASTER_COURSE_TITLE } from '../../../lib/learning/catalog/contractor-liability-course';
 import { postLearningMutation } from '../../../lib/learning/api';
@@ -203,11 +203,16 @@ export default function CourseBuilderPage(): JSX.Element {
           </button>
         </section>
 
-        {loading ? <p className="text-sm text-[#514f4d]">Loading course studio...</p> : null}
         {error ? <p role="alert" className="text-sm font-semibold text-[#a61b1b]">{error}</p> : null}
 
-        <section className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {courses.map((course) => (
+        <section className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" aria-busy={loading}>
+          {loading ? <div role="status" aria-label="Loading courses" className="col-span-full grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((item) => <div key={item} aria-hidden="true" className="space-y-3 rounded-lg border border-cui-border bg-white p-4 shadow-sm">
+              <div className="h-3 w-20 animate-pulse rounded bg-cui-light" />
+              <div className="h-5 w-3/4 animate-pulse rounded bg-cui-light" />
+              <div className="h-3 w-24 animate-pulse rounded bg-cui-light" />
+            </div>)}
+          </div> : courses.map((course) => (
             <a key={course.id} href={`/learning/course-builder/${course.id}`} className="rounded-lg border border-cui-border bg-white p-4 shadow-sm transition hover:border-cui-primary-strong">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-[#706e6b]">{course.level}</p>
               <h3 className="mt-1 text-sm font-bold text-cui-text">{course.title}</h3>

@@ -38,7 +38,7 @@ export default function EmailConnectionSettings(): JSX.Element {
     } finally { setBusy(false); }
   };
   const ready = Boolean(status?.sendingEnabled && status.domainStatus === 'verified' && !status.issues.length);
-  return <Card><CardHeader actions={<button type="button" disabled={loading || busy} onClick={() => void load()} className="text-sm font-semibold text-cui-primary disabled:opacity-50">{loading ? 'Checking...' : 'Refresh status'}</button>}>Email</CardHeader><CardBody className="space-y-4">
+  return <Card><CardHeader actions={<button type="button" disabled={loading || busy} onClick={() => void load()} className="text-sm font-semibold text-cui-primary disabled:opacity-50">Refresh status</button>}>Email</CardHeader><CardBody className="space-y-4">
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
     {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
     {status ? <>
@@ -74,6 +74,11 @@ export default function EmailConnectionSettings(): JSX.Element {
         {status.replyTo.toLowerCase() !== status.inboundAddress.toLowerCase() ? <p className="text-xs text-cui-muted">Keep the original sender.</p> : null}
       </div> : null}
       {uncertain ? <p role="alert" className="text-sm text-cui-danger">Test result needs review. Refresh status; do not send another copy of an unconfirmed test.</p> : null}
-    </> : loading ? <p className="text-sm text-cui-muted">Checking email...</p> : null}
+    </> : <dl aria-busy={loading} className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_1fr]">
+      {['From', 'Reply-to', 'Domain', 'Sending', 'Sequence replies', 'Open detection'].map((label) => <div key={label} className="contents">
+        <dt className="font-semibold">{label}</dt>
+        <dd className="text-cui-muted">{loading ? '—' : 'Status unavailable'}</dd>
+      </div>)}
+    </dl>}
   </CardBody></Card>;
 }

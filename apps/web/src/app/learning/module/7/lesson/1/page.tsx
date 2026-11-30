@@ -22,9 +22,6 @@ export default function ModuleSevenLessonOnePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Property Coverage Flow - Tools to Equipment to Materials]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">What Property Coverage Is Meant to Protect</h2>
@@ -50,9 +47,6 @@ export default function ModuleSevenLessonOnePage(): JSX.Element {
           </ul>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Property Exclusion Pressure Points]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Common Contractor Loss Patterns</h2>

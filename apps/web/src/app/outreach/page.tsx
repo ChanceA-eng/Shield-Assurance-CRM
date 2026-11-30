@@ -80,15 +80,43 @@ function prettyDateTime(value: string | null | undefined): string {
 
 function StatTile({ label, value, tone }: { label: string; value: string; tone: string }): JSX.Element {
   return (
-    <div className={`rounded border px-4 py-3 ${tone}`}>
-      <p className="text-2xl font-bold leading-tight">{value}</p>
-      <p className="text-xs font-semibold uppercase tracking-wide opacity-80">{label}</p>
+    <div className={`crm-stat ${tone}`}>
+      <p className="crm-stat-label">{label}</p>
+      <p className="crm-stat-value">{value}</p>
     </div>
   );
 }
 
+function OutreachLoadingShell(): JSX.Element {
+  return (
+    <SectionLayout title="Outreach">
+      <div role="status" aria-label="Loading outreach" aria-busy="true" className="mx-auto max-w-5xl space-y-4">
+        <div aria-hidden="true" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatTile label="Awaiting approval" value="--" tone="crm-stat-warning" />
+          <StatTile label="Active sequences" value="--" tone="crm-stat-primary" />
+          <StatTile label="Daily send slots used" value="--" tone="crm-stat-success" />
+          <StatTile label="Opt-outs honored" value="--" tone="crm-stat-secondary" />
+        </div>
+        <div aria-hidden="true" className="flex justify-end gap-2">
+          <div className="h-9 w-20 animate-pulse rounded bg-cui-light" />
+          <div className="h-9 w-32 animate-pulse rounded bg-cui-light" />
+        </div>
+        <Card>
+          <CardHeader>Outbox — drafts awaiting your approval</CardHeader>
+          <CardBody>
+            <div aria-hidden="true" className="space-y-3">
+              <div className="h-16 animate-pulse rounded bg-cui-light" />
+              <div className="h-16 animate-pulse rounded bg-cui-light" />
+            </div>
+          </CardBody>
+        </Card>
+      </div>
+    </SectionLayout>
+  );
+}
+
 export default function OutreachPage(): JSX.Element {
-  return <Suspense fallback={<p className="p-6 text-sm text-cui-muted">Loading outreach...</p>}><OutreachContent /></Suspense>;
+  return <Suspense fallback={<OutreachLoadingShell />}><OutreachContent /></Suspense>;
 }
 
 function OutreachContent(): JSX.Element {
@@ -273,22 +301,22 @@ function OutreachContent(): JSX.Element {
           <StatTile
             label="Awaiting approval"
             value={String(data?.pending.length ?? '--')}
-            tone="border-cui-warning/40 bg-cui-warning/10 text-amber-800"
+            tone="crm-stat-warning"
           />
           <StatTile
             label="Active sequences"
             value={String(data?.enrollments.filter((enrollment) => enrollment.status === 'active').length ?? '--')}
-            tone="border-cui-primary/40 bg-cui-primary/10 text-cui-primary"
+            tone="crm-stat-primary"
           />
           <StatTile
             label="Daily send slots used"
             value={data ? `${data.sent_today} / ${data.settings.daily_send_cap}` : '--'}
-            tone="border-cui-success/40 bg-cui-success/10 text-green-700"
+            tone="crm-stat-success"
           />
           <StatTile
             label="Opt-outs honored"
             value={String(data?.opt_outs ?? '--')}
-            tone="border-cui-border bg-white text-cui-muted"
+            tone="crm-stat-secondary"
           />
         </div>
 
@@ -317,12 +345,15 @@ function OutreachContent(): JSX.Element {
           <CardHeader>
             <span className="inline-flex items-center gap-1.5">
               <Inbox className="h-4 w-4 text-cui-primary" />
-              Outbox — drafts awaiting your approval ({data?.pending.length ?? 0})
+              Outbox — drafts awaiting your approval ({data ? data.pending.length : '--'})
             </span>
           </CardHeader>
-          <CardBody className="space-y-4">
-            {isLoading ? <p className="text-sm text-cui-muted">Loading…</p> : null}
-            {!isLoading && (data?.pending.length ?? 0) === 0 ? (
+          <CardBody className="space-y-4" aria-busy={isLoading}>
+            {isLoading ? <div role="status" aria-label="Loading approval drafts" className="space-y-3">
+              <div aria-hidden="true" className="h-16 animate-pulse rounded bg-cui-light" />
+              <div aria-hidden="true" className="h-16 animate-pulse rounded bg-cui-light" />
+            </div> : null}
+            {!isLoading && !error && data?.pending.length === 0 ? (
               <p className="rounded border border-dashed border-cui-border/80 p-4 text-center text-sm text-cui-muted">
                 Nothing waiting. Enroll a lead from its profile drawer (Overview tab) or run the engine to draft due steps.
               </p>
@@ -435,15 +466,19 @@ function OutreachContent(): JSX.Element {
           <CardHeader>
             <span className="inline-flex items-center gap-1.5">
               <Mail className="h-4 w-4 text-cui-primary" />
-              Sequences in flight ({data?.enrollments.length ?? 0})
+              Sequences in flight ({data ? data.enrollments.length : '--'})
             </span>
           </CardHeader>
           <CardBody className="p-0">
-            {(data?.enrollments.length ?? 0) === 0 ? (
+            {isLoading ? <div role="status" aria-label="Loading active sequences" className="space-y-3 p-4">
+              <div aria-hidden="true" className="h-10 animate-pulse rounded bg-cui-light" />
+              <div aria-hidden="true" className="h-10 animate-pulse rounded bg-cui-light" />
+            </div> : null}
+            {!isLoading && !error && data?.enrollments.length === 0 ? (
               <p className="p-4 text-center text-sm text-cui-muted">
                 No one is enrolled yet. Open a lead and use &ldquo;Start email sequence&rdquo; in the profile drawer.
               </p>
-            ) : (
+            ) : data?.enrollments.length ? (
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-cui-border/60 bg-cui-light text-xs font-semibold uppercase tracking-wide text-cui-muted">
@@ -513,7 +548,7 @@ function OutreachContent(): JSX.Element {
                   ))}
                 </tbody>
               </table>
-            )}
+            ) : null}
           </CardBody>
         </Card>
 
@@ -531,9 +566,13 @@ function OutreachContent(): JSX.Element {
             <p className="text-xs text-cui-muted">Latest 25 matching attempts. Uncertain attempts cannot be resent here. Send slots include in-progress and uncertain attempts, not confirmed deliveries.</p>
           </div>
           <CardBody className="p-0">
-            {(data?.recent.length ?? 0) === 0 ? (
+            {isLoading ? <div role="status" aria-label="Loading outreach activity" className="space-y-3 p-4">
+              <div aria-hidden="true" className="h-10 animate-pulse rounded bg-cui-light" />
+              <div aria-hidden="true" className="h-10 animate-pulse rounded bg-cui-light" />
+            </div> : null}
+            {!isLoading && !error && data?.recent.length === 0 ? (
               <p className="p-4 text-center text-sm text-cui-muted">No outreach attempts match this status.</p>
-            ) : (
+            ) : data?.recent.length ? (
               <ul className="divide-y divide-cui-light">
                 {(data?.recent ?? []).map((item) => (
                   <li key={item.id} id={`attempt-${item.id}`} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm ${item.id === attempt ? 'bg-cui-primary/10 ring-2 ring-inset ring-cui-primary/30' : ''}`}>
@@ -552,7 +591,7 @@ function OutreachContent(): JSX.Element {
                   </li>
                 ))}
               </ul>
-            )}
+            ) : null}
           </CardBody>
         </Card>
 

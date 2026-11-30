@@ -1,14 +1,14 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { TEAM_PERMISSIONS, teamScopeIncludes, type TeamAccess, type TeamPermission, type TeamScope } from '@crm/shared';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import { TEAM_PROFILE_PERMISSIONS } from '../../lib/team-profile-permissions';
 import type { TeamMember, TeamPreset, TeamSettingsData } from '../../lib/team-settings';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody } from '../ui/Card';
+import PersonnelDocuments from './PersonnelDocuments';
 
 const endpoint = '/api/agency?team=true';
 const pageSize = 10;
@@ -28,7 +28,17 @@ const labels = {
   personnel_document_remove: 'Personnel document removal started',
   personnel_document_removed: 'Personnel document removed',
   personnel_document_access_requested: 'Personnel document accessed',
+  team_test_account_label_changed: 'Test account label changed',
 } as const;
+function activityLabel(action: string): string {
+  return labels[action as keyof typeof labels] ?? action.replace(/_/g, ' ');
+}
+function formatActivityDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Date unavailable'
+    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
 const permissionKeys = Object.keys(TEAM_PERMISSIONS) as TeamPermission[];
 const permissionGroups = [...new Set(permissionKeys.map((key) => TEAM_PERMISSIONS[key].group))];
 type MemberProfileSection = 'profile' | 'access' | 'security' | 'documents' | 'activity';
@@ -101,6 +111,12 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
     original: { name: string; phone: string; address: string };
   } | null>(null);
   const [profileSection, setProfileSection] = useState<MemberProfileSection>('profile');
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileReady, setProfileReady] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const profileLoadVersion = useRef(0);
+  const [documentsVisited, setDocumentsVisited] = useState(false);
+  const [documentsDirty, setDocumentsDirty] = useState(false);
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [access, setAccess] = useState('current');
@@ -110,18 +126,32 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
   const [notice, setNotice] = useState('');
   const profileDirty = Boolean(profile && (profile.name !== profile.original.name
     || profile.phone !== profile.original.phone || profile.address !== profile.original.address));
-  const { confirmDiscard } = useUnsavedChanges(Boolean(name || email || title || Object.keys(grants).length || editing || presetDraft || profileDirty));
-  const refresh = async (): Promise<void> => { setTeam(await workspaceFetch<TeamSettingsData>(endpoint)); };
-  const openProfile = async (member: TeamMember): Promise<void> => {
-    setBusy(true); setError('');
+  const { confirmDiscard } = useUnsavedChanges(Boolean(name || email || title || Object.keys(grants).length || editing || presetDraft || profileDirty || documentsDirty));
+  const loadProfile = async (member: TeamMember): Promise<void> => {
+    const version = ++profileLoadVersion.current;
+    setProfileLoading(true); setProfileReady(false); setProfileError('');
     try {
-      const contact = await workspaceFetch<{ name: string | null; phone: string | null; address: string | null; version: number }>(
-        `${endpoint}&profile=${encodeURIComponent(member.user_id)}`);
+      const canReadContact = member.role !== 'owner' && (member.role !== 'admin' || team?.owner === true) && withinAuthority(member);
+      const contact = canReadContact
+        ? await workspaceFetch<{ name: string | null; phone: string | null; address: string | null; version: number }>(
+          `${endpoint}&profile=${encodeURIComponent(member.user_id)}`)
+        : { name: member.team_name, phone: null, address: null, version: member.access_version };
       const original = { name: contact.name ?? '', phone: contact.phone ?? '', address: contact.address ?? '' };
-      setProfile({ member: { ...member, access_version: contact.version }, ...original, original });
-      setProfileSection('profile');
-    } catch (problem) { setError(problem instanceof Error ? problem.message : 'Profile could not load.'); }
-    finally { setBusy(false); }
+      if (profileLoadVersion.current !== version) return;
+      setProfile((current) => current?.member.user_id === member.user_id
+        ? { member: { ...current.member, access_version: contact.version }, ...original, original } : current);
+      setProfileReady(true);
+    } catch (problem) {
+      if (profileLoadVersion.current === version) setProfileError(problem instanceof Error ? problem.message : 'Profile could not load.');
+    } finally { if (profileLoadVersion.current === version) setProfileLoading(false); }
+  };
+  const openProfile = (member: TeamMember): void => {
+    const original = { name: member.team_name ?? '', phone: '', address: '' };
+    setError(''); setNotice('');
+    setProfile({ member, ...original, original });
+    setProfileSection('profile');
+    setDocumentsVisited(false);
+    void loadProfile(member);
   };
   const run = async (command?: object, message?: string, saved?: () => void): Promise<void> => {
     if (busy) return;
@@ -133,7 +163,15 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
         setNotice(message ?? 'Saved.'); saved?.();
       }
     } catch (problem) { failure = problem instanceof Error ? problem.message : 'Team changes could not be saved.'; }
-    try { await refresh(); }
+    try {
+      const updated = await workspaceFetch<TeamSettingsData>(endpoint);
+      setTeam(updated);
+      setProfile((current) => {
+        if (!current) return current;
+        const member = updated.members.find((item) => item.user_id === current.member.user_id);
+        return member ? { ...current, member } : current;
+      });
+    }
     catch (problem) {
       failure = [failure, problem instanceof Error ? `Could not refresh Team: ${problem.message}` : 'Could not refresh Team.'].filter(Boolean).join(' ');
     } finally { setError(failure); setBusy(false); }
@@ -158,33 +196,32 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
     }));
   const canEdit = (member: TeamMember): boolean => member.role !== 'owner' && !member.invitation_id
     && (member.role !== 'admin' || team?.owner === true) && member.setup_state !== 'revoked' && withinAuthority(member);
+  const canManageDocuments = team?.owner || team?.managerGrants?.['personnel.manage'] === 'agency';
   const profileSections = [
     { id: 'profile', label: 'Profile' },
     { id: 'access', label: 'Access' },
     { id: 'security', label: 'Security' },
-    ...(team?.owner || team?.managerGrants?.['personnel.manage'] === 'agency' ? [{ id: 'documents' as const, label: 'Documents' }] : []),
+    ...(canManageDocuments ? [{ id: 'documents' as const, label: 'Documents' }] : []),
     { id: 'activity', label: 'Activity' },
   ] as const;
 
   return <section aria-label="Team access" className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="text-xs font-bold uppercase tracking-widest text-cui-muted">People workspace</p>
-        <h2 className="text-2xl font-bold text-cui-text">Team access</h2>
-        <p className="mt-1 text-sm text-cui-muted">Give each person a custom title and choose exactly what they can access.</p></div>
-      <div className="flex gap-2">
+      <h2 className="text-2xl font-bold text-cui-text">Team access</h2>
+      <div className="flex flex-wrap gap-2">
         <button type="button" className="crm-button" disabled={busy} onClick={() => void run()}>Reload team</button>
         <button type="button" className="crm-button" disabled={busy || !team} onClick={() => setManagingPresets(true)}>Manage presets</button>
         <button type="button" className="crm-button-primary" disabled={busy || !team} onClick={() => setInviting(true)}>Add member</button>
       </div>
     </div>
-    {notice && <p role="status" className="rounded-xl border border-cui-border px-4 py-3 text-sm">{notice}</p>}
+    {notice && <p role="status" className="crm-note">{notice}</p>}
     {error && !editing && !inviting && !profile && !managingPresets && <p role="alert" className="rounded-xl border border-cui-danger px-4 py-3 text-sm">{error}</p>}
     {team && <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{counts.map(([label, count]) => <Card key={label}>
-        <CardBody><span className="block text-xs font-bold uppercase tracking-wide text-cui-muted">{label}</span>
-          <strong className="mt-1 block text-2xl">{count}</strong></CardBody>
-      </Card>)}</div>
-      <p className="rounded-xl border border-cui-border bg-cui-panel px-4 py-3 text-sm">A role title is a label, not a permission grant. New members start with no CRM workspace access selected.</p>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{counts.map(([label, count], position) => <div key={label}
+        className={`crm-stat ${['crm-stat-primary', 'crm-stat-info', 'crm-stat-warning', 'crm-stat-secondary'][position]}`}>
+        <span className="crm-stat-label">{label}</span>
+        <strong className="crm-stat-value">{count}</strong>
+      </div>)}</div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm font-bold">Search team<input type="search" className="crm-input mt-1" placeholder="Name, email or role title" value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
         <label className="text-sm font-bold">Role title filter<input type="search" className="crm-input mt-1" placeholder="Any role title" value={role} onChange={(event) => { setRole(event.target.value); setPage(0); }} /></label>
@@ -199,27 +236,12 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
           {filtered.slice(index * pageSize, (index + 1) * pageSize).map((member) => <li key={member.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
             <div className="min-w-0"><p className="break-all font-bold">{member.team_name ?? member.email}</p>
               {member.team_name && <p className="break-all">{member.email}</p>}
-              <p className="text-xs text-cui-muted">{titleOf(member)} · {accessLabel(member)}{member.role === 'owner' ? ' · Unrestricted access' : ''}</p>
+              <p className="text-xs text-cui-muted">{titleOf(member)} · {accessLabel(member)}{member.role === 'owner' ? ' · Unrestricted access' : ''}{member.is_test_account ? ' · Test account' : ''}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               {member.role === 'owner' && <span className="text-xs font-bold text-cui-muted">Protected access</span>}
-              {canEdit(member) && <button type="button" className="crm-button" disabled={busy} onClick={() => void openProfile(member)}>Profile</button>}
-              {(team.owner || team.managerGrants?.['personnel.manage'] === 'agency') && <Link className="crm-button" href={`/account?tab=documents&member=${encodeURIComponent(member.user_id)}`}>Documents</Link>}
-              {canEdit(member) && <button type="button" className="crm-button" disabled={busy} onClick={() => {
-                setError(''); setEditing({ member, title: member.role_title ?? '', grants: member.direct_grants ?? {}, active: member.active });
-              }}>Edit access</button>}
-              {canEdit(member) && member.active && <button type="button" className="crm-button" disabled={busy} onClick={() => {
-                if (window.confirm(`Send a password reset link to ${member.email}?`)) {
-                  void run({ action: 'reset', user_id: member.user_id }, 'Password reset email accepted by the provider. Delivery is not confirmed.');
-                }
-              }}>Send password reset</button>}
-              {setupPending(member) && withinAuthority(member) && <>
-                <button type="button" className="crm-button" disabled={busy || Boolean(team.invitationIssue)}
-                  onClick={() => void run({ action: 'resend', user_id: member.user_id }, 'Email accepted by the provider. Delivery is not confirmed.')}>Resend setup</button>
-                <button type="button" className="crm-button" disabled={busy} onClick={() => {
-                  if (window.confirm(`Revoke setup for ${member.email}?`)) void run({ action: 'revoke', user_id: member.user_id }, 'Invitation revoked.');
-                }}>Revoke invitation</button>
-              </>}
+              {(canEdit(member) || canManageDocuments || (setupPending(member) && withinAuthority(member))) &&
+                <button type="button" className="crm-button" disabled={busy} onClick={() => void openProfile(member)}>Profile</button>}
             </div>
           </li>)}
         </ul>
@@ -232,11 +254,22 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
         </div>
       </div>
       <Card><CardBody>
-        <h3 className="font-bold">Recent account and email activity</h3>
-        <p className="text-sm text-cui-muted">Provider acceptance does not confirm delivery.</p>
-        {team.activity.length ? <ul className="mt-3 divide-y divide-cui-border">{team.activity.map((item) => <li className="py-2 text-sm" key={item.id}>
-          <span className="font-semibold">{labels[item.action as keyof typeof labels] ?? item.action}</span>
-          <span className="ml-2 text-cui-muted">{members.find((member) => member.user_id === item.target_id)?.email ?? 'Former member'} · <time dateTime={item.created_at}>{item.created_at.slice(0, 10)}</time></span>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-bold">Recent activity</h3>
+          <details className="text-xs text-cui-muted">
+            <summary className="cursor-pointer font-semibold">About email status</summary>
+            <p className="mt-1 max-w-sm">An email accepted by the provider may not have reached the recipient.</p>
+          </details>
+        </div>
+        {team.activity.length ? <ul className="mt-3 divide-y divide-cui-border">
+          <li aria-hidden="true" className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(10rem,auto)] gap-4 pb-2 text-xs font-semibold text-cui-muted sm:grid">
+            <span>Activity</span><span>Team member</span><span>Date</span>
+          </li>
+          {team.activity.map((item) => <li key={item.id}
+          className="grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(10rem,auto)] sm:items-baseline sm:gap-4">
+          <span><span className="mr-2 text-xs font-semibold text-cui-muted sm:hidden">Activity</span><span className="font-semibold">{activityLabel(item.action)}</span></span>
+          <span className="min-w-0 break-all text-cui-muted"><span className="mr-2 text-xs font-semibold sm:hidden">Member</span>{members.find((member) => member.user_id === item.target_id)?.email ?? 'Former member'}</span>
+          <time className="text-xs text-cui-muted" dateTime={item.created_at}><span className="mr-2 font-semibold sm:hidden">Date</span>{formatActivityDate(item.created_at)}</time>
         </li>)}</ul> : <p className="mt-2 text-sm text-cui-muted">No activity recorded yet.</p>}
       </CardBody></Card>
     </>}
@@ -325,7 +358,10 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
       </Dialog.Content>
     </Dialog.Portal></Dialog.Root>
     <Dialog.Root open={Boolean(profile)} onOpenChange={(open) => {
-      if (!open && !busy && confirmDiscard()) { setProfile(null); setError(''); }
+      if (!open && !busy && confirmDiscard()) {
+        profileLoadVersion.current++; setProfileLoading(false); setProfileReady(false); setProfileError('');
+        setProfile(null); setEditing(null); setError(''); setDocumentsDirty(false);
+      }
     }}><Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-[100] bg-slate-950/60" />
       <Dialog.Content className="crm-shell fixed left-1/2 top-1/2 z-[101] max-h-[90dvh] w-[min(94vw,48rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-cui-border bg-cui-panel p-5 text-cui-text shadow-panel">
@@ -336,25 +372,40 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
             {profileSections.map((section) => <button key={section.id} type="button"
               aria-pressed={profileSection === section.id}
               className={profileSection === section.id ? 'crm-button-primary' : 'crm-button'}
-              onClick={() => setProfileSection(section.id)}>{section.label}</button>)}
+              onClick={() => {
+                if (editing && !confirmDiscard()) return;
+                setEditing(null);
+                if (section.id === 'documents') setDocumentsVisited(true);
+                setProfileSection(section.id);
+              }}>{section.label}</button>)}
           </nav>
-          {profileSection === 'profile' && <form className="space-y-4" onSubmit={(event) => {
+          {notice && <p role="status" className="mb-3 text-sm text-cui-success">{notice}</p>}
+          {error && <div role="alert" className="mb-3 text-sm text-cui-danger">{error}</div>}
+          {profileError && <div role="alert" className="mb-3 text-sm text-cui-danger">{profileError}
+            <button type="button" className="ml-2 underline" disabled={busy || Boolean(editing)} onClick={() => void loadProfile(profile.member)}>Retry profile</button>
+          </div>}
+          {profileSection === 'profile' && (canEdit(profile.member) ? <form className="space-y-4" aria-busy={profileLoading} onSubmit={(event) => {
             event.preventDefault();
+            if (!profileReady || profileLoading) return;
             void run({ action: 'profile', user_id: profile.member.user_id, version: profile.member.access_version,
-              full_name: profile.name, phone: profile.phone, address: profile.address }, 'Member profile updated.', () => setProfile(null));
+              full_name: profile.name, phone: profile.phone, address: profile.address }, 'Member profile updated.', () => setProfile((current) => current
+                ? { ...current, original: { name: current.name, phone: current.phone, address: current.address } } : current));
           }}>
-            <label className="block text-sm font-bold">Name<input required maxLength={120} disabled={busy} className="crm-input mt-1"
+            <label className="block text-sm font-bold">Name<input required maxLength={120} disabled={busy || profileLoading || !profileReady} className="crm-input mt-1"
               value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} /></label>
-            <label className="block text-sm font-bold">Phone<input type="tel" maxLength={32} disabled={busy} className="crm-input mt-1"
+            <label className="block text-sm font-bold">Phone<input type="tel" maxLength={32} disabled={busy || profileLoading || !profileReady} className="crm-input mt-1"
               value={profile.phone} onChange={(event) => setProfile({ ...profile, phone: event.target.value })} /></label>
-            <label className="block text-sm font-bold">Mailing address<input maxLength={300} disabled={busy} className="crm-input mt-1"
+            <label className="block text-sm font-bold">Mailing address<input maxLength={300} disabled={busy || profileLoading || !profileReady} className="crm-input mt-1"
               value={profile.address} onChange={(event) => setProfile({ ...profile, address: event.target.value })} /></label>
             <p className="text-sm text-cui-muted">The member can request a verified sign-in email change in Account Security.</p>
-            {error && <p role="alert" className="text-sm text-cui-danger">{error}</p>}
             <div className="flex justify-end gap-2"><Dialog.Close asChild><button type="button" className="crm-button" disabled={busy}>Cancel</button></Dialog.Close>
-              <button type="submit" className="crm-button-primary" disabled={busy}>Save profile</button></div>
-          </form>}
-          {profileSection === 'access' && <section aria-label="Member access" className="space-y-4">
+              <button type="submit" className="crm-button-primary" disabled={busy || profileLoading || !profileReady}>Save profile</button></div>
+          </form> : <section aria-label="Member profile details" className="space-y-2 text-sm">
+            <p>{profile.member.team_name ?? profile.member.email}</p>
+            <p className="text-cui-muted">{titleOf(profile.member)} · {accessLabel(profile.member)}</p>
+            <p className="text-cui-muted">Profile editing is not available for this member.</p>
+          </section>)}
+          {profileSection === 'access' && !editing && <section aria-label="Member access" className="space-y-4">
             <h3 className="font-bold">{profile.member.role_title ?? 'Current permissions'}</h3>
             {profile.member.direct_grants && Object.keys(profile.member.direct_grants).length ? <ul className="grid gap-2 sm:grid-cols-2">
               {permissionKeys.filter((key) => profile.member.direct_grants?.[key]).map((key) => {
@@ -364,69 +415,78 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
                 </li>;
               })}
             </ul> : <p className="text-sm text-cui-muted">This member has no direct permissions recorded. Review their existing access before replacing it.</p>}
-            <button type="button" className="crm-button" disabled={busy} onClick={() => {
+            {canEdit(profile.member) && <button type="button" className="crm-button" disabled={busy || profileLoading} onClick={() => {
               if (profileDirty && !confirmDiscard()) return;
               const { member } = profile;
-              setProfile(null);
               setEditing({ member, title: member.role_title ?? '', grants: member.direct_grants ?? {}, active: member.active });
-            }}>Edit access</button>
+            }}>Edit access</button>}
+            {team?.owner && canEdit(profile.member) && <div className="space-y-2">
+              <p className="text-sm text-cui-muted">Test account: {profile.member.is_test_account ? 'Yes' : 'No'}. This label does not change access or delete data.</p>
+              <button type="button" className="crm-button" disabled={busy || profileLoading} onClick={() => {
+                if (profileDirty && !confirmDiscard()) return;
+                const isTest = !profile.member.is_test_account;
+                if (window.confirm(`${isTest ? 'Mark' : 'Unmark'} ${profile.member.email} as a test account?`)) {
+                  void run({ action: 'test-label', user_id: profile.member.user_id, version: profile.member.access_version,
+                    is_test_account: isTest }, 'Test account label updated.');
+                }
+              }}>{profile.member.is_test_account ? 'Remove test label' : 'Mark as test account'}</button>
+            </div>}
             <p className="text-sm text-cui-muted">Permanent removal is unavailable until linked records and retention requirements are checked. Deactivate access to preserve history.</p>
           </section>}
           {profileSection === 'security' && <section aria-label="Member security" className="space-y-3">
             <h3 className="font-bold">Account security</h3>
             <p className="text-sm text-cui-muted">Password resets send a secure link to the member. You cannot view or set their password.</p>
-            {error && <p role="alert" className="text-sm text-cui-danger">{error}</p>}
-            {profile.member.active ? <button type="button" className="crm-button" disabled={busy} onClick={() => {
+            {canEdit(profile.member) && profile.member.active ? <button type="button" className="crm-button" disabled={busy || profileLoading} onClick={() => {
               if (window.confirm(`Send a password reset link to ${profile.member.email}?`)) {
                 void run({ action: 'reset', user_id: profile.member.user_id }, 'Password reset email accepted by the provider. Delivery is not confirmed.');
               }
-            }}>Send password reset</button> : <p className="text-sm text-cui-muted">Password reset is available when the member has active access.</p>}
+            }}>Send password reset</button> : <p className="text-sm text-cui-muted">Password reset is unavailable for this member.</p>}
+            {setupPending(profile.member) && withinAuthority(profile.member) && <div className="flex flex-wrap gap-2">
+              <button type="button" className="crm-button" disabled={busy || profileLoading || Boolean(team?.invitationIssue)}
+                onClick={() => void run({ action: 'resend', user_id: profile.member.user_id }, 'Email accepted by the provider. Delivery is not confirmed.')}>Resend setup</button>
+              <button type="button" className="crm-button" disabled={busy || profileLoading} onClick={() => {
+                if (window.confirm(`Revoke setup for ${profile.member.email}?`)) void run({ action: 'revoke', user_id: profile.member.user_id }, 'Invitation revoked.');
+              }}>Revoke invitation</button>
+            </div>}
+            {team?.invitationIssue && setupPending(profile.member) && <p className="text-sm text-cui-danger">{team.invitationIssue}</p>}
           </section>}
-          {profileSection === 'documents' && <section aria-label="Member documents" className="space-y-3">
-            <h3 className="font-bold">Personnel documents</h3>
-            <p className="text-sm text-cui-muted">Personnel files are separate from customer documents and require personnel-document authorization.</p>
-            <Link className="crm-button" href={`/account?tab=documents&member=${encodeURIComponent(profile.member.user_id)}`}>Open personnel documents</Link>
+          {documentsVisited && <section aria-label="Member documents" hidden={profileSection !== 'documents'}>
+            <PersonnelDocuments initialMember={profile.member.user_id} fixedMember onDirtyChange={setDocumentsDirty} />
           </section>}
           {profileSection === 'activity' && <section aria-label="Member activity" className="space-y-3">
             <h3 className="font-bold">Recent activity</h3>
-            <p className="text-sm text-cui-muted">Showing matching entries from the 20 most recent Team events.</p>
+            <p className="text-sm text-cui-muted">Showing matching events from the 20 most recent Team events.</p>
             {(() => {
               const events = team?.activity.filter((item) => item.target_id === profile.member.user_id) ?? [];
-              return events.length ? <ul className="divide-y divide-cui-border">{events.map((item) => <li className="py-2 text-sm" key={item.id}>
-                <span className="font-semibold">{labels[item.action as keyof typeof labels] ?? item.action}</span>
-                <time className="ml-2 text-cui-muted" dateTime={item.created_at}>{item.created_at.slice(0, 10)}</time>
+            return events.length ? <ul className="divide-y divide-cui-border">{events.map((item) => <li className="grid gap-1 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-4" key={item.id}>
+              <span className="font-semibold">{activityLabel(item.action)}</span>
+              <time className="text-xs text-cui-muted" dateTime={item.created_at}>{formatActivityDate(item.created_at)}</time>
               </li>)}</ul> : <p className="text-sm text-cui-muted">No matching events in the latest Team activity.</p>;
             })()}
           </section>}
+          {profileSection === 'access' && editing && <form className="space-y-4" onSubmit={(event) => {
+            event.preventDefault();
+            void run({ action: 'edit', user_id: editing.member.user_id, role_title: editing.title, grants: editing.grants,
+              active: editing.active, version: editing.member.access_version }, 'Member access updated.', () => setEditing(null));
+          }}>
+            {!editing.member.direct_grants && <p className="text-sm text-cui-muted">Saving replaces this member&apos;s existing access with only the permissions you select below.</p>}
+            <label className="block text-sm font-bold">Role title<input required maxLength={80} disabled={busy} className="crm-input mt-1" placeholder="Type any role title"
+              value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label>
+            {!setupPending(editing.member) && <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy}
+              checked={editing.active} onChange={(event) => {
+                const active = event.target.checked;
+                if (!active && !window.confirm(`Deactivate ${editing.member.email}? Their CRM access will stop immediately; their history will remain.`)) return;
+                setEditing({ ...editing, active });
+              }} />Active access</label>}
+            <PermissionGrid heading="Permissions" disabled={busy} value={editing.grants} onChange={(value) => setEditing({ ...editing, grants: value })} ceiling={team?.managerGrants} />
+            <div className="flex justify-end gap-2"><button type="button" className="crm-button" disabled={busy}
+              onClick={() => { if (confirmDiscard()) { setEditing(null); setError(''); } }}>Cancel</button>
+              <button type="submit" className="crm-button-primary" disabled={busy}>Save access</button></div>
+          </form>}
+          {(profileSection !== 'profile' || !canEdit(profile.member)) && !editing && <div className="mt-4 flex justify-end">
+            <Dialog.Close asChild><button type="button" className="crm-button" disabled={busy}>Close</button></Dialog.Close>
+          </div>}
         </>}
-      </Dialog.Content>
-    </Dialog.Portal></Dialog.Root>
-    <Dialog.Root open={Boolean(editing)} onOpenChange={(open) => {
-      if (!open && !busy && confirmDiscard()) { setEditing(null); setError(''); }
-    }}><Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-[100] bg-slate-950/60" />
-      <Dialog.Content className="crm-shell fixed left-1/2 top-1/2 z-[101] max-h-[90dvh] w-[min(94vw,48rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-cui-border bg-cui-panel p-5 text-cui-text shadow-panel">
-        <Dialog.Title className="text-lg font-bold">Edit member access</Dialog.Title>
-        <Dialog.Description className="mb-4 break-all text-sm text-cui-muted">{editing?.member.email}</Dialog.Description>
-        {editing && <form className="space-y-4" onSubmit={(event) => {
-          event.preventDefault();
-          void run({ action: 'edit', user_id: editing.member.user_id, role_title: editing.title, grants: editing.grants,
-            active: editing.active, version: editing.member.access_version }, 'Member access updated.', () => setEditing(null));
-        }}>
-          {!editing.member.direct_grants && <p className="text-sm text-cui-muted">Saving replaces this member&apos;s existing access with only the permissions you select below.</p>}
-          <label className="block text-sm font-bold">Role title<input required maxLength={80} disabled={busy} className="crm-input mt-1" placeholder="Type any role title"
-            value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label>
-          {!setupPending(editing.member) && <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy}
-            checked={editing.active} onChange={(event) => {
-              const active = event.target.checked;
-              if (!active && !window.confirm(`Deactivate ${editing.member.email}? Their CRM access will stop immediately; their history will remain.`)) return;
-              setEditing({ ...editing, active });
-            }} />Active access</label>}
-          <PermissionGrid heading="Permissions" disabled={busy} value={editing.grants} onChange={(value) => setEditing({ ...editing, grants: value })} ceiling={team?.managerGrants} />
-          {error && <p role="alert" className="text-sm">{error}</p>}
-          <div className="flex justify-end gap-2"><Dialog.Close asChild><button type="button" className="crm-button" disabled={busy}>Cancel</button></Dialog.Close>
-            <button type="submit" className="crm-button-primary" disabled={busy}>Save access</button></div>
-        </form>}
       </Dialog.Content>
     </Dialog.Portal></Dialog.Root>
   </section>;

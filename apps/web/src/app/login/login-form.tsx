@@ -61,7 +61,7 @@ export default function LoginForm({ redirectTo }: LoginFormProps): JSX.Element {
       <div className="relative w-full max-w-md rounded-[28px] border border-white/10 bg-white/8 p-8 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur">
         <div className="mb-8 space-y-3">
           <p className="text-xs font-semibold uppercase tracking-[0.32em] text-cyan-200/80">Shield Assurance</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-white">{recovery ? 'Reset password' : 'CRM Access Portal'}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-white">{recovery ? 'Reset password' : 'Sign in'}</h1>
           <p className="text-sm leading-6 text-slate-300">
             {recovery ? 'Enter your sign-in email to request a reset link.' : 'Sign in to your agency workspace.'}
           </p>

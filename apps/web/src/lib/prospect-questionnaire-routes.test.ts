@@ -7,7 +7,7 @@ import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
 import { GET, POST } from '../app/api/questionnaire/[token]/route';
 import { POST as STAFF } from '../app/api/questionnaires/route';
-import { prospectHash } from './prospect-questionnaire-server';
+import { prospectDb, prospectHash, requireProspectUploads } from './prospect-questionnaire-server';
 import { sendAgentEmail } from './agent-email';
 import { resolveIntakeInvitationRecipient } from './message-delivery';
 
@@ -53,6 +53,18 @@ it('rejects invalid tokens, cross-origin writes and disabled uploads before touc
   expect((await POST(request({ action: 'challenge' }, 'https://other.invalid'), context)).status).toBe(403);
   expect((await POST(request({ action: 'upload', question_id: id, name: 'id.pdf', size: 12 }), context)).status).toBe(503);
   expect(calls).toHaveLength(0);
+});
+it('gives recipients actionable errors without exposing staff configuration', async () => {
+  vi.stubEnv('CRM_PROSPECT_REQUESTS_ENABLED', 'false');
+  const unavailable = await GET(request(), context);
+  expect(unavailable.status).toBe(503);
+  expect(await unavailable.json()).toEqual({ message: 'This form is temporarily unavailable. Please contact your agent.' });
+  expect(() => prospectDb()).toThrow('CRM_PROSPECT_REQUESTS_ENABLED');
+  vi.stubEnv('CRM_PROSPECT_REQUESTS_ENABLED', 'true');
+  const upload = await POST(request({ action: 'upload', question_id: id, name: 'id.pdf', size: 12 }), context);
+  expect(upload.status).toBe(503);
+  expect(await upload.json()).toEqual({ message: 'Document uploads are unavailable. Please contact your agent.' });
+  expect(() => requireProspectUploads()).toThrow('private malware scanning');
 });
 it('sends verification only to the stored recipient and never returns the code or email', async () => {
   expect((await POST(request({ action: 'challenge', contact: { first_name: '', last_name: '' } }), context)).status).toBe(400);

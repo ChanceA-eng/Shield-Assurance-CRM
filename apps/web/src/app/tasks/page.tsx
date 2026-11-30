@@ -89,6 +89,7 @@ export default function TasksPage(): JSX.Element {
   const timeZone = agency.timeZone ?? DEFAULT_AGENCY_TIME_ZONE;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tasksLoaded, setTasksLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState<Scope>('all');
   const [view, setView] = useState<'open' | 'completed'>('open');
@@ -130,6 +131,7 @@ export default function TasksPage(): JSX.Element {
       ]);
       setTasks(openRows);
       setCompleted(doneRows);
+      setTasksLoaded(true);
       setError(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'We could not reach the CRM. Check your internet connection and try again.');
@@ -251,18 +253,18 @@ export default function TasksPage(): JSX.Element {
           <Plus className="h-4 w-4" />New task
         </button>
         <div className="crm-tabs border-0 p-0 shadow-none" aria-label="Task status">
-          <button type="button" aria-pressed={view === 'open'} onClick={() => setView('open')} className="crm-tab">Open ({tasks.length})</button>
-          <button type="button" aria-pressed={view === 'completed'} onClick={() => setView('completed')} className="crm-tab">Completed ({completed.length})</button>
+          <button type="button" aria-pressed={view === 'open'} onClick={() => setView('open')} className="crm-tab">Open{tasksLoaded ? ` (${tasks.length})` : ''}</button>
+          <button type="button" aria-pressed={view === 'completed'} onClick={() => setView('completed')} className="crm-tab">Completed{tasksLoaded ? ` (${completed.length})` : ''}</button>
         </div>
         {view === 'open' ? (
           <>
             <span className="hidden h-6 w-px bg-cui-border sm:block" aria-hidden="true" />
             <div className="flex flex-wrap gap-1" aria-label="Task scope">
               {([
-                ['all', `All (${tasks.length})`],
-                ['lead', `Leads (${tasks.filter((t) => t.related_type === 'lead').length})`],
-                ['client', `Accounts (${tasks.filter((t) => t.related_type === 'client' || Boolean(t.account_id)).length})`],
-                ['none', `Unlinked (${tasks.filter((t) => !t.related_type).length})`],
+                ['all', `All${tasksLoaded ? ` (${tasks.length})` : ''}`],
+                ['lead', `Leads${tasksLoaded ? ` (${tasks.filter((t) => t.related_type === 'lead').length})` : ''}`],
+                ['client', `Accounts${tasksLoaded ? ` (${tasks.filter((t) => t.related_type === 'client' || Boolean(t.account_id)).length})` : ''}`],
+                ['none', `Unlinked${tasksLoaded ? ` (${tasks.filter((t) => !t.related_type).length})` : ''}`],
               ] as Array<[Scope, string]>).map(([key, label]) => (
                 <button key={key} type="button" aria-pressed={scope === key} onClick={() => setScope(key)}
                   className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${scope === key ? 'bg-cui-primary-strong text-white' : 'text-cui-muted hover:bg-cui-light hover:text-cui-text'}`}>
@@ -307,9 +309,9 @@ export default function TasksPage(): JSX.Element {
       </div>
       {bulkNotice ? <p role="status" className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">{bulkNotice}</p> : null}
       {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error} <button type="button" onClick={() => void fetchTasks()} className="font-semibold underline">Refresh tasks</button></div> : null}
-      {loading ? <p className="text-sm text-cui-muted">Loading tasks…</p> : null}
+      {loading ? <div role="status" aria-label="Loading tasks" className="h-24 rounded-xl border border-cui-border bg-slate-50" /> : null}
 
-      {!loading && view === 'open' && openCount === 0 ? (
+      {tasksLoaded && !loading && view === 'open' && openCount === 0 ? (
         <div className="rounded-lg border border-dashed border-cui-border bg-white p-10 text-center">
           <CheckCircle2 className="mx-auto h-8 w-8 text-cui-success" />
           <p className="mt-2 text-sm font-semibold text-cui-text">No saved tasks</p>
@@ -317,7 +319,7 @@ export default function TasksPage(): JSX.Element {
         </div>
       ) : null}
 
-      {!loading && view === 'completed' && completed.length === 0 ? (
+      {tasksLoaded && !loading && view === 'completed' && completed.length === 0 ? (
         <div className="rounded-lg border border-dashed border-cui-border bg-white p-10 text-center">
           <CheckCircle2 className="mx-auto h-8 w-8 text-cui-muted" />
           <p className="mt-2 text-sm font-semibold text-cui-text">Nothing completed yet</p>

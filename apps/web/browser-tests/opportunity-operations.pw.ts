@@ -1,4 +1,5 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
+import { test as publicTest } from '@playwright/test';
 import { DEFAULT_OPPORTUNITY_SETTINGS, EMPTY_DOSSIER_FINDINGS, EMPTY_OPPORTUNITY_PROFILE, type OpportunityOperations } from '@crm/shared';
 import { evaluateOpportunity } from '../src/lib/opportunity-matching';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +11,20 @@ const empty = (): OpportunityOperations => ({ watch: null, outcomes: [], evidenc
 const dashboard = () => ({ settings: { config: DEFAULT_OPPORTUNITY_SETTINGS, revision: 0 }, watches: [], digests: [], searches: [], outcomes: [],
   scheduler: { configured: true, active: false, last_job_at: null }, can_manage: true });
 
-test('owner targeting is configurable and saves without purchasing providers or changing appetite', async ({ page, settingsOwner: _owner }) => {
+ownerTest('research settings can retry an initial loading failure', async ({ page, settingsOwner: _owner }) => {
+  let unavailable = true;
+  await page.route('**/api/intelligence/business-research-settings', (route) => route.fulfill(unavailable
+    ? { status: 503, json: { message: 'Research settings temporarily unavailable.' } }
+    : { json: { settings: { enabled: false, tasks_enabled: false, task_capacity: 1, task_due_days: 1, refresh_days: 1, revision: 1 },
+      sources: [], incomplete_jobs: [], partitions: [] } }));
+  await page.goto('/settings?tab=intelligence');
+  await expect(page.getByRole('alert').filter({ hasText: 'Research settings temporarily unavailable.' })).toBeVisible();
+  unavailable = false;
+  await page.getByRole('button', { name: 'Retry loading research settings' }).click();
+  await expect(page.getByRole('button', { name: 'Save research settings' })).toBeVisible();
+});
+
+ownerTest('owner targeting is configurable and saves without purchasing providers or changing appetite', async ({ page, settingsOwner: _owner }) => {
   const writes: Array<Record<string, unknown>> = [];
   let settings = { ...DEFAULT_OPPORTUNITY_SETTINGS }, revision = 0;
   await page.route('**/api/intelligence/operations**', async (route) => {
@@ -104,7 +118,7 @@ test('controlled capture stages only deliberately selected business text and ret
   expect(inputs[0].request_id).toBe(inputs[1].request_id);
 });
 
-test('public questionnaire shows no CRM shell and requires business-response consent without sending anything', async ({ page }) => {
+publicTest('public questionnaire shows no CRM shell and requires business-response consent without sending anything', async ({ page }) => {
   const token = 'b'.repeat(43), writes: Array<Record<string, unknown>> = [];
   await page.route(`**/api/intelligence/questionnaire/${token}`, async (route) => {
     if (route.request().method() === 'POST') writes.push(route.request().postDataJSON());
@@ -117,11 +131,11 @@ test('public questionnaire shows no CRM shell and requires business-response con
   await expect(page.getByRole('button', { name: 'Submit for agent review' })).toBeDisabled();
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Submit for agent review' }).click();
-  await expect(page.getByRole('status')).toContainText('response was recorded for agent review');
+  await expect(page.getByRole('status')).toHaveText('Your response was recorded. Your agent will review it.');
   expect(writes).toEqual([{ response: 'Please review general liability before the next renewal.', consent: true }]);
 });
 
-test('real scoped outcomes and revocable questionnaires persist without sending or confirming prospect claims', async ({ context, settingsOwner: _owner }) => {
+ownerTest('real scoped outcomes and revocable questionnaires persist without sending or confirming prospect claims', async ({ context, settingsOwner: _owner }) => {
     test.skip(process.env.CRM_INTELLIGENCE_QA_ALLOWED !== '1', 'Requires explicitly authorized disposable OIP database verification.');
     test.setTimeout(120000);
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;

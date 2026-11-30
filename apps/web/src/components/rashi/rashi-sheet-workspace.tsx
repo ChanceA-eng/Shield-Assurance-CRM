@@ -255,11 +255,11 @@ export default function RashiSheetWorkspace(): JSX.Element {
 
   return (
     <section className="rounded-2xl border border-cui-border bg-white p-5 shadow-sm">
-      <div className="flex flex-col gap-4 border-b border-[#e2e8f0] pb-5 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-cui-border pb-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cui-primary-strong">Knowledge Sheets</p>
-          <h3 className="mt-1 text-xl font-semibold text-[#081a30]">Interactive ledgers inside the Knowledge Center</h3>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-[#475569]">
+          <h3 className="mt-1 text-xl font-semibold text-cui-dark">Interactive ledgers inside the Knowledge Center</h3>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-cui-muted">
             Organize expenses, carrier resources, and operating notes in editable sheets.
           </p>
         </div>
@@ -267,14 +267,14 @@ export default function RashiSheetWorkspace(): JSX.Element {
           type="button"
           onClick={() => void handleCreateSheet()}
           disabled={creating}
-          className="rounded-xl bg-cui-text px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#13335c] disabled:cursor-not-allowed disabled:bg-[#56708b]"
+          className="crm-button-primary"
         >
           {creating ? 'Creating Sheet...' : 'Create Blank Sheet'}
         </button>
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[260px_1fr]">
-        <aside className="rounded-2xl border border-[#e2e8f0] bg-cui-light p-4">
+        <aside className="rounded-2xl border border-cui-border bg-cui-light p-4">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cui-muted">Directory</p>
           {loadingList ? <p className="mt-3 text-sm text-cui-muted">Loading sheets...</p> : null}
           {!loadingList && sheets.length === 0 ? (
@@ -285,7 +285,7 @@ export default function RashiSheetWorkspace(): JSX.Element {
               .sort(([left], [right]) => left.localeCompare(right))
               .map(([category, entries]) => (
                 <div key={category}>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#94a3b8]">{category}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cui-muted">{category}</p>
                   <div className="mt-2 space-y-2">
                     {entries.map((sheet) => (
                       <button
@@ -298,10 +298,10 @@ export default function RashiSheetWorkspace(): JSX.Element {
                         className={`w-full rounded-xl border px-3 py-2 text-left transition ${
                           activeSheetId === sheet.id
                             ? 'border-cui-primary-strong bg-white shadow-sm'
-                            : 'border-transparent bg-white/60 hover:border-[#cbd5e1]'
+                            : 'border-transparent bg-white/60 hover:border-cui-border'
                         }`}
                       >
-                        <p className="truncate text-sm font-semibold text-[#081a30]">{sheet.title}</p>
+                        <p className="truncate text-sm font-semibold text-cui-dark">{sheet.title}</p>
                         <p className="mt-1 text-xs text-cui-muted">{sheet.rowCount} rows · {sheet.columnCount} columns</p>
                       </button>
                     ))}
@@ -311,11 +311,11 @@ export default function RashiSheetWorkspace(): JSX.Element {
           </div>
         </aside>
 
-        <div className="rounded-2xl border border-[#e2e8f0] bg-[#fcfdff] p-4">
+        <div className="rounded-2xl border border-cui-border bg-cui-panel p-4">
           {loadingSheet ? <p className="text-sm text-cui-muted">Loading selected sheet...</p> : null}
 
           {!loadingSheet && !activeSheet ? (
-            <div className="rounded-2xl border border-dashed border-[#cbd5e1] bg-white p-6 text-sm text-[#475569]">
+            <div className="rounded-2xl border border-dashed border-cui-border bg-white p-6 text-sm text-cui-muted">
               Create a blank sheet to start a live ledger inside the Knowledge Center.
             </div>
           ) : null}
@@ -324,7 +324,7 @@ export default function RashiSheetWorkspace(): JSX.Element {
             <div className="space-y-4">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div className="grid flex-1 gap-3 md:grid-cols-[1.4fr_0.7fr]">
-                  <label className="text-sm font-medium text-[#334155]">
+                  <label className="text-sm font-medium text-cui-text">
                     Title
                     <input
                       type="text"
@@ -333,7 +333,7 @@ export default function RashiSheetWorkspace(): JSX.Element {
                       className="mt-1 w-full rounded-xl border border-cui-border bg-white px-3 py-2.5 text-sm"
                     />
                   </label>
-                  <label className="text-sm font-medium text-[#334155]">
+                  <label className="text-sm font-medium text-cui-text">
                     Category
                     <input
                       type="text"
@@ -348,7 +348,7 @@ export default function RashiSheetWorkspace(): JSX.Element {
                   <button
                     type="button"
                     onClick={handleAddRow}
-                    className="rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-sm font-semibold text-cui-text transition hover:border-[#94a3b8]"
+                    className="crm-button"
                   >
                     Add Row
                   </button>
@@ -356,14 +356,14 @@ export default function RashiSheetWorkspace(): JSX.Element {
                     type="button"
                     onClick={() => void handleSaveSheet()}
                     disabled={saving}
-                    className="rounded-xl bg-cui-primary-strong px-4 py-2 text-sm font-semibold text-white transition hover:bg-cui-primary-hover disabled:cursor-not-allowed disabled:bg-[#8eb9df]"
+                    className="crm-button-primary"
                   >
                     {saving ? 'Saving...' : 'Save Sheet'}
                   </button>
                 </div>
               </div>
 
-              <div className="grid gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-4 md:grid-cols-[1.2fr_180px_auto]">
+              <div className="grid gap-3 rounded-2xl border border-cui-border bg-white p-4 md:grid-cols-[1.2fr_180px_auto]">
                 <input
                   type="text"
                   value={newColumnLabel}
@@ -384,38 +384,38 @@ export default function RashiSheetWorkspace(): JSX.Element {
                 <button
                   type="button"
                   onClick={handleAddColumn}
-                  className="rounded-xl border border-cui-primary-strong bg-[#f6fbff] px-3 py-2.5 text-sm font-semibold text-cui-primary-strong transition hover:bg-[#eaf4fd]"
+                  className="crm-button"
                 >
                   Add Column
                 </button>
               </div>
 
               <div className="grid gap-3 md:grid-cols-3">
-                <div className="rounded-2xl border border-[#d8e6f6] bg-[#f6fbff] p-4">
+                <div className="rounded-2xl border border-cui-border bg-cui-light p-4">
                   <p className="text-xs uppercase tracking-[0.14em] text-cui-muted">Rows</p>
-                  <p className="mt-1 text-2xl font-bold text-[#081a30]">{activeSheet.rows.length}</p>
+                  <p className="mt-1 text-2xl font-bold text-cui-dark">{activeSheet.rows.length}</p>
                 </div>
-                <div className="rounded-2xl border border-[#d8e6f6] bg-[#f6fbff] p-4">
+                <div className="rounded-2xl border border-cui-border bg-cui-light p-4">
                   <p className="text-xs uppercase tracking-[0.14em] text-cui-muted">Columns</p>
-                  <p className="mt-1 text-2xl font-bold text-[#081a30]">{activeSheet.columns.length}</p>
+                  <p className="mt-1 text-2xl font-bold text-cui-dark">{activeSheet.columns.length}</p>
                 </div>
-                <div className="rounded-2xl border border-[#d8e6f6] bg-[#f6fbff] p-4">
+                <div className="rounded-2xl border border-cui-border bg-cui-light p-4">
                   <p className="text-xs uppercase tracking-[0.14em] text-cui-muted">Grand Total</p>
-                  <p className="mt-1 text-2xl font-bold text-[#081a30]">{formatMoney(grandTotal)}</p>
+                  <p className="mt-1 text-2xl font-bold text-cui-dark">{formatMoney(grandTotal)}</p>
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-2xl border border-[#e2e8f0] bg-white">
+              <div className="overflow-x-auto rounded-2xl border border-cui-border bg-white">
                 <table className="min-w-full border-collapse text-sm">
-                  <thead className="bg-[#f8fafc] align-top">
+                  <thead className="bg-cui-light align-top">
                     <tr>
                       {activeSheet.columns.map((column) => (
-                        <th key={column.key} className="min-w-[180px] border-b border-r border-[#e2e8f0] px-3 py-3 text-left font-medium last:border-r-0">
+                        <th key={column.key} className="min-w-[180px] border-b border-r border-cui-border px-3 py-3 text-left font-medium last:border-r-0">
                           <input
                             type="text"
                             value={column.label}
                             onChange={(event) => handleUpdateColumn(column.key, { label: event.target.value })}
-                            className="w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-1.5 text-sm font-semibold text-[#081a30]"
+                            className="crm-input"
                           />
                           {column.formula ? (
                             <p className="mt-2 text-xs font-semibold uppercase tracking-[0.12em] text-cui-primary-strong">Auto: Unit Cost × Quantity</p>
@@ -423,7 +423,7 @@ export default function RashiSheetWorkspace(): JSX.Element {
                             <select
                               value={column.type}
                               onChange={(event) => handleUpdateColumn(column.key, { type: event.target.value as SheetColumnType })}
-                              className="mt-2 w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-1.5 text-xs text-[#334155]"
+                              className="crm-input"
                             >
                               <option value="text">Text</option>
                               <option value="number">Number</option>
@@ -439,9 +439,9 @@ export default function RashiSheetWorkspace(): JSX.Element {
                     {activeSheet.rows.map((row) => (
                       <tr key={row.id}>
                         {activeSheet.columns.map((column) => (
-                          <td key={`${row.id}-${column.key}`} className="border-b border-r border-[#e2e8f0] px-3 py-2 align-top last:border-r-0">
+                          <td key={`${row.id}-${column.key}`} className="border-b border-r border-cui-border px-3 py-2 align-top last:border-r-0">
                             {column.formula ? (
-                              <div className="rounded-lg border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-2 text-sm font-semibold text-cui-text">
+                              <div className="rounded-lg border border-dashed border-cui-border bg-cui-light px-3 py-2 text-sm font-semibold text-cui-text">
                                 {formatMoney(computeSheetFormulaValue(row, column))}
                               </div>
                             ) : (
@@ -451,7 +451,7 @@ export default function RashiSheetWorkspace(): JSX.Element {
                                 step={column.type === 'number' || column.type === 'currency' ? '0.01' : undefined}
                                 value={typeof row[column.key] === 'number' ? String(row[column.key]) : (row[column.key] ?? '')}
                                 onChange={(event) => handleUpdateCell(row.id, column.key, event.target.value)}
-                                className="w-full rounded-lg border border-transparent bg-transparent px-2 py-2 text-sm text-[#0f172a] outline-none transition focus:border-[#93c5fd] focus:bg-cui-light"
+                                className="w-full rounded-lg border border-transparent bg-transparent px-2 py-2 text-sm text-cui-text outline-none transition focus:border-cui-primary focus:bg-cui-light"
                               />
                             )}
                           </td>
@@ -463,15 +463,15 @@ export default function RashiSheetWorkspace(): JSX.Element {
               </div>
 
               <p className="text-xs leading-5 text-cui-muted">
-                Formula columns stay read-only. The default line total column multiplies the Unit Cost and Quantity keys, while all other columns remain open-ended for notes, URLs, credentials, and tracking fields.
+                Formula columns are calculated automatically and cannot be edited. The default Line Total equals Unit Cost × Quantity. Use other columns for notes, links, or tracking details; do not store passwords or secret keys here.
               </p>
             </div>
           ) : null}
         </div>
       </div>
 
-      {error ? <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
-      {notice ? <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div> : null}
+      {error ? <div role="alert" className="mt-4 rounded-xl border border-cui-danger/30 bg-cui-danger/10 px-4 py-3 text-sm text-cui-text">{error}</div> : null}
+      {notice ? <div role="status" className="mt-4 rounded-xl border border-cui-success/30 bg-cui-success/10 px-4 py-3 text-sm text-cui-text">{notice}</div> : null}
     </section>
   );
 }

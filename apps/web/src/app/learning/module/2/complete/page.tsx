@@ -9,9 +9,6 @@ export default function ModuleTwoCompletePage(): JSX.Element {
           <h1 className="mt-2 text-4xl font-extrabold text-slate-900">Module Complete: Commercial General Liability (CGL)</h1>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 2 Completion Badge - CGL Mastery]
-        </div>
 
         <section className="space-y-4">
           <h2 className="text-2xl font-bold text-slate-900">What You Have Mastered</h2>
@@ -48,9 +45,6 @@ export default function ModuleTwoCompletePage(): JSX.Element {
             Next you will focus on Contractors Professional Liability (E and O), which fills CGL gaps for economic loss,
             professional services exposures, and design-related negligence.
           </p>
-          <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-            [Image Placeholder: Module 3 Preview - Contractors Professional Liability]
-          </div>
         </section>
 
         <div className="flex flex-col gap-4 pt-10 md:flex-row">

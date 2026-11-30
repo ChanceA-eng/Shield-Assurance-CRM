@@ -264,6 +264,8 @@ export default function ModuleEditorPage(): JSX.Element {
   const [lessonStructureDrafts, setLessonStructureDrafts] = useState<Record<string, LessonStructureDraft>>({});
   const [quizDrafts, setQuizDrafts] = useState<Record<string, QuizDraft>>({});
   const [blockDrafts, setBlockDrafts] = useState<Record<string, BlockDraft>>({});
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationNotice, setMutationNotice] = useState<string | null>(null);
 
@@ -333,9 +335,21 @@ export default function ModuleEditorPage(): JSX.Element {
     if (match.lessons.length > 0 && !blockLessonId) setBlockLessonId(match.lessons[0].id);
   }
 
+  async function loadInitialModule(): Promise<void> {
+    setInitialLoading(true);
+    setInitialLoadError(null);
+    try {
+      await loadModule();
+    } catch (failure) {
+      setInitialLoadError(failure instanceof Error ? failure.message : 'Module could not be loaded.');
+    } finally {
+      setInitialLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (moduleId) {
-      void loadModule().catch((failure: unknown) => setMutationError(failure instanceof Error ? failure.message : 'Module could not be loaded.'));
+      void loadInitialModule();
     }
   }, [moduleId]);
 
@@ -591,24 +605,23 @@ export default function ModuleEditorPage(): JSX.Element {
 
   return (
     <SectionLayout title="Module Studio">
+      {initialLoadError ? <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+        {initialLoadError} <button type="button" className="font-semibold underline" onClick={() => void loadInitialModule()}>Retry module</button>
+      </p> : null}
       {mutationError ? <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{mutationError}</p> : null}
       {mutationNotice ? <p role="status" className="mb-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{mutationNotice}</p> : null}
-      {!module ? <p className="text-sm text-[#514f4d]">Loading module...</p> : null}
+      {!module && initialLoading && !initialLoadError ? <p role="status" className="text-sm text-[#514f4d]">Loading module...</p> : null}
 
       {module ? (
         <div className="space-y-4">
           <section className="rounded-lg border border-cui-border bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-cui-text">{module.title}</h2>
+                <p className="mt-1 text-xs text-[#514f4d]">Create and edit lessons, knowledge checks, and interactive blocks.</p>
+              </div>
               <a href={`/learning/course-builder/${courseId}`} className="rounded-md border border-cui-border px-3 py-1.5 text-xs font-semibold text-cui-text hover:bg-cui-light">Back to Course Editor</a>
-              <a href="/learning/course-builder" className="rounded-md border border-cui-border px-3 py-1.5 text-xs font-semibold text-cui-text hover:bg-cui-light">Back to Studio Courses</a>
-              <a href="/learning" className="rounded-md border border-cui-border px-3 py-1.5 text-xs font-semibold text-cui-text hover:bg-cui-light">Back to Learning Center</a>
-              <a href="/" className="rounded-md border border-cui-border px-3 py-1.5 text-xs font-semibold text-cui-text hover:bg-cui-light">Exit Studio</a>
             </div>
-          </section>
-
-          <section className="rounded-lg border border-cui-border bg-white p-4 shadow-sm">
-            <h2 className="text-lg font-bold text-cui-text">{module.title}</h2>
-            <p className="mt-1 text-xs text-[#514f4d]">Create and edit lessons, knowledge checks, and interactive blocks.</p>
 
             <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-4">
               <input className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" placeholder="Lesson title" value={lessonTitle} onChange={(event) => setLessonTitle(event.target.value)} />

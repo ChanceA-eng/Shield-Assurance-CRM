@@ -80,7 +80,10 @@ export function WorkspaceNavigationProvider({ children }: { children: React.Reac
     const publish = (): void => {
       const value = trail.current;
       if (!value) return;
-      setPreviousHref(value.index > 0 ? value.entries[value.index - 1] : null);
+      queueMicrotask(() => {
+        const latest = trail.current;
+        if (latest) setPreviousHref(latest.index > 0 ? latest.entries[latest.index - 1] : null);
+      });
       if (!storageFailed) {
         try { sessionStorage.setItem(storageKey, JSON.stringify(value)); }
         catch (failure) { storageFailed = true; console.warn('[navigation/history] Return paths will not survive reload.', failure); }

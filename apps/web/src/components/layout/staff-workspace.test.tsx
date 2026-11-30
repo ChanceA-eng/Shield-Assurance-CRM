@@ -40,6 +40,7 @@ it.each(['social-reader', 'social-editor'] as const)('renders only the supported
   expect(html).not.toContain('href="/settings"');
   expect(html).not.toContain('Publishing calendar');
   expect(html).not.toContain('Connected accounts');
+  expect(html).not.toContain('fixed inset-0 z-40 md:hidden');
   expect(html.includes('New draft')).toBe(workspace === 'social-editor');
   expect(createClient).not.toHaveBeenCalled();
 });
@@ -61,6 +62,17 @@ it('combines permitted record and marketing navigation without rendering the Own
   expect(html).not.toContain('href="/settings"');
   expect(html).toContain('Loading accounts');
   expect(html).not.toContain('New Account');
+});
+
+it('does not present an account total before the directory has loaded', () => {
+  const html = renderToStaticMarkup(
+    <StaffWorkspaceProvider workspace="full">
+      <NotificationProvider enabled={false}><ClientsPage /></NotificationProvider>
+    </StaffWorkspaceProvider>,
+  );
+  expect(html).toContain('Loading accounts');
+  expect(html).not.toContain('0 matching accounts');
+  expect(html).not.toContain('0 accounts in your book of business');
 });
 
 it.each([

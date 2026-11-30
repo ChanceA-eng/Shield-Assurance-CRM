@@ -24,15 +24,17 @@ export default function AutomationWorkspace({ section: requestedSection, active 
         aria-current={section === id ? 'page' : undefined}
         className="crm-tab">{label}</a>)}
     </nav>
-    {section === 'rules' ? <><nav aria-label="Rule types" className="flex gap-4 border-b border-cui-border text-sm">
-      {[['built-in', 'Built-in rules'], ['custom', 'Custom rules']].map(([id, label]) => <a key={id}
-        href={`/settings?tab=automation&section=rules&rules=${id}`}
-        aria-current={(custom ? id === 'custom' : id === 'built-in') ? 'page' : undefined}
-        className={`border-b-2 pb-2 font-semibold ${(custom ? id === 'custom' : id === 'built-in') ? 'border-cui-primary text-cui-primary' : 'border-transparent text-cui-muted'}`}>{label}</a>)}
-    </nav>{custom ? <CustomWorkflowSettings selection={{ rule: rule || null, page }} /> : <BuiltInAutomationSettings />}</> : null}
-    {section === 'sequences' ? <><BuiltInAutomationSettings sequences /><AgencyOutreachSettings section="sending" /></> : null}
-    {section === 'sender' ? <AgencyOutreachSettings section="sender" /> : null}
-    {section === 'runs' ? <AutomationHealth active={active} /> : null}
-    {section === 'templates' ? <SalesTemplateSettings /> : null}
+    {sections.map(([id]) => <div key={id} hidden={section !== id} className="space-y-4">
+      {id === 'rules' ? <><nav aria-label="Rule types" className="flex gap-4 border-b border-cui-border text-sm">
+        {[['built-in', 'Built-in rules'], ['custom', 'Custom rules']].map(([ruleId, label]) => <a key={ruleId}
+          href={`/settings?tab=automation&section=rules&rules=${ruleId}`}
+          aria-current={(custom ? ruleId === 'custom' : ruleId === 'built-in') ? 'page' : undefined}
+          className={`border-b-2 pb-2 font-semibold ${(custom ? ruleId === 'custom' : ruleId === 'built-in') ? 'border-cui-primary text-cui-primary' : 'border-transparent text-cui-muted'}`}>{label}</a>)}
+      </nav><div hidden={custom}><BuiltInAutomationSettings /></div><div hidden={!custom}><CustomWorkflowSettings selection={{ rule: rule || null, page }} /></div></> : null}
+      {id === 'sequences' ? <><BuiltInAutomationSettings sequences /><AgencyOutreachSettings section="sending" /></> : null}
+      {id === 'sender' ? <AgencyOutreachSettings section="sender" /> : null}
+      {id === 'runs' ? <AutomationHealth active={active && section === 'runs'} /> : null}
+      {id === 'templates' ? <SalesTemplateSettings /> : null}
+    </div>)}
   </div>;
 }

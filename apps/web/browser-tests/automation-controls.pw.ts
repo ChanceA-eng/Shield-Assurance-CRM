@@ -1,4 +1,4 @@
-import { test, expect } from './workspace-fixtures';
+import { ownerTest as test, expect } from './workspace-fixtures';
 
 test('notification changes require acknowledgment and service templates affect only saved settings', async ({ page, data, settingsOwner }) => {
   void settingsOwner;
@@ -25,7 +25,7 @@ test('notification changes require acknowledgment and service templates affect o
 
   await page.getByRole('button', { name: 'Edit Service requests', exact: true }).click();
   await page.getByLabel('claim subject', { exact: true }).fill('Review {service_type}: {account_name}');
-  await page.getByLabel('claim instructions', { exact: true }).fill('Check the record before contacting the account.');
+  await page.getByRole('textbox', { name: 'claim instructions', exact: true }).fill('Check the record before contacting the account.');
   await save.click();
   await expect(page.getByRole('status')).toHaveText('Automation settings saved.');
   expect(data.automationConfiguration.service.task_templates.claim.description).toBe('Check the record before contacting the account.');

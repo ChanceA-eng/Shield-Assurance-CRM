@@ -14,14 +14,12 @@ export default async function RashiStatePage({
     <SectionLayout title={`Rashi · ${stateContext}`}>
       <nav className="mb-3 text-xs text-cui-muted">
         <Link href="/rashi" className="text-cui-primary-strong hover:underline">
-          Rashi
+          Knowledge Center
         </Link>
-        <span> · </span>
-        <span>State · {stateContext}</span>
       </nav>
       <RashiChatWorkspace
         title={`${stateContext} Underwriting Chat`}
-        description={`Conversational underwriting intelligence scoped to ${stateContext} guidance and requirements.`}
+        description={`Ask about ${stateContext} underwriting guidance and requirements.`}
         scope={{ stateContext }}
       />
     </SectionLayout>

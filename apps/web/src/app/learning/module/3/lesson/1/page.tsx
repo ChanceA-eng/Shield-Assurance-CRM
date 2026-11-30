@@ -21,9 +21,6 @@ export default function ModuleThreeLessonOnePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: CGL Coverage Gap - Economic Loss and Faulty Workmanship]
-        </div>
 
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Why CGL Alone Is Not Enough</h2>
@@ -39,9 +36,6 @@ export default function ModuleThreeLessonOnePage(): JSX.Element {
           <p className="mt-2 text-xs text-slate-500">Source: IRMI construction risk analysis and ISO CG 00 01 framework.</p>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Economic Loss Examples - Delay, Rework, Cost Overruns]
-        </div>
 
         <section>
           <h2 className="mb-4 text-xl font-bold text-slate-900">Economic Loss Is the Core Exposure</h2>

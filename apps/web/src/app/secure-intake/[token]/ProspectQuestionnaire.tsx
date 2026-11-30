@@ -16,6 +16,7 @@ const fileState = (state: string): string => state === 'pending' ? 'Checking fil
 export default function ProspectQuestionnaire({ token }: { token: string }): JSX.Element {
   const [form, setForm] = useState<Form | null>(null);
   const [checking, setChecking] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [answers, setAnswers] = useState<ProspectAnswers>({});
   const [code, setCode] = useState('');
@@ -58,7 +59,14 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
       return next;
     });
   };
-  useEffect(() => { void load(true).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Your form could not be loaded. Please try again.')).finally(() => setChecking(false)); }, [token]);
+  const checkForm = (): void => {
+    setChecking(true); setError('');
+    void load(true).then(() => setUnavailable(false)).catch((failure: unknown) => {
+      setUnavailable(true);
+      setError(failure instanceof Error ? failure.message : 'Your form could not be loaded. Please try again.');
+    }).finally(() => setChecking(false));
+  };
+  useEffect(() => { checkForm(); }, [token]);
   const act = async (operation: () => Promise<void>): Promise<void> => {
     setBusy(true); setError(''); setNotice('');
     try { await operation(); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Something went wrong. Please try again.'); }
@@ -83,9 +91,10 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
       setNotice(`${file.name} uploaded.`);
     });
   };
-  const title = submitted ? 'Thank you' : expired ? 'Link closed' : form?.design.name ?? (codeSent ? 'Enter your code' : 'Confirm it’s you');
+  const title = submitted ? 'Thank you' : expired ? 'Link closed' : unavailable ? 'Form unavailable' : form?.design.name ?? (codeSent ? 'Enter your code' : 'Confirm it’s you');
   const intro = submitted ? 'Your information was sent to your agent. You can close this page.'
     : expired ? 'Contact your agent for a new link.'
+      : unavailable ? ''
       : form ? `For ${form.recipient_name}. Complete the fields below and submit when you are done.`
       : codeSent ? 'Enter the 6-digit code from your email to open your form.'
         : 'Enter your name and we will email you a code to open your form.';
@@ -95,11 +104,12 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
       <div className="mb-6 space-y-3">
         <p className="text-xs font-semibold uppercase tracking-[0.32em] text-cyan-200/80">Shield Assurance</p>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-        <p className="text-sm leading-6 text-slate-300">{intro}</p>
+        {intro ? <p className="text-sm leading-6 text-slate-300">{intro}</p> : null}
       </div>
       {error ? <div role="alert" className="mb-4 rounded-xl border border-red-400/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">{error}</div> : null}
       {notice ? <p role="status" className="mb-4 text-sm text-cyan-100">{notice}</p> : null}
-      {submitted || expired || checking ? null : !form ? (codeSent ? <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void act(async () => {
+      {unavailable && !expired && !checking ? <button type="button" className={link} onClick={checkForm}>Try again</button> : null}
+      {submitted || expired || checking || unavailable ? null : !form ? (codeSent ? <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void act(async () => {
         await post({ action: 'verify', code }); await load(); setCode('');
       }); }}>
         <label className={label}>Verification code<input required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code}

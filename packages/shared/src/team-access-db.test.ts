@@ -107,6 +107,24 @@ const delivery = (version: number, user: string | null, error: string | null = n
 const accept = () => db.query('select public.accept_team_invitation($1,$2) as saved', [invitee, invitation]);
 
 describe('Team access migration in isolated PostgreSQL', () => {
+  it('lets only an active verified owner label a non-owner test account, with version checks', async () => {
+    await db.exec(await readFile(new URL('../../../supabase/migrations/20261126010000_team_test_account_label.sql', import.meta.url), 'utf8'));
+    const mark = (actor: string, target: string, version: number, value: boolean) =>
+      db.query('select public.set_team_test_account($1,$2,$3,$4)', [actor, target, version, value]);
+    await expect(mark(admin, producer, 1, true)).rejects.toMatchObject({ code: '42501' });
+    await expect(mark(owner, owner, 1, true)).rejects.toMatchObject({ code: '42501' });
+    await mark(owner, producer, 1, true);
+    await expect(mark(owner, producer, 1, false)).rejects.toMatchObject({ code: 'PT409' });
+    const labeled = await db.query<{ is_test_account: boolean; active: boolean; access_version: number }>(
+      'select is_test_account,active,access_version from agency_members where user_id=$1', [producer]);
+    expect(labeled.rows[0]).toEqual({ is_test_account: true, active: true, access_version: 2 });
+    await mark(owner, producer, 2, false);
+    const audit = await db.query<{ count: number }>("select count(*)::int as count from agency_audit where action='team_test_account_label_changed'");
+    expect(audit.rows[0]?.count).toBe(2);
+    await db.query('update auth.users set email_confirmed_at=null where id=$1', [owner]);
+    await expect(mark(owner, producer, 3, true)).rejects.toMatchObject({ code: '42501' });
+  });
+
   it('rechecks current document grants and account assignment before attaching a file', async () => {
     await db.exec(await readFile(new URL('../../../supabase/migrations/20261120055000_conversation_document_permissions.sql', import.meta.url), 'utf8'));
     await activate();

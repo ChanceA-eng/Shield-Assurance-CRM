@@ -61,7 +61,7 @@ function isPublicRoute(pathname: string): boolean {
     return true;
   }
 
-  return pathname.startsWith('/_next/static') || pathname.startsWith('/_next/image');
+  return pathname.startsWith('/_next/static') || pathname.startsWith('/_next/image') || pathname.startsWith('/intake-engine/');
 }
 
 function isApiRoute(pathname: string): boolean {

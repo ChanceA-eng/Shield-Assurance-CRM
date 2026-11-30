@@ -21,9 +21,6 @@ export default function ModuleThreeLessonFourPage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Contractor Conversation - E and O Positioning]
-        </div>
 
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Three Common Myths to Correct</h2>
@@ -34,9 +31,6 @@ export default function ModuleThreeLessonFourPage(): JSX.Element {
           </ul>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: E and O vs CGL Contractor Misconceptions]
-        </div>
 
         <section>
           <h2 className="mb-4 text-xl font-bold text-slate-900">Core Positioning Script</h2>

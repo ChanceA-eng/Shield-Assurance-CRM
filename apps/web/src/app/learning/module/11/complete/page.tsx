@@ -15,9 +15,6 @@ export default function ModuleElevenCompletePage(): JSX.Element {
           </p>
         </header>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 11 Completion Badge - Workers Compensation Mastery]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-left">
           <h2 className="text-2xl font-bold text-slate-900">What You Demonstrated</h2>

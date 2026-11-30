@@ -37,11 +37,20 @@ export function teamInviteRedirect(): string | null {
 
 export function gmailSetupIssues(): string[] {
   const issues: string[] = [];
-  if (!agencyEnabled()) issues.push('Set CRM_MULTI_AGENT_ENABLED=true only after verifying agent record permissions and assignments. This also switches email to each agent\'s own Gmail mailbox.');
-  if (process.env.CRM_GMAIL_ENABLED !== 'true') issues.push('Set CRM_GMAIL_ENABLED=true after configuring and testing agent Gmail authorization.');
-  for (const name of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GMAIL_OAUTH_REDIRECT_URI', 'GMAIL_TOKEN_KEYS', 'GMAIL_TOKEN_KEY_VERSION',
-    'GMAIL_PUBSUB_TOPIC', 'GMAIL_PUBSUB_AUDIENCE', 'GMAIL_PUBSUB_SERVICE_ACCOUNT']) {
-    if (!process.env[name]?.trim()) issues.push(`Configure ${name} in the deployment environment before enabling agent mailboxes.`);
+  if (!agencyEnabled()) issues.push('Verify agent record access and assignment rules before enabling agency email workflows.');
+  if (process.env.CRM_GMAIL_ENABLED !== 'true') issues.push('Agent Gmail sending is disabled until Google authorization is configured and tested.');
+  const requiredSettings: Array<[string, string]> = [
+    ['GOOGLE_CLIENT_ID', 'Google OAuth client ID'],
+    ['GOOGLE_CLIENT_SECRET', 'Google OAuth client secret'],
+    ['GMAIL_OAUTH_REDIRECT_URI', 'Gmail authorization callback URL'],
+    ['GMAIL_TOKEN_KEYS', 'Gmail encryption keys'],
+    ['GMAIL_TOKEN_KEY_VERSION', 'Gmail encryption key version'],
+    ['GMAIL_PUBSUB_TOPIC', 'Gmail sync notification topic'],
+    ['GMAIL_PUBSUB_AUDIENCE', 'Gmail sync notification audience'],
+    ['GMAIL_PUBSUB_SERVICE_ACCOUNT', 'Gmail sync service account'],
+  ];
+  for (const [name, label] of requiredSettings) {
+    if (!process.env[name]?.trim()) issues.push(`${label} is missing from deployment settings.`);
   }
   return issues;
 }

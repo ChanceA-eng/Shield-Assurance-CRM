@@ -1,4 +1,5 @@
 import { test, expect, leadId } from './workspace-fixtures';
+import { test as publicTest } from '@playwright/test';
 import type { QuestionnaireTemplate } from '../src/lib/prospect-questionnaires';
 
 const questionId = 'c3db2f75-a682-4d14-8c76-693b4f123456';
@@ -100,7 +101,7 @@ test('record prefill and regenerated links preserve the intended recipient witho
   expect(operations.every((operation) => !('expires_at' in operation))).toBe(true);
 });
 
-test('mobile prospect verifies email, uploads a photo and submits without seeing the CRM shell', async ({ page }) => {
+publicTest('mobile prospect verifies email, uploads a photo and submits without seeing the CRM shell', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const token = 'b'.repeat(43), fileId = 'd3db2f75-a682-4d14-8c76-693b4f123456';
   const files: Array<{ id: string; name: string; question_id: string; state: string }> = [];
@@ -206,7 +207,7 @@ test('intake opens on the account without navigation and protects edits when clo
   await expect(page.locator('a[href="/questionnaires"]')).toHaveCount(0);
 });
 
-test('past-deadline prospects see a closed link instead of unusable verification buttons', async ({ page }) => {
+publicTest('past-deadline prospects see a closed link instead of unusable verification buttons', async ({ page }) => {
   const token = 'e'.repeat(43);
   await page.route(`**/api/questionnaire/${token}`, (route) => route.fulfill({
     status: 410, json: { message: 'This link is closed, expired or unavailable. Ask your agent for help.' },
@@ -217,7 +218,7 @@ test('past-deadline prospects see a closed link instead of unusable verification
   await expect(page.getByRole('button', { name: 'Email me a code', exact: true })).toHaveCount(0);
 });
 
-test('a verified customer cannot keep filling an intake after its generation deadline', async ({ page }) => {
+publicTest('a verified customer cannot keep filling an intake after its generation deadline', async ({ page }) => {
   const token = 'f'.repeat(43);
   const expires = Date.now() + 60000;
   await page.clock.install();

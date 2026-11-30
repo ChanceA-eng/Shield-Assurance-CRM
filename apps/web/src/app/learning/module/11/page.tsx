@@ -20,9 +20,6 @@ export default function ModuleElevenOverviewPage(): JSX.Element {
           </p>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Workers Compensation Coverage Diagram - Benefits to Liability to Mods to Class Codes]
-        </div>
 
         <section className="space-y-6">
           <h2 className="text-2xl font-bold text-slate-900">Key Terms and Definitions</h2>

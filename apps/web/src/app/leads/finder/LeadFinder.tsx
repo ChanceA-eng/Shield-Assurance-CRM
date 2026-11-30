@@ -113,7 +113,7 @@ export default function LeadFinder(): JSX.Element {
     <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
       <aside aria-label="Lead search filters" className="min-w-0"><Card>
         <CardHeader actions={<button type="button" className="text-sm text-cui-primary underline lg:hidden" aria-controls="lead-finder-filters"
-          aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>{filtersOpen ? 'Hide filters' : 'Show filters'}</button>}>Find leads</CardHeader>
+          aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>{filtersOpen ? 'Hide filters' : 'Show filters'}</button>}>Lead search filters</CardHeader>
         <CardBody className={filtersOpen ? undefined : 'hidden lg:block'}>
           <form id="lead-finder-filters" aria-label="Find leads" className="space-y-3" onSubmit={(event) => { event.preventDefault(); void search({ ...filters }); }}>
             <label className="block text-sm">Business name or keyword<input className={control} maxLength={120} value={filters.query} onChange={(event) => update('query', event.target.value)} /></label>

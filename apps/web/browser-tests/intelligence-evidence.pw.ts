@@ -1,6 +1,7 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest, expect, leadId } from './workspace-fixtures';
 
-test('lead profile separates predicted months from reported dates and shows source provenance', async ({ page, data }) => {
+ownerTest('lead profile separates predicted months from reported dates and shows source provenance', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   Object.assign(data.lead.form_payload, {
     profile: {
       kind: 'commercial', company: { industry: 'Synthetic test business' },

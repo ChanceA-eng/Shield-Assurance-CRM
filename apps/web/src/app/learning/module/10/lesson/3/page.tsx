@@ -71,9 +71,6 @@ export default function ModuleTenLessonThreePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Auto Symbols 1, 7, 8, 9 Coverage Trigger Diagram]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">What Symbols Do</h2>

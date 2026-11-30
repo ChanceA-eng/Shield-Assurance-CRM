@@ -7,23 +7,28 @@ import { documentFromText, emailDocumentText, type EmailDocument, type EmailRow 
 import EmailTextEditor from './EmailTextEditor';
 import EmailBlockWorkspace, { initialEmailRows } from './EmailBlockWorkspace';
 import EmailDesignPreview from './EmailDesignPreview';
-export default function PersonalSignature(): JSX.Element {
-  const [signature, setSignature] = useState('');
+import type { AccountData, LoadInitialAccount } from '../../lib/account-data';
+export default function PersonalSignature({ loadInitialAccount, initialAccount = null }: { loadInitialAccount: LoadInitialAccount; initialAccount?: AccountData | null }): JSX.Element {
+  const initialDocument = initialAccount?.signatureDocument
+    ?? (initialAccount ? documentFromText(initialAccount.signature) : undefined);
+  const [signature, setSignature] = useState(initialAccount?.signature ?? '');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [savedSignature, setSavedSignature] = useState('');
-  const [document, setDocument] = useState<EmailDocument>();
-  const [rows, setRows] = useState<EmailRow[]>();
-  const [savedDesign, setSavedDesign] = useState('');
+  const [ready, setReady] = useState(Boolean(initialAccount));
+  const [savedSignature, setSavedSignature] = useState(initialAccount?.signature ?? '');
+  const [document, setDocument] = useState<EmailDocument | undefined>(initialDocument);
+  const [rows, setRows] = useState<EmailRow[] | undefined>(initialAccount?.signatureRows);
+  const [savedDesign, setSavedDesign] = useState(initialAccount
+    ? JSON.stringify({ document: initialDocument, rows: initialAccount.signatureRows }) : '');
   const [uploading, setUploading] = useState(false);
   useUnsavedChanges(ready && (signature !== savedSignature || JSON.stringify({ document, rows }) !== savedDesign));
   const loadVersion = useRef(0);
-  const load = (): void => {
+  const load = (initial = false): void => {
     const version = ++loadVersion.current;
     setError(''); setReady(false);
-    void workspaceFetch<{ signature: string; signatureDocument?: EmailDocument; signatureRows?: EmailRow[] }>('/api/account').then((result) => {
+    const request = initial ? loadInitialAccount() : workspaceFetch<{ signature: string; signatureDocument?: EmailDocument; signatureRows?: EmailRow[] }>('/api/account');
+    void request.then((result) => {
       if (version === loadVersion.current) {
         const document = result.signatureDocument ?? documentFromText(result.signature);
         setSignature(result.signature); setDocument(document); setRows(result.signatureRows);
@@ -33,9 +38,12 @@ export default function PersonalSignature(): JSX.Element {
       if (version === loadVersion.current) setError(failure instanceof Error ? failure.message : 'Signature could not load.');
     });
   };
-  useEffect(() => { load(); return () => { loadVersion.current++; }; }, []);
+  useEffect(() => {
+    if (!initialAccount) load(true);
+    return () => { loadVersion.current++; };
+  }, [initialAccount, loadInitialAccount]);
   return <Card><CardHeader>My email signature</CardHeader><CardBody>
-    {error ? <p role="alert" className="mb-3 text-sm text-cui-danger">{error} {!ready ? <button type="button" className="underline" onClick={load}>Retry</button> : null}</p> : null}
+    {error ? <p role="alert" className="mb-3 text-sm text-cui-danger">{error} {!ready ? <button type="button" className="underline" onClick={() => load()}>Retry</button> : null}</p> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-green-800">{notice}</p> : null}
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault(); if (!ready || busy || uploading) return; setBusy(true); setError(''); setNotice('');

@@ -21,9 +21,6 @@ export default function ModuleSixLessonTwoPage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Hired vs Non-Owned Auto Liability Comparison]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Coverage Distinction</h2>
@@ -49,9 +46,6 @@ export default function ModuleSixLessonTwoPage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Vicarious Liability - Employee Driving to Employer Responsibility]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Scenario Examples</h2>

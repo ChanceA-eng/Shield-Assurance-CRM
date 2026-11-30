@@ -59,6 +59,8 @@ function prettyDate(value: string): string {
 
 export default function ImportCenterPage(): JSX.Element {
   const [batches, setBatches] = useState<BatchSummary[]>([]);
+  const [loadingBatches, setLoadingBatches] = useState(true);
+  const [batchError, setBatchError] = useState('');
   const [activeBatch, setActiveBatch] = useState<BatchSummary | null>(null);
   const [prospects, setProspects] = useState<StagedProspectRow[]>([]);
   const [included, setIncluded] = useState<Set<string>>(new Set());
@@ -74,12 +76,15 @@ export default function ImportCenterPage(): JSX.Element {
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadBatches = useCallback(async (): Promise<void> => {
+    setLoadingBatches(true);
+    setBatchError('');
     try {
       const res = await fetch('/api/import', { cache: 'no-store' });
-      setBatches(res.ok ? ((await res.json()) as BatchSummary[]) : []);
-    } catch {
-      setBatches([]);
-    }
+      if (!res.ok) throw new Error('Import history could not be loaded.');
+      setBatches((await res.json()) as BatchSummary[]);
+    } catch (failure) {
+      setBatchError(failure instanceof Error ? failure.message : 'Import history could not be loaded.');
+    } finally { setLoadingBatches(false); }
   }, []);
 
   const openBatch = useCallback(async (batchId: string): Promise<void> => {
@@ -314,9 +319,9 @@ export default function ImportCenterPage(): JSX.Element {
     <SectionLayout title="Import Center">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-cui-muted">
-          Upload vendor lead files. Prospects stage here for review before entering the pipeline.
+          Review imported prospects before adding them to the pipeline.
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowNewLead(true)}
@@ -567,7 +572,10 @@ export default function ImportCenterPage(): JSX.Element {
         <div className="border-b border-cui-light bg-cui-light px-4 py-2.5 text-sm font-bold text-cui-text">
           Import History
         </div>
-        {batches.length === 0 ? (
+        {batchError ? <p role="alert" className="p-4 text-sm text-cui-danger">{batchError}{' '}
+          <button type="button" className="font-semibold underline" onClick={() => void loadBatches()}>Retry</button></p>
+          : loadingBatches && batches.length === 0 ? <p role="status" className="p-4 text-sm text-cui-muted">Loading import history...</p>
+          : batches.length === 0 ? (
           <p className="p-4 text-sm text-cui-muted">No imports yet.</p>
         ) : (
           <ul className="divide-y divide-cui-light">

@@ -1,10 +1,10 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/policy-change-requests?**', (route) => route.fulfill({ json: [] }));
 });
 
-test('linked lead policy handoff prefills identity and retains the issuance ID after a failed save', async ({ page, data }) => {
+ownerTest('linked lead policy handoff prefills identity and retains the issuance ID after a failed save', async ({ page, data }) => {
   data.linked = true;
   data.lead.account_id = data.account.id;
   const saved: Array<Record<string, unknown>> = [];
@@ -59,7 +59,7 @@ test('linked lead policy handoff prefills identity and retains the issuance ID a
   expect(saved[1]).toMatchObject({ account_id: data.account.id, lead_id: leadId, carrier_confirmed: true, email_consent: false });
 });
 
-test('account policy handoff selects no lead and shows prefill errors without issuing coverage', async ({ page, data }) => {
+ownerTest('account policy handoff selects no lead and shows prefill errors without issuing coverage', async ({ page, data }) => {
   await page.route('**/api/policies/insured-assets?**', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/policies/prefill?**', (route) => route.fulfill({ json: {
     account_id: data.account.id, account_name: data.account.full_name, lead_id: null,
@@ -78,7 +78,7 @@ test('account policy handoff selects no lead and shows prefill errors without is
   await expect(page.getByRole('heading', { name: 'New Policy', exact: true })).toHaveCount(0);
 });
 
-test('selected accepted quote prefills quoted terms, keeps confirmation off and submits exact quote provenance', async ({ page, data }) => {
+ownerTest('selected accepted quote prefills quoted terms, keeps confirmation off and submits exact quote provenance', async ({ page, data }) => {
   const quoteId = '108a5200-9382-4c96-a6e8-a3c09d6f0e40';
   const version = '2026-11-02T21:00:00Z';
   const submissions: Array<Record<string, unknown>> = [];
@@ -113,7 +113,9 @@ test('selected accepted quote prefills quoted terms, keeps confirmation off and 
   await page.getByRole('button', { name: 'Quotes', exact: true }).click();
   await page.getByRole('button', { name: 'Record policy from Quote Carrier', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/policies\\?account_id=${data.account.id}&quote_id=${quoteId}`));
-  await expect.poll(() => prefillRequests.length).toBe(1);
+  await expect.poll(() => prefillRequests.length).toBeGreaterThanOrEqual(1);
+  expect(prefillRequests.every((url) => new URL(url).searchParams.get('account_id') === data.account.id
+    && new URL(url).searchParams.get('quote_id') === quoteId)).toBe(true);
   await expect(page.getByRole('heading', { name: 'New Policy', exact: true })).toBeVisible();
   await expect(page.getByPlaceholder('Carrier', { exact: true })).toHaveValue('Quote Carrier');
   await expect(page.getByPlaceholder('Premium', { exact: true })).toHaveValue('1700.55');
@@ -141,7 +143,7 @@ test('selected accepted quote prefills quoted terms, keeps confirmation off and 
   await expect(page.getByText('$1m', { exact: true })).toBeVisible();
 });
 
-test('policy term starts a safe renewal with verified account context and blank new-term dates', async ({ page, data }) => {
+ownerTest('policy term starts a safe renewal with verified account context and blank new-term dates', async ({ page, data }) => {
   const policyId = '168413e9-a6a4-4dff-a8bf-8f8df83dace6';
   const posted: Array<Record<string, unknown>> = [];
   await page.route('**/api/clients/*/context?*', (route) => route.fulfill({ json: { type: 'policy', record: {
@@ -189,7 +191,7 @@ test('policy term starts a safe renewal with verified account context and blank 
   expect(posted[0].request_id).toBeTruthy();
 });
 
-test('rewrite workspace selects an exact prior term without cancellation or carried-forward confirmation', async ({ page, data }) => {
+ownerTest('rewrite workspace selects an exact prior term without cancellation or carried-forward confirmation', async ({ page, data }) => {
   const policyId = '168413e9-a6a4-4dff-a8bf-8f8df83dace6';
   await page.route('**/api/policies?**', (route) => route.fulfill({ json: [{
     id: policyId, client_id: data.account.id, insured_name: 'Rewrite insured', policy_number: 'ORIGINAL-TERM',

@@ -101,3 +101,9 @@ it('allows only the token-specific public questionnaire surface without opening 
   expect((await middleware(new NextRequest('http://localhost/api/questionnaires'))).status).toBe(401);
   expect((await middleware(new NextRequest(`http://localhost/api/questionnaire/${token}/files`))).status).toBe(401);
 });
+
+it('serves same-origin PDF/OCR worker assets without opening protected CRM routes', async () => {
+  const asset = await middleware(new NextRequest('http://localhost/intake-engine/pdf.worker.min.mjs'));
+  expect(asset.status).toBe(200);
+  expect((await middleware(new NextRequest('http://localhost/settings'))).status).toBe(307);
+});

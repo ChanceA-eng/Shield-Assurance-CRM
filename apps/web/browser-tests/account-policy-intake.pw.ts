@@ -1,6 +1,7 @@
-import { test, expect } from './workspace-fixtures';
+import { test, ownerTest, expect } from './workspace-fixtures';
 
-test('both account entry points share editable account intake with explicit consent and no policy creation', async ({ page, data }) => {
+ownerTest('both account entry points share editable account intake with explicit consent and no policy creation', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   const writes: Array<Record<string, unknown>> = [];
   await page.route('**/api/clients', async (route) => {
     if (route.request().method() !== 'POST') { await route.fallback(); return; }
@@ -59,7 +60,8 @@ test('both account entry points share editable account intake with explicit cons
   expect(data.requests.filter((request) => request === 'POST /api/policies')).toEqual([]);
 });
 
-test('failed account save retains fields and offers retry inside the same policy intake', async ({ page }) => {
+ownerTest('failed account save retains fields and offers retry inside the same policy intake', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   await page.route('**/api/clients', async (route) => {
     if (route.request().method() !== 'POST') { await route.fallback(); return; }
     await route.fulfill({ status: 503, json: { message: 'Account save unavailable. Verify Accounts before retrying.' } });

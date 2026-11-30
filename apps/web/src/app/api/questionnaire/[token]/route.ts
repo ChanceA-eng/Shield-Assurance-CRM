@@ -14,7 +14,7 @@ async function handle(request: NextRequest, context: Context): Promise<NextRespo
   try {
     const { token } = await context.params;
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new WorkspaceError('Request not found.', 404);
-    const db = prospectDb(), hash = prospectHash(token);
+    const db = prospectDb('public'), hash = prospectHash(token);
     const cookieName = `prospect-${hash.slice(0, 16)}`;
     const body = request.method === 'GET' ? { action: 'form' } : await workspaceBody(request);
     if (request.method !== 'GET') assertSameOriginJson(request);
@@ -53,7 +53,7 @@ async function handle(request: NextRequest, context: Context): Promise<NextRespo
       return response;
     }
     if (action === 'upload') {
-      requireProspectUploads();
+      requireProspectUploads('public');
       if (!isUuid(body.question_id)) throw new WorkspaceError('Choose a document question.', 400);
       const upload = prospectUpload(body);
       const file = await rpc('upload', { ...base, ...upload, id: randomUUID(), question_id: body.question_id });

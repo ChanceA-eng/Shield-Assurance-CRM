@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 
 test('client thread combines incoming messages and exact delivery/open receipts with one composer', async ({ page, data }) => {
   const outboundId = 'c6842aab-e62d-4c28-9c58-c9046b7ef657';
@@ -173,7 +173,8 @@ test('client without contact details has no empty contact links and calling is u
   await expect(page.locator('a[href^="tel:"], a[href^="mailto:"]')).toHaveCount(0);
 });
 
-test('inbox and lead conversations show real opens and readable email without provider banners', async ({ page, data }) => {
+ownerTest('inbox and lead conversations show real opens and readable email without provider banners', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   const message = {
     id: 'c6842aab-e62d-4c28-9c58-c9046b7ef657', client_id: null, channel: 'email', direction: 'outbound',
     subject: 'Policy information', body: 'Hello,\n\nYour requested information.\n\nOn Wednesday, Agent wrote:\n> Earlier email',
@@ -250,7 +251,8 @@ test('client thread surfaces refresh failure and retries without losing the draf
   await expect(drawer.getByRole('textbox', { name: 'Message body' })).toHaveValue('Keep this draft.');
 });
 
-test('completed reply tasks disappear automatically from global and record task lists', async ({ page, data }) => {
+ownerTest('completed reply tasks disappear automatically from global and record task lists', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   const task = data.tasks[0];
   if (!task) throw new Error('Expected the task fixture.');
   task.subject = 'Reply to client email';

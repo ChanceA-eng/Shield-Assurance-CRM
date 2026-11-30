@@ -1,4 +1,4 @@
-import { test, expect } from './workspace-fixtures';
+import { ownerTest as test, expect } from './workspace-fixtures';
 import { SALES_TEMPLATES, type SalesTemplate } from '@crm/shared';
 
 test('Rashi answers CRM tool questions through the real chat endpoint', async ({ page, settingsOwner }) => {

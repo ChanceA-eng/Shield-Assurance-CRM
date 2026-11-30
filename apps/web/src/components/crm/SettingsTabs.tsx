@@ -13,7 +13,7 @@ export type SettingsTab = typeof SETTINGS_TABS[number][0];
 export default function SettingsTabs({ active, onSelect, visibleTabs = SETTINGS_TABS }: {
   active: SettingsTab; onSelect: (tab: SettingsTab) => void; visibleTabs?: readonly (readonly [SettingsTab, string])[];
 }): JSX.Element {
-  return <div role="tablist" aria-label="Settings sections" className="crm-tabs mb-5">
+  return <div role="tablist" aria-label="Settings sections" className="crm-tabs mb-5 flex-wrap">
     {visibleTabs.map(([id, label], index) => <button key={id} type="button" onClick={() => onSelect(id)}
       role="tab" id={`tab-${id}`} aria-selected={active === id} aria-controls={`panel-${id}`}
       tabIndex={active === id ? 0 : -1}

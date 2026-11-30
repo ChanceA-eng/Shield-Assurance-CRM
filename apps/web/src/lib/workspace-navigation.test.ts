@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWorkspacePath, navigationBreadcrumbs, navigationFallback, shouldGuardLink } from './workspace-navigation';
+import { isWorkspacePath, navigationBreadcrumbs, navigationContextBreadcrumbs, navigationFallback, shouldGuardLink } from './workspace-navigation';
 
 describe('workspace return paths', () => {
   it('links only real ancestors rather than turning every URL segment into a page', () => {
@@ -10,6 +10,14 @@ describe('workspace return paths', () => {
     expect(navigationBreadcrumbs('/rashi/document/synthetic').map((item) => item.href))
       .toEqual(['/', '/rashi', '/rashi/document/synthetic']);
     expect(navigationBreadcrumbs('/clients/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa').at(-1)?.label).toBe('Account');
+  });
+
+  it('keeps only intermediate context in the visible header breadcrumb', () => {
+    expect(navigationContextBreadcrumbs('/settings')).toEqual([]);
+    expect(navigationContextBreadcrumbs('/clients/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa').map((item) => item.label)).toEqual(['Accounts']);
+    expect(navigationContextBreadcrumbs('/learning/course-builder/synthetic').map((item) => item.label)).toEqual(['Training', 'Course Builder']);
+    expect(navigationContextBreadcrumbs('/communication/social').map((item) => item.label)).toEqual(['Communication']);
+    expect(navigationContextBreadcrumbs('/outreach/campaigns').map((item) => item.label)).toEqual(['Outreach']);
   });
 
   it('has a safe parent for directly opened details, including course module exits', () => {

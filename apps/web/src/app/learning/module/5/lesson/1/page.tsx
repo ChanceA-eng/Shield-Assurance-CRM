@@ -22,9 +22,6 @@ export default function ModuleFiveLessonOnePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Workers Compensation Benefits Flow - Injury to Benefits]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">What Workers Compensation Covers</h2>
@@ -40,9 +37,6 @@ export default function ModuleFiveLessonOnePage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Claim Trigger - Employee Injury During Work]
-        </div>
 
         <section className="rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">How Claims Are Triggered</h2>

@@ -18,14 +18,12 @@ export default async function RashiPolicyPage({
     <SectionLayout title={`Rashi · ${normalizedPolicyType}`}>
       <nav className="mb-3 text-xs text-cui-muted">
         <Link href="/rashi" className="text-cui-primary-strong hover:underline">
-          Rashi
+          Knowledge Center
         </Link>
-        <span> · </span>
-        <span>Policy · {normalizedPolicyType}</span>
       </nav>
       <RashiChatWorkspace
         title={`${normalizedPolicyType} Underwriting Chat`}
-        description={`Conversational underwriting intelligence scoped to ${normalizedPolicyType} rules and endorsements.`}
+        description={`Ask about ${normalizedPolicyType} coverage and endorsements.`}
         scope={{ policyType: normalizedPolicyType }}
       />
     </SectionLayout>

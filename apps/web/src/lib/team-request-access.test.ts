@@ -67,15 +67,18 @@ describe('restricted team request authorization', () => {
     expect(canAccessTeamPage(marketing, '/communication/social')).toBe(true);
   });
 
-  it('only admits scoped conversation reads for assigned message access', () => {
-    const assigned = { mode: 'restricted' as const, grants: { 'messages.view': 'assigned' } };
+  it('only admits record-scoped conversation actions for assigned message access', () => {
+    const assigned = { mode: 'restricted' as const, grants: {
+      'messages.view': 'assigned', 'messages.send': 'assigned', 'leads.view': 'assigned', 'accounts.view': 'assigned',
+    } };
     expect(permitsTeamRequest(assigned, '/api/communication-log', 'GET')).toBe(true);
     expect(permitsTeamRequest(assigned, `/api/leads/${memberId}/conversation`, 'GET')).toBe(true);
     expect(permitsTeamRequest(assigned, '/api/communication/inbox', 'GET')).toBe(true);
+    expect(permitsTeamRequest(assigned, '/api/communication-log/mark-read', 'POST')).toBe(false);
     expect(permitsTeamRequest(assigned, '/api/communication-log', 'PATCH')).toBe(true);
     expect(canAccessTeamPage(assigned, '/communication')).toBe(true);
     expect(canAccessTeamPage(assigned, '/communication/reviewed-email')).toBe(false);
-    expect(permitsTeamRequest(assigned, '/api/communication-log', 'POST')).toBe(false);
+    expect(permitsTeamRequest(assigned, '/api/communication-log', 'POST')).toBe(true);
   });
 
   it('does not expose unscoped message helpers when customer record access is narrower', () => {
@@ -86,7 +89,7 @@ describe('restricted team request authorization', () => {
       ['/api/scheduled-messages', 'POST'], ['/api/gmail/threads', 'GET'],
     ]) expect(permitsTeamRequest(mixed, path, method)).toBe(false);
     expect(permitsTeamRequest(mixed, '/api/communication-log', 'GET')).toBe(true);
-    expect(permitsTeamRequest(mixed, '/api/communication-log', 'POST')).toBe(false);
+    expect(permitsTeamRequest(mixed, '/api/communication-log', 'POST')).toBe(true);
   });
 
   it('opens the template workspace only with reusable content access', () => {

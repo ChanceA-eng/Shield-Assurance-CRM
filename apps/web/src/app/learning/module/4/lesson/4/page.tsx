@@ -21,9 +21,6 @@ export default function ModuleFourLessonFourPage(): JSX.Element {
           </p>
         </section>
 
-        <div className="flex h-56 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Contract Review Key Clauses Highlighted]
-        </div>
 
         <section className="rounded-lg border border-slate-200 bg-slate-50 p-6">
           <h2 className="mb-4 text-xl font-bold text-slate-900">Five Clauses to Review Every Time</h2>
@@ -36,9 +33,6 @@ export default function ModuleFourLessonFourPage(): JSX.Element {
           </ul>
         </section>
 
-        <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Indemnification Clause Example]
-        </div>
 
         <section>
           <h2 className="mb-4 text-xl font-bold text-slate-900">Indemnification Clause Breakdown</h2>

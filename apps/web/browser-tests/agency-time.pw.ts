@@ -1,9 +1,9 @@
-import { expect, test } from './workspace-fixtures';
+import { expect, ownerTest, test } from './workspace-fixtures';
 
-test('agency outreach send window saves and reloads the configured time zone', async ({ page, data, settingsOwner }) => {
+ownerTest('agency outreach send window saves and reloads the configured time zone', async ({ page, data, settingsOwner }) => {
   void settingsOwner;
   await page.goto('/settings?tab=automation&section=sequences');
-  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Agency time zone', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Agency time zone', { exact: true })).toHaveValue('America/Phoenix');
 
   await page.getByLabel('Agency time zone', { exact: true }).selectOption('America/New_York');
@@ -18,7 +18,7 @@ test('agency outreach send window saves and reloads the configured time zone', a
 test('calendar uses agency-local labels and event times', async ({ page, data }) => {
   data.outreachSettings = { ...data.outreachSettings, timezone: 'America/New_York' };
   await page.goto('/scheduler');
-  await expect(page.getByRole('heading', { name: 'Calendar & Events', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Calendar & appointments', exact: true })).toBeVisible();
   await expect(page.getByText('All times are America/New_York.')).toBeVisible();
   await page.getByRole('button', { name: '+ New Event', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New Event', exact: true });
@@ -28,4 +28,27 @@ test('calendar uses agency-local labels and event times', async ({ page, data })
   await expect(dialog).toBeHidden();
   expect(data.events).toHaveLength(1);
   expect(data.events[0]).toMatchObject({ title: 'Agency timezone appointment', event_time: '09:15' });
+});
+
+ownerTest('calendar toolbar remains inside its card on narrow screens', async ({ settingsOwner, page }) => {
+  void settingsOwner;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/scheduler');
+  const calendar = page.locator('.crm-calendar');
+  await expect(calendar.locator('.fc-toolbar-title')).toBeVisible();
+  const bounds = await calendar.evaluate((node) => {
+    const container = node.getBoundingClientRect();
+    return Array.from(node.querySelectorAll('.fc-header-toolbar button')).map((button) => {
+      const box = button.getBoundingClientRect();
+      return { left: box.left - container.left, right: container.right - box.right };
+    });
+  });
+  expect(bounds.length).toBeGreaterThan(0);
+  expect(bounds.every((box) => box.left >= 0 && box.right >= 0)).toBe(true);
+  await calendar.getByRole('button', { name: 'week', exact: true }).click();
+  await expect(calendar.locator('.fc-timeGridWeek-view')).toBeVisible();
+  const week = calendar.locator('.fc-view-harness');
+  await expect.poll(() => week.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);
+  await week.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
+  await expect.poll(() => week.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
 });

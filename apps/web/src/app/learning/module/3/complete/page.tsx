@@ -9,9 +9,6 @@ export default function ModuleThreeCompletePage(): JSX.Element {
           <h1 className="mt-2 text-4xl font-extrabold text-slate-900">Module Complete: Contractors Professional Liability (E and O)</h1>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 3 Completion Badge - E and O Mastery]
-        </div>
 
         <section className="space-y-4">
           <h2 className="text-2xl font-bold text-slate-900">What You Have Mastered</h2>
@@ -47,9 +44,6 @@ export default function ModuleThreeCompletePage(): JSX.Element {
           <p className="leading-relaxed text-slate-700">
             Module 4 focuses on risk transfer and Additional Insured implementation, translating policy knowledge into contractual execution.
           </p>
-          <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-            [Image Placeholder: Module 4 Preview - Risk Transfer and Additional Insureds]
-          </div>
         </section>
 
         <div className="flex flex-col gap-4 pt-10 md:flex-row">

@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import type { Route } from 'next';
-import { useParams } from 'next/navigation';
+import { notFound, useParams } from 'next/navigation';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Cell, Funnel, FunnelChart, LabelList, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import SectionLayout from '../../../components/crm/SectionLayout';
+import { CRM_COLORS } from '../../../lib/crm-colors';
 
 type ReportSlug = 'production' | 'renewals' | 'claims' | 'endorsements' | 'leads' | 'carriers';
 type ReportsRange = 'mtd' | 'ytd' | 'qtd' | '12m';
@@ -67,6 +68,15 @@ const titles: Record<ReportSlug, string> = {
   carriers: 'Carrier Mix Report',
 };
 
+const reportColumns: Record<ReportSlug, string[]> = {
+  production: ['Insured', 'Carrier', 'Premium', 'Effective', 'Status'],
+  renewals: ['Insured', 'Carrier', 'Renewal', 'Premium', 'Status'],
+  claims: ['Insured', 'Carrier', 'Type', 'Status', 'Loss Date'],
+  endorsements: ['Insured', 'Carrier', 'Type', 'Status', 'Effective'],
+  leads: ['Name', 'Stage', 'LOB', 'Source'],
+  carriers: ['Carrier', 'Policies', 'Premium'],
+};
+
 function formatCurrency(value: number): string {
   return `$${value.toLocaleString()}`;
 }
@@ -102,6 +112,8 @@ export default function ReportSlugPage(): JSX.Element {
   const [detailLoading, setDetailLoading] = useState(true);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [summaryReload, setSummaryReload] = useState(0);
+  const [detailReload, setDetailReload] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -123,7 +135,7 @@ export default function ReportSlugPage(): JSX.Element {
     };
     void load();
     return () => { active = false; };
-  }, [range, carrier, slug]);
+  }, [range, carrier, slug, summaryReload]);
 
   useEffect(() => {
     let active = true;
@@ -148,7 +160,7 @@ export default function ReportSlugPage(): JSX.Element {
     };
     void load();
     return () => { active = false; };
-  }, [range, carrier, page, slug]);
+  }, [range, carrier, page, slug, detailReload]);
 
   const title = titles[slug];
 
@@ -159,7 +171,7 @@ export default function ReportSlugPage(): JSX.Element {
       case 'production':
         return detail.rows.map((policy) => (
           <tr key={policy.id} className="border-t border-cui-light">
-            <td className="px-3 py-2 font-semibold text-[#16324d]">{linkedRecordName(slug, policy, policy.insured_name)}</td>
+            <td className="px-3 py-2 font-semibold text-cui-text">{linkedRecordName(slug, policy, policy.insured_name)}</td>
             <td className="px-3 py-2">{policy.carrier ?? '--'}</td>
             <td className="px-3 py-2">{formatCurrency(policy.premium ?? 0)}</td>
             <td className="px-3 py-2">{formatDate(policy.effective_date)}</td>
@@ -169,7 +181,7 @@ export default function ReportSlugPage(): JSX.Element {
       case 'renewals':
         return detail.rows.map((policy) => (
             <tr key={policy.id} className="border-t border-cui-light">
-              <td className="px-3 py-2 font-semibold text-[#16324d]">{linkedRecordName(slug, policy, policy.insured_name)}</td>
+              <td className="px-3 py-2 font-semibold text-cui-text">{linkedRecordName(slug, policy, policy.insured_name)}</td>
               <td className="px-3 py-2">{policy.carrier ?? '--'}</td>
               <td className="px-3 py-2">{formatDate(policy.renewal_date)}</td>
               <td className="px-3 py-2">{formatCurrency(policy.premium ?? 0)}</td>
@@ -179,7 +191,7 @@ export default function ReportSlugPage(): JSX.Element {
       case 'claims':
         return detail.rows.map((claim) => (
           <tr key={claim.id} className="border-t border-cui-light">
-            <td className="px-3 py-2 font-semibold text-[#16324d]">{linkedRecordName(slug, claim, claim.insured_name)}</td>
+            <td className="px-3 py-2 font-semibold text-cui-text">{linkedRecordName(slug, claim, claim.insured_name)}</td>
             <td className="px-3 py-2">{claim.carrier ?? '--'}</td>
             <td className="px-3 py-2">{claim.type ?? '--'}</td>
             <td className="px-3 py-2">{claim.status ?? '--'}</td>
@@ -189,7 +201,7 @@ export default function ReportSlugPage(): JSX.Element {
       case 'endorsements':
         return detail.rows.map((endorsement) => (
           <tr key={endorsement.id} className="border-t border-cui-light">
-            <td className="px-3 py-2 font-semibold text-[#16324d]">{linkedRecordName(slug, endorsement, endorsement.insured_name)}</td>
+            <td className="px-3 py-2 font-semibold text-cui-text">{linkedRecordName(slug, endorsement, endorsement.insured_name)}</td>
             <td className="px-3 py-2">{endorsement.carrier ?? '--'}</td>
             <td className="px-3 py-2">{endorsement.type ?? '--'}</td>
             <td className="px-3 py-2">{endorsement.status ?? '--'}</td>
@@ -199,7 +211,7 @@ export default function ReportSlugPage(): JSX.Element {
       case 'leads':
         return detail.rows.map((lead) => (
           <tr key={lead.id} className="border-t border-cui-light">
-            <td className="px-3 py-2 font-semibold text-[#16324d]">{linkedRecordName(slug, lead, lead.full_name)}</td>
+            <td className="px-3 py-2 font-semibold text-cui-text">{linkedRecordName(slug, lead, lead.full_name)}</td>
             <td className="px-3 py-2">{lead.status ?? '--'}</td>
             <td className="px-3 py-2">{lead.line_of_business ?? '--'}</td>
             <td className="px-3 py-2">{lead.source ?? '--'}</td>
@@ -208,7 +220,7 @@ export default function ReportSlugPage(): JSX.Element {
       case 'carriers':
         return detail.rows.map((row) => (
           <tr key={row.id} className="border-t border-cui-light">
-            <td className="px-3 py-2 font-semibold text-[#16324d]">{row.carrier ?? '--'}</td>
+            <td className="px-3 py-2 font-semibold text-cui-text">{row.carrier ?? '--'}</td>
             <td className="px-3 py-2">{row.count ?? 0}</td>
             <td className="px-3 py-2">{formatCurrency(row.premium ?? 0)}</td>
           </tr>
@@ -218,16 +230,14 @@ export default function ReportSlugPage(): JSX.Element {
     }
   }, [detail, slug]);
 
+  if (!Object.prototype.hasOwnProperty.call(titles, slug)) notFound();
+
   return (
     <SectionLayout title={title}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#d8dde2] bg-gradient-to-r from-[#f5f9ff] via-white to-[#f3f7ff] p-4 shadow-sm">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#54739e]">Detailed Analytics</p>
-          <h2 className="mt-1 text-xl font-semibold text-cui-text">{title}</h2>
-        </div>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-cui-border bg-white p-4 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
           {slug !== 'renewals' ? (
-            <select aria-label="Reporting period" className="rounded-full border border-[#d8dde2] bg-white px-3 py-2 text-xs font-semibold text-[#184168]" value={range} onChange={(event) => { setRange(event.target.value as ReportsRange); setPage(1); }}>
+            <select aria-label="Reporting period" className="crm-input w-auto" value={range} onChange={(event) => { setRange(event.target.value as ReportsRange); setPage(1); }}>
               <option value="mtd">MTD</option>
               <option value="ytd">YTD</option>
               <option value="qtd">QTD</option>
@@ -235,58 +245,78 @@ export default function ReportSlugPage(): JSX.Element {
             </select>
           ) : null}
           {slug !== 'leads' ? (
-            <select aria-label="Carrier filter" className="rounded-full border border-[#d8dde2] bg-white px-3 py-2 text-xs font-semibold text-[#184168]" value={carrier} onChange={(event) => { setCarrier(event.target.value); setPage(1); }}>
+            <select aria-label="Carrier filter" className="crm-input w-auto" value={carrier} onChange={(event) => { setCarrier(event.target.value); setPage(1); }}>
               <option value="all">All Carriers</option>
               {data?.carrierOptions.map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
           ) : null}
           <a
             href={`/api/reports/${slug}?${new URLSearchParams({ range, carrier: slug === 'leads' ? 'all' : carrier, format: 'csv' })}`}
-            className="rounded-full border border-[#b8c5d1] bg-white px-4 py-2 text-xs font-semibold text-[#184168] hover:bg-[#f5f9ff]"
+            className="crm-button"
           >
             Export full CSV
           </a>
-          <Link href="/reports" className="rounded-full bg-[#0f63b4] px-4 py-2 text-xs font-semibold text-white shadow hover:bg-[#0b4f92]">
+          <Link href="/reports" className="crm-button-primary">
             Back to Reports
           </Link>
         </div>
       </div>
 
-      {loading ? <div className="text-sm text-cui-muted">Loading report...</div> : null}
-      {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-      {slug === 'renewals' && detail ? <p className="mb-3 text-xs text-cui-muted">Upcoming renewals from {formatDate(detail.filters.renewalStart)} through {formatDate(detail.filters.renewalEnd)}.</p> : null}
-      {!loading && data ? (
-        <div className="space-y-4">
+      {error ? <div role="alert" className="mb-3 rounded-lg border border-cui-danger/30 bg-cui-danger/10 px-3 py-2 text-sm text-cui-text">
+        {error} <button type="button" className="font-semibold underline" onClick={() => setSummaryReload((current) => current + 1)}>Retry report summary</button>
+      </div> : null}
+      {slug === 'renewals' && !detailLoading && !detailError && detail ? <p className="mb-3 text-xs text-cui-muted">Upcoming renewals from {formatDate(detail.filters.renewalStart)} through {formatDate(detail.filters.renewalEnd)}.</p> : null}
+      <div className="space-y-4">
+        {loading ? (
+          <section aria-busy="true" className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <p role="status" className="sr-only">Loading report summary</p>
+            {['MTD Premium', 'YTD Premium', 'Open Claims'].map((label) => (
+              <div key={label} className="crm-stat crm-stat-primary">
+                <p className="crm-stat-label">{label}</p>
+                <div aria-hidden="true" className="mt-2 h-8 w-24 animate-pulse rounded bg-cui-light" />
+              </div>
+            ))}
+          </section>
+        ) : null}
+        {!loading && !error && data ? (
           <section className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#516680]">MTD Premium</p>
-              <p className="mt-1 text-2xl font-bold text-cui-text">{formatCurrency(data.metrics.mtd_written_premium)}</p>
+            <div className="crm-stat crm-stat-primary">
+              <p className="crm-stat-label">MTD Premium</p>
+              <p className="crm-stat-value">{formatCurrency(data.metrics.mtd_written_premium)}</p>
             </div>
-            <div className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#516680]">YTD Premium</p>
-              <p className="mt-1 text-2xl font-bold text-cui-text">{formatCurrency(data.metrics.ytd_written_premium)}</p>
+            <div className="crm-stat crm-stat-info">
+              <p className="crm-stat-label">YTD Premium</p>
+              <p className="crm-stat-value">{formatCurrency(data.metrics.ytd_written_premium)}</p>
             </div>
-            <div className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#516680]">Open Claims</p>
-              <p className="mt-1 text-2xl font-bold text-cui-text">{data.metrics.open_claims}</p>
+            <div className="crm-stat crm-stat-warning">
+              <p className="crm-stat-label">Open Claims</p>
+              <p className="crm-stat-value">{data.metrics.open_claims}</p>
             </div>
           </section>
+        ) : null}
 
-          <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <div className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
-              <h3 className="mb-3 text-sm font-semibold text-cui-text">{title}</h3>
+        <section className={`grid grid-cols-1 gap-4 ${(loading || (data && !error)) && !['renewals', 'endorsements'].includes(slug) ? 'xl:grid-cols-2' : ''}`}>
+          {loading && !['renewals', 'endorsements'].includes(slug) ? (
+            <div aria-busy="true" className="rounded-2xl border border-cui-border bg-white p-4 shadow-card">
+              <h3 className="mb-3 text-sm font-semibold text-cui-text">{slug === 'production' ? 'Premium Trend' : slug === 'claims' ? 'Claims Status' : slug === 'leads' ? 'Lead Pipeline' : 'Carrier Mix'}</h3>
+              <div aria-hidden="true" className="h-72 animate-pulse rounded bg-cui-light/60" />
+            </div>
+          ) : null}
+          {data && !loading && !error && !['renewals', 'endorsements'].includes(slug) ? (
+            <div className="rounded-2xl border border-cui-border bg-white p-4 shadow-card">
+              <h3 className="mb-3 text-sm font-semibold text-cui-text">{slug === 'production' ? 'Premium Trend' : slug === 'claims' ? 'Claims Status' : slug === 'leads' ? 'Lead Pipeline' : 'Carrier Mix'}</h3>
               {slug === 'carriers' ? (
                 <div className="h-72">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data.carrierMix}>
-                      <XAxis dataKey="carrier" stroke="#73818f" tickLine={false} axisLine={false} interval={0} angle={-10} height={60} />
-                      <YAxis stroke="#73818f" tickLine={false} axisLine={false} />
+                      <XAxis dataKey="carrier" stroke={CRM_COLORS.muted} tickLine={false} axisLine={false} interval={0} angle={-10} height={60} />
+                      <YAxis stroke={CRM_COLORS.muted} tickLine={false} axisLine={false} />
                       <Tooltip formatter={(value) => formatCurrency(Number(value))} />
-                      <Bar dataKey="premium" fill="#6366f1" radius={[8, 8, 0, 0]} />
+                      <Bar dataKey="premium" fill={CRM_COLORS.primaryStrong} radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              ) : (
+              ) : slug === 'claims' ? (
                 <div className="h-72">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -299,41 +329,66 @@ export default function ReportSlugPage(): JSX.Element {
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
+              ) : slug === 'production' ? (
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data.premiumTrend}>
+                      <XAxis dataKey="month" stroke={CRM_COLORS.muted} tickLine={false} axisLine={false} />
+                      <YAxis stroke={CRM_COLORS.muted} tickLine={false} axisLine={false} />
+                      <Tooltip formatter={(value) => formatCurrency(Number(value))} />
+                      <Line type="monotone" dataKey="premium" stroke={CRM_COLORS.primaryStrong} strokeWidth={3} dot={{ r: 3 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <FunnelChart>
+                      <Funnel dataKey="value" data={data.leadPipeline} isAnimationActive>
+                        <LabelList dataKey="stage" position="right" fill={CRM_COLORS.text} />
+                      </Funnel>
+                      <Tooltip />
+                    </FunnelChart>
+                  </ResponsiveContainer>
+                </div>
               )}
             </div>
+          ) : null}
 
-            <div className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
-              <h3 className="mb-3 text-sm font-semibold text-cui-text">Drilldown Table</h3>
-              {detailError ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{detailError}</div> : null}
-              {detailLoading ? <p className="mb-2 text-xs text-cui-muted">Loading matching records...</p> : null}
-              <div className="overflow-x-auto rounded-xl border border-cui-light">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-[#f7f9fc] text-cui-muted">
-                    <tr>
-                      {slug === 'production' && <><th className="px-3 py-2">Insured</th><th className="px-3 py-2">Carrier</th><th className="px-3 py-2">Premium</th><th className="px-3 py-2">Effective</th><th className="px-3 py-2">Status</th></>}
-                      {slug === 'renewals' && <><th className="px-3 py-2">Insured</th><th className="px-3 py-2">Carrier</th><th className="px-3 py-2">Renewal</th><th className="px-3 py-2">Premium</th><th className="px-3 py-2">Status</th></>}
-                      {slug === 'claims' && <><th className="px-3 py-2">Insured</th><th className="px-3 py-2">Carrier</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Loss Date</th></>}
-                      {slug === 'endorsements' && <><th className="px-3 py-2">Insured</th><th className="px-3 py-2">Carrier</th><th className="px-3 py-2">Type</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Effective</th></>}
-                      {slug === 'leads' && <><th className="px-3 py-2">Name</th><th className="px-3 py-2">Stage</th><th className="px-3 py-2">LOB</th><th className="px-3 py-2">Source</th></>}
-                      {slug === 'carriers' && <><th className="px-3 py-2">Carrier</th><th className="px-3 py-2">Policies</th><th className="px-3 py-2">Premium</th></>}
-                    </tr>
-                  </thead>
-                  <tbody>{content ?? <tr><td className="px-3 py-6 text-center text-cui-muted" colSpan={5}>No matching records.</td></tr>}</tbody>
-                </table>
-              </div>
-              {detail ? (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#516680]">
-                  <span>{detail.total.toLocaleString()} matching records · Page {detail.page} of {Math.max(detail.pageCount, 1)}</span>
-                  <div className="flex gap-2">
-                    <button type="button" disabled={detailLoading || page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="rounded-lg border border-[#d8dde2] px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-50">Previous</button>
-                    <button type="button" disabled={detailLoading || page >= detail.pageCount} onClick={() => setPage((current) => current + 1)} className="rounded-lg border border-[#d8dde2] px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-50">Next</button>
-                  </div>
-                </div>
-              ) : null}
+          <div className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
+            <h3 className="mb-3 text-sm font-semibold text-cui-text">Matching records</h3>
+            {detailError ? <div role="alert" className="mb-3 rounded-lg border border-cui-danger/30 bg-cui-danger/10 px-3 py-2 text-sm text-cui-text">
+              {detailError} <button type="button" className="font-semibold underline" onClick={() => setDetailReload((current) => current + 1)}>Retry matching records</button>
+            </div> : null}
+            <div className="overflow-x-auto rounded-xl border border-cui-light">
+              <table className="w-full text-left text-sm" aria-label={`${title} matching records`} aria-busy={detailLoading}>
+                <thead className="bg-cui-light text-cui-muted">
+                  <tr>{reportColumns[slug].map((column) => <th key={column} className="px-3 py-2">{column}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {detailLoading ? <tr><td colSpan={reportColumns[slug].length} className="px-3 py-5">
+                    <span role="status" className="sr-only">Loading matching records</span>
+                    <div aria-hidden="true" className="h-7 animate-pulse rounded bg-cui-light" />
+                  </td></tr> : null}
+                  {!detailLoading && !detailError && detail?.rows.length ? content : null}
+                  {!detailLoading && !detailError && detail && !detail.rows.length ? (
+                    <tr><td className="px-3 py-6 text-center text-cui-muted" colSpan={reportColumns[slug].length}>No matching records.</td></tr>
+                  ) : null}
+                </tbody>
+              </table>
             </div>
-          </section>
-        </div>
-      ) : null}
+            {!detailLoading && !detailError && detail ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-cui-muted">
+                <span>{detail.total.toLocaleString()} matching records · Page {detail.page} of {Math.max(detail.pageCount, 1)}</span>
+                <div className="flex gap-2">
+                  <button type="button" disabled={detailLoading || page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="crm-button disabled:cursor-not-allowed">Previous</button>
+                  <button type="button" disabled={detailLoading || page >= detail.pageCount} onClick={() => setPage((current) => current + 1)} className="crm-button disabled:cursor-not-allowed">Next</button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      </div>
     </SectionLayout>
   );
 }

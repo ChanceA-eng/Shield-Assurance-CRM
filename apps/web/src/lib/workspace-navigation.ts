@@ -15,6 +15,8 @@ for (const category of navigationCategories) {
       if (!item.href.includes('?')) routeLabels[item.href] = item.label;
     }
   }
+  routeLabels['/communication'] = 'Communication';
+  routeLabels['/outreach'] = 'Outreach';
 }
 
 export function isWorkspacePath(pathname: string): boolean {
@@ -45,6 +47,11 @@ export function navigationBreadcrumbs(pathname: string): Array<{ href: string; l
     ancestors.push({ href: pathname, label });
   }
   return ancestors;
+}
+
+export function navigationContextBreadcrumbs(pathname: string): Array<{ href: string; label: string }> {
+  const breadcrumbs = navigationBreadcrumbs(pathname);
+  return breadcrumbs.filter((item, index) => item.href !== '/' && index < breadcrumbs.length - 1);
 }
 
 export function navigationFallback(pathname: string): string {

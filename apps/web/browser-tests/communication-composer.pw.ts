@@ -1,6 +1,7 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest, expect, leadId } from './workspace-fixtures';
 
-test('account-derived composer preserves lead tools, account attachments and Gmail reply state across all surfaces', async ({ page, data }) => {
+ownerTest('account-derived composer preserves lead tools, account attachments and Gmail reply state across all surfaces', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   let sends = 0;
   const keyErrors: string[] = [];
   page.on('console', (message) => { if (message.text().includes('same key')) keyErrors.push(message.text()); });

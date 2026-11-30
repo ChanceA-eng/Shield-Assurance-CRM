@@ -1,4 +1,4 @@
-import { test, expect } from './workspace-fixtures';
+import { test, ownerTest, expect } from './workspace-fixtures';
 
 const candidate = {
   id: '0b961bce-ad74-4822-a176-7d416d93489b', revision: 1, approved_revision: null,
@@ -7,7 +7,8 @@ const candidate = {
   jurisdiction: 'Arizona', line_of_business: 'General liability',
   wording: 'This insurance does not apply to bodily injury expected or intended from the standpoint of the insured.',
 };
-test('owner explicitly reviews exact wording before approval and publication; withdrawal remains actionable', async ({ page }) => {
+ownerTest('owner explicitly reviews exact wording before approval and publication; withdrawal remains actionable', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   let state = { ...candidate };
   const actions: string[] = [];
   await page.route('**/api/policy-knowledge', async (route) => {

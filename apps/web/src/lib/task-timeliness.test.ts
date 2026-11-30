@@ -12,9 +12,10 @@ describe('dashboard task timeliness', () => {
       { status: 'open', due_date: due, completed_at: null },
       { status: 'open', due_date: '2026-11-01T11:59:59Z', completed_at: null },
       { status: 'completed', due_date: null, completed_at: null },
+      { status: 'completed', due_date: null, completed_at: due },
       { status: 'open', due_date: null, completed_at: null },
       { status: 'cancelled', due_date: due, completed_at: null },
-    ], now)).toEqual({ on_time: 3, overdue: 2, open: 2, completed: 4, unclassified: 0 });
+    ], now)).toEqual({ on_time: 2, overdue: 2, open: 2, completed: 5, unclassified: 2 });
   });
   it('does not falsely label missing or malformed completion timing on time', () => {
     expect(taskTimeliness([

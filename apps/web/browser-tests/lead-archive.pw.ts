@@ -1,6 +1,33 @@
-import { test, expect } from './workspace-fixtures';
+import { test, ownerTest, expect } from './workspace-fixtures';
 
-test('archive, restore and permanently delete a lead from the Archived view', async ({ page, data }) => {
+ownerTest('mobile lead filters scroll and do not show counts before they load', async ({ settingsOwner, page }) => {
+  void settingsOwner;
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.pathname === '/api/leads', async (route) => {
+    await pending;
+    await route.fulfill({ json: [] });
+  });
+  await page.route('**/api/leads/stats', async (route) => {
+    await pending;
+    await route.fulfill({ json: { active: 0, won: 2, lost: 1, inactive: 0 } });
+  });
+  await page.goto('/leads');
+  await expect(page.getByRole('button', { name: 'All Active', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Won', exact: true })).toBeVisible();
+  release();
+  const active = page.getByRole('button', { name: 'All Active (0)', exact: true });
+  await expect(active).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Won (2)', exact: true })).toBeVisible();
+  const filters = active.locator('..');
+  await expect.poll(() => filters.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);
+  await filters.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
+  await expect.poll(() => filters.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+});
+
+ownerTest('archive, restore and permanently delete a lead from the Archived view', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   const lead = { ...data.lead, archived_at: null as string | null };
   let deleted = false;
   const actions: Array<{ action: string; ids: string[] }> = [];

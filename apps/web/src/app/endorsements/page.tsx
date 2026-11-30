@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SectionLayout from '../../components/crm/SectionLayout';
 
 interface Endorsement {
@@ -37,6 +37,8 @@ export default function EndorsementsPage(): JSX.Element {
   const [policies, setPolicies] = useState<PolicyOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [showNewEndorsement, setShowNewEndorsement] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -51,19 +53,19 @@ export default function EndorsementsPage(): JSX.Element {
   });
 
   const fetchEndorsements = async (): Promise<void> => {
+    const version = ++loadVersion.current;
     setLoading(true);
-    setError(null);
-
-    const res = await fetch('/api/endorsements?status=open', { cache: 'no-store' });
-    if (!res.ok) {
-      setError('Endorsements could not be loaded. Refresh the page to try again.');
-      setLoading(false);
-      return;
+    setLoadError(null);
+    try {
+      const res = await fetch('/api/endorsements?status=open', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Endorsements could not be loaded. Try again.');
+      const data = (await res.json()) as Endorsement[];
+      if (version === loadVersion.current) setEndorsements(data);
+    } catch (failure) {
+      if (version === loadVersion.current) setLoadError(failure instanceof Error ? failure.message : 'Endorsements could not be loaded. Try again.');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
     }
-
-    const data = (await res.json()) as Endorsement[];
-    setEndorsements(data);
-    setLoading(false);
   };
 
   const fetchPolicies = async (): Promise<void> => {
@@ -76,6 +78,7 @@ export default function EndorsementsPage(): JSX.Element {
   useEffect(() => {
     void fetchEndorsements();
     void fetchPolicies();
+    return () => { loadVersion.current++; };
   }, []);
 
   const handleCreateEndorsement = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
@@ -175,15 +178,13 @@ export default function EndorsementsPage(): JSX.Element {
         </button>
       </div>
 
-      {error ? <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
-      {loading ? <div className="text-sm text-cui-muted">Loading endorsements...</div> : null}
+      {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
+      {loadError ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        {loadError} <button type="button" className="underline" onClick={() => void fetchEndorsements()}>Retry</button>
+      </div> : null}
 
-      {!loading ? (
-        <div className="rounded-lg border border-cui-border bg-white shadow-sm">
-          {endorsements.length === 0 ? (
-            <div className="p-4 text-sm text-cui-muted">No open endorsements found.</div>
-          ) : (
-            <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
+            <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
                   <th className="px-3 py-2">Insured</th>
@@ -195,7 +196,8 @@ export default function EndorsementsPage(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {endorsements.map((endorsement) => (
+                {loading ? <tr><td colSpan={6} className="h-24 px-3 py-4"><span role="status" className="sr-only">Loading endorsements</span></td></tr>
+                  : loadError ? null : endorsements.length === 0 ? <tr><td colSpan={6} className="p-4 text-sm text-cui-muted">No open endorsements found.</td></tr> : endorsements.map((endorsement) => (
                   <tr key={endorsement.id} className="border-t border-cui-light">
                     <td className="px-3 py-2 font-semibold text-cui-primary-strong">
                       {endorsement.policies?.insured_name ?? endorsement.clients?.full_name ?? '--'}
@@ -224,9 +226,7 @@ export default function EndorsementsPage(): JSX.Element {
                 ))}
               </tbody>
             </table>
-          )}
         </div>
-      ) : null}
 
       {showNewEndorsement ? (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">

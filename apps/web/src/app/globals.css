@@ -5,8 +5,42 @@
 body {
   @apply antialiased;
   @apply bg-cui-body text-cui-text;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-body), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   min-height: 100vh;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+@media (max-width: 767px) {
+  .crm-calendar .fc .fc-header-toolbar {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .crm-calendar .fc-header-toolbar .fc-toolbar-chunk:nth-child(2) {
+    order: -1;
+    width: 100%;
+    text-align: center;
+  }
+
+  .crm-calendar .fc-header-toolbar .fc-toolbar-title {
+    font-size: 1.25rem;
+  }
+
+  .crm-calendar .fc-header-toolbar .fc-button {
+    font-size: 0.875rem;
+    padding: 0.35em 0.5em;
+  }
+
+  .crm-calendar .fc-view-harness {
+    overflow-x: auto;
+  }
+
+  .crm-calendar .fc-timeGridWeek-view {
+    min-width: 600px;
+  }
 }
 
 @layer components {
@@ -28,6 +62,11 @@ body {
 
   .crm-tabs {
     @apply flex gap-1 overflow-x-auto rounded-xl border border-cui-border bg-cui-panel p-1 shadow-card;
+    scrollbar-width: none;
+  }
+
+  .crm-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .crm-tab {
@@ -40,11 +79,71 @@ body {
     @apply bg-cui-primary-strong text-white shadow-sm;
   }
 
+  .crm-stat {
+    @apply flex min-h-[7rem] flex-col justify-between rounded-2xl border border-cui-border border-t-4 bg-cui-panel p-4 shadow-card;
+  }
+
+  .crm-stat-primary {
+    @apply border-t-cui-primary;
+  }
+
+  .crm-stat-info {
+    @apply border-t-cui-info;
+  }
+
+  .crm-stat-success {
+    @apply border-t-cui-success;
+  }
+
+  .crm-stat-warning {
+    @apply border-t-cui-warning;
+  }
+
+  .crm-stat-danger {
+    @apply border-t-cui-danger;
+  }
+
+  .crm-stat-secondary {
+    @apply border-t-cui-secondary;
+  }
+
+  .crm-stat-label {
+    @apply text-sm font-semibold text-cui-muted;
+  }
+
+  .crm-stat-value {
+    @apply mt-2 text-3xl font-extrabold tracking-tight text-cui-dark;
+    font-family: var(--font-display), 'Segoe UI', sans-serif;
+  }
+
+  .crm-note {
+    @apply rounded-xl border border-l-4 border-cui-border border-l-cui-primary bg-sky-50 px-4 py-3 text-sm text-cui-text;
+  }
+
   .crm-shell :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']), select, textarea) {
     @apply rounded-lg border-cui-border bg-cui-panel text-cui-text focus:border-cui-primary focus:outline-none focus:ring-2 focus:ring-cui-primary/20;
   }
 
   .crm-shell :where(button, a, summary):focus-visible {
     @apply outline-none ring-2 ring-cui-primary ring-offset-2;
+  }
+
+  /* Legacy bordered containers adopt the shared card radius. */
+  .crm-shell :where(div, section, article, li, details, fieldset)[class~='rounded'][class~='border'],
+  .crm-shell :where(div, section, article, li, details, fieldset)[class~='rounded-lg'][class~='border'],
+  .crm-shell :where(div, section, article, li, details, fieldset)[class~='rounded-md'][class~='border'] {
+    border-radius: 0.75rem;
+  }
+
+  .crm-shell table thead th {
+    @apply text-xs font-bold uppercase tracking-wide text-cui-muted;
+  }
+
+  .crm-shell table thead {
+    @apply bg-slate-50;
+  }
+
+  .crm-shell table tbody tr:hover {
+    @apply bg-slate-50/70;
   }
 }

@@ -1,0 +1,18 @@
+import type { EmailDocument, EmailRow } from '@crm/shared';
+import type { EmailChange } from './account-security';
+
+export interface AccountData {
+  email: string;
+  full_name: string;
+  contact_phone: string;
+  signature: string;
+  role: 'owner' | 'admin' | 'agent' | null;
+  active: boolean;
+  email_verified: boolean;
+  can_change_email: boolean;
+  email_change: EmailChange | null;
+  signatureDocument?: EmailDocument;
+  signatureRows?: EmailRow[];
+}
+
+export type LoadInitialAccount = () => Promise<AccountData>;

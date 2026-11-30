@@ -398,7 +398,7 @@ export default function RashiWidget(): JSX.Element {
                   {(insightTab === 'alerts' ? alerts : bundles).length > 0 ? (
                     (insightTab === 'alerts' ? alerts : bundles).slice(0, 4).map((item) => <li key={item}><InlineMd>{item}</InlineMd></li>)
                   ) : (
-                    <li>{analyzeLoading ? 'Analyzing this prospect...' : 'No proactive insights yet for this context.'}</li>
+                    <li>{analyzeLoading ? 'Analyzing this prospect...' : 'No insights yet for this prospect.'}</li>
                   )}
                 </ul>
               ) : null}

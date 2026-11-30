@@ -9,9 +9,6 @@ export default function ModuleEightCompletePage(): JSX.Element {
           <h1 className="mt-2 text-4xl font-extrabold text-slate-900">Module Complete: Builder's Risk / Course of Construction</h1>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 8 Completion Badge - Builder's Risk Mastery]
-        </div>
 
         <section className="space-y-4">
           <h2 className="text-2xl font-bold text-slate-900">What You Have Mastered</h2>
@@ -48,9 +45,6 @@ export default function ModuleEightCompletePage(): JSX.Element {
             Module 9 transitions to Business Owners Policy and Commercial Package Policy architecture,
             including line integration, form coordination, and portfolio-level contractor program design.
           </p>
-          <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-            [Image Placeholder: Module 9 Preview - BOP and CPP Structure]
-          </div>
         </section>
 
         <div className="flex flex-col gap-4 pt-10 md:flex-row">

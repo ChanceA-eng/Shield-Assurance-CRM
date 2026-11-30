@@ -140,7 +140,7 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
   return <div className="space-y-3">
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
     {notice ? <p role="status" className="text-sm text-cui-text">{notice}</p> : null}
-    {!data ? <div className="flex items-center gap-3"><p className="text-sm text-cui-muted">{error ? 'Rules unavailable.' : 'Loading custom rules...'}</p>
+    {!data ? <div className="flex items-center gap-3"><p className="text-sm text-cui-muted">{error ? 'Rules unavailable.' : '—'}</p>
       {error ? <button className={button} disabled={busy} onClick={() => void reload()}>Retry loading</button> : null}</div> : <>
       <div className="grid gap-4 lg:grid-cols-[minmax(220px,1fr)_minmax(0,1.7fr)]">
         <Card className="min-w-0"><CardHeader className="flex items-center justify-between gap-2">Custom rules

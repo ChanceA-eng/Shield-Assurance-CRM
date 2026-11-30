@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import SectionLayout from '../../components/crm/SectionLayout';
 import { CONTRACTOR_MASTER_COURSE_TITLE } from '../../lib/learning/catalog/contractor-liability-course';
+import { courseDescription } from '../../lib/learning/course-description';
 import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import { useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 
@@ -34,8 +35,10 @@ export default function LearningCenterPage(): JSX.Element {
   const [installing, setInstalling] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadRevision, setLoadRevision] = useState(0);
 
   useEffect(() => {
+    let active = true;
     async function load(): Promise<void> {
       setLoading(true);
       setLoadError(null);
@@ -51,17 +54,20 @@ export default function LearningCenterPage(): JSX.Element {
         }
         const coursesPayload = (await coursesRes.json()) as { courses?: CourseListItem[] };
         const progressPayload = (await progressRes.json()) as { progress?: ProgressItem[] };
-        setCourses(coursesPayload.courses ?? []);
-        setProgress(progressPayload.progress ?? []);
+        if (active) {
+          setCourses(coursesPayload.courses ?? []);
+          setProgress(progressPayload.progress ?? []);
+        }
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : 'Learning progress could not be loaded. Refresh and retry.');
+        if (active) setLoadError(error instanceof Error ? error.message : 'Learning progress could not be loaded. Refresh and retry.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     void load();
-  }, []);
+    return () => { active = false; };
+  }, [loadRevision]);
 
   async function startFlagshipCourse(): Promise<void> {
     setInstalling(true);
@@ -147,33 +153,30 @@ export default function LearningCenterPage(): JSX.Element {
       <div className="space-y-4">
         <div className="rounded-lg border border-cui-border bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-cui-text">Interactive Learning Platform</h2>
-              <p className="text-sm text-[#514f4d]">Courses, modules, quizzes, simulations, and Rashi coaching are now wired as a foundation layer.</p>
-            </div>
-            {canEdit && <a href="/learning/course-builder" className="rounded-md bg-cui-text px-3 py-2 text-xs font-semibold text-white hover:bg-[#133a6b]">
+            <h2 className="text-lg font-bold text-cui-text">Courses</h2>
+            {canEdit && <a href="/learning/course-builder" className="crm-button-primary">
               Open Learning Studio
             </a>}
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#cfd8e6] bg-[#f4f8ff] p-4 shadow-sm">
+        <div className="rounded-lg border border-cui-border bg-cui-light p-4 shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2f4f77]">Flagship Course</p>
-              <h3 className="mt-1 text-base font-bold text-[#102a43]">Contractor Liability and Risk Master Course</h3>
-              <p className="mt-1 text-xs text-[#2f4f77]">Modules 1-4 are pre-built with legal mechanics, CGL strategy, E&O timing, workers comp operations, and explanation-driven knowledge checks.</p>
+              <h3 className="mt-1 text-base font-bold text-cui-dark">Contractor Liability and Risk Master Course</h3>
             </div>
 
-            {flagshipCourse ? (
+            {loading ? <div aria-hidden="true" className="h-9 w-36 animate-pulse rounded-lg bg-cui-light" />
+              : loadError ? null
+              : flagshipCourse ? (
               <div className="flex flex-wrap gap-2">
                 <a
                   href={`/learning/course/${flagshipCourse.id}/overview`}
-                  className="rounded-md bg-cui-primary-strong px-3 py-2 text-xs font-semibold text-white hover:bg-[#0c4e8a]"
+                  className="crm-button-primary"
                 >
                   Start Learning
                 </a>
-                {canEdit && <a href={`/learning/course-builder/${flagshipCourse.id}`} className="rounded-md border border-cui-primary-strong px-3 py-2 text-xs font-semibold text-cui-primary-strong hover:bg-[#eef5ff]">
+                {canEdit && <a href={`/learning/course-builder/${flagshipCourse.id}`} className="crm-button">
                   Open in Studio
                 </a>}
               </div>
@@ -184,28 +187,35 @@ export default function LearningCenterPage(): JSX.Element {
                 onClick={() => {
                   void startFlagshipCourse();
                 }}
-                className="rounded-md bg-cui-primary-strong px-3 py-2 text-xs font-semibold text-white hover:bg-[#0c4e8a] disabled:opacity-60"
+                className="crm-button-primary"
               >
                 {installing ? 'Starting...' : 'Start Course'}
               </button>
             ) : <p className="text-sm text-cui-muted">The course has not been installed by an administrator.</p>}
           </div>
           {startError ? (
-            <p className="mt-2 text-xs font-semibold text-[#a61b1b]">{startError}</p>
+            <p role="alert" className="mt-2 text-xs font-semibold text-cui-text">{startError}</p>
           ) : null}
         </div>
 
-        {loading ? <p className="text-sm text-[#514f4d]">Loading learning dashboard...</p> : null}
-        {loadError ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{loadError}</p> : null}
+        {loadError ? <p role="alert" className="rounded-lg border border-cui-danger/30 bg-cui-danger/10 p-3 text-sm text-cui-text">
+          {loadError}{' '}
+          <button type="button" className="font-semibold underline" onClick={() => setLoadRevision((revision) => revision + 1)}>Retry</button>
+        </p> : null}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {loading ? <div role="status" aria-label="Loading courses and progress" className="grid grid-cols-1 gap-4 lg:col-span-2 lg:grid-cols-2">
+            {[0, 1].map((item) => <div key={item} aria-hidden="true" className="h-36 animate-pulse rounded-xl border border-cui-border bg-white" />)}
+          </div> : null}
           {cards.map((course) => (
             <article key={course.id} className="rounded-lg border border-cui-border bg-white p-4 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#706e6b]">{course.level}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-cui-muted">{course.level}</p>
               <h3 className="mt-1 text-base font-bold text-cui-text">{course.title}</h3>
-              <p className="mt-1 text-xs text-[#514f4d]">{course.description ?? 'No description yet. Add one in Course Builder.'}</p>
+              <p className="mt-1 text-xs text-cui-muted">
+                {courseDescription(course.description, canEdit)}
+              </p>
 
-              <div className="mt-3 flex items-center justify-between text-xs text-[#514f4d]">
+              <div className="mt-3 flex items-center justify-between text-xs text-cui-muted">
                 <span>{course.modulesCount} modules</span>
                 <span>{course.completedLessons}/{course.totalLessons} lessons complete</span>
               </div>
@@ -215,11 +225,11 @@ export default function LearningCenterPage(): JSX.Element {
               </div>
 
               <div className="mt-3 flex flex-wrap gap-2">
-                {canEdit && <a href={`/learning/course-builder/${course.id}`} className="rounded-md border border-cui-border px-2.5 py-1 text-xs font-semibold text-cui-text hover:bg-cui-light">
+                {canEdit && <a href={`/learning/course-builder/${course.id}`} className="crm-button">
                   Edit Course
                 </a>}
                 {course.resumeLessonId ? (
-                  <a href={`/learning/course/${course.id}/overview`} className="rounded-md bg-cui-primary-strong px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#0c4e8a]">
+                  <a href={`/learning/course/${course.id}/overview`} className="crm-button-primary">
                     Open Course
                   </a>
                 ) : null}

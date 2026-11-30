@@ -14,10 +14,6 @@ export default function ModuleOneOverviewPage(): JSX.Element {
           </p>
         </header>
 
-        <div className="flex h-64 items-center justify-center rounded-lg bg-slate-200 p-6 text-center text-sm italic text-slate-600">
-          [Image Placeholder: The Three Legal Systems Contractors Operate In | Prompt: A clean, modern diagram with three pillars labeled
-          TORT, CONTRACT, STATUTORY and arrows pointing to examples.]
-        </div>
 
         <section className="space-y-6">
           <h2 className="text-2xl font-bold text-slate-900">Key Terms and Definitions</h2>

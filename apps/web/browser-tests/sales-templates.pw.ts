@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 import { DEFAULT_EMAIL_DESIGN, SALES_TEMPLATES } from '@crm/shared';
 
 test('conversation inserts reviewed details without sending placeholders', async ({ page }) => {
@@ -91,7 +91,7 @@ test('conversation lets an owner design images and branding, save, then apply wi
   expect(sends).toBe(0);
 });
 
-test('branded template editor previews and saves the selected design', async ({ page, settingsOwner: _owner }) => {
+ownerTest('branded template editor previews and saves the selected design', async ({ page, settingsOwner: _owner }) => {
   let savedDesign: unknown;
   await page.route('**/api/sales-templates**', async (route) => {
     if (route.request().method() !== 'PATCH') return route.fallback();
@@ -323,7 +323,7 @@ test('inbox and Gmail share template selection and failed rendering retains the 
   expect(sends).toBe(0);
 });
 
-test('Settings retains unsaved edits after failure and requires an explicit save retry', async ({ page, settingsOwner }) => {
+ownerTest('Settings retains unsaved edits after failure and requires an explicit save retry', async ({ page, settingsOwner }) => {
   void settingsOwner;
   let attempts = 0;
   await page.route('**/api/sales-templates**', async (route) => {
@@ -347,7 +347,7 @@ test('Settings retains unsaved edits after failure and requires an explicit save
   expect(attempts).toBe(2);
 });
 
-test('Settings saves persist, admins can manage and a second agent can use but not overwrite them', async ({ page, context, authCookies, settingsOwner }) => {
+ownerTest('Settings saves persist, admins can manage and a second agent can use but not overwrite them', async ({ page, context, authCookies, settingsOwner }) => {
   test.setTimeout(60000);
   void settingsOwner;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!, key = process.env.SUPABASE_SERVICE_ROLE_KEY!, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;

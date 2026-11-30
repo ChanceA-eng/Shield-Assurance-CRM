@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import type { EmailChange } from '../../lib/account-security';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import type { LoadInitialAccount } from '../../lib/account-data';
 
 interface SecurityAccount { email: string; role: string | null; active: boolean; email_verified: boolean; can_change_email: boolean; email_change: EmailChange | null }
 const input = 'crm-input mt-1';
-export default function AccountSecurity(): JSX.Element {
-  const [account, setAccount] = useState<SecurityAccount | null>(null);
+export default function AccountSecurity({ loadInitialAccount, initialAccount = null }: { loadInitialAccount: LoadInitialAccount; initialAccount?: SecurityAccount | null }): JSX.Element {
+  const [account, setAccount] = useState<SecurityAccount | null>(initialAccount);
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -18,9 +19,10 @@ export default function AccountSecurity(): JSX.Element {
   const load = async (): Promise<void> => { setAccount(await workspaceFetch<SecurityAccount>('/api/account')); };
   useEffect(() => {
     const refresh = (): void => { void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Account security could not load.')); };
-    refresh(); window.addEventListener('focus', refresh);
+    void loadInitialAccount().then(setAccount).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Account security could not load.'));
+    window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
-  }, []);
+  }, [loadInitialAccount]);
   const act = async (endpoint: string, body: Record<string, unknown>): Promise<void> => {
     setBusy(true); setError(''); setNotice('');
     try {
@@ -44,7 +46,7 @@ export default function AccountSecurity(): JSX.Element {
       </form>
     </CardBody></Card>
     <Card><CardHeader>Sign-in email</CardHeader><CardBody>
-      {!account ? <p role="status" className="text-sm text-cui-muted">Loading account security...</p> : <div className="max-w-lg space-y-3">
+      {!account ? <p role="status" className="text-sm text-cui-muted">{error ? 'Account details unavailable.' : '—'}</p> : <div className="max-w-lg space-y-3">
         <p className="break-all text-sm">{account.email} · {account.email_verified ? 'Verified' : 'Not verified'}</p>
         {activeChange ? <p className="text-sm">{change.new_email} · {change.status === 'pending' ? 'Awaiting owner approval' : 'Approved; verification required'}</p> : null}
         {change && !activeChange ? <p className="text-sm text-cui-muted">Previous request: {Date.parse(change.expires_at) <= Date.now() && change.status !== 'completed' ? 'Expired' : change.status}</p> : null}

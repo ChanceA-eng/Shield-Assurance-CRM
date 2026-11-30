@@ -26,6 +26,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
   const [customJobTitle, setCustomJobTitle] = useState(false);
   const [revision, setRevision] = useState<number | null>(null);
   const [baseline, setBaseline] = useState('');
+  const [loading, setLoading] = useState(true);
   useUnsavedChanges(Boolean(settings) && JSON.stringify(settings) !== baseline);
   const loadVersion = useRef(0);
   const load = useCallback(async () => {
@@ -37,10 +38,19 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
     setRevision(data.revision);
     setCustomJobTitle(/[\r\n]/.test(data.settings.sender_profile.role));
   }, []);
-  useEffect(() => {
-    void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Settings could not be loaded.'));
-    return () => { loadVersion.current++; };
+  const loadInitial = useCallback(async () => {
+    setLoading(true); setError('');
+    const request = load();
+    const version = loadVersion.current;
+    try { await request; }
+    catch (failure) {
+      if (version === loadVersion.current) setError(failure instanceof Error ? failure.message : 'Settings could not be loaded.');
+    } finally { if (version === loadVersion.current) setLoading(false); }
   }, [load]);
+  useEffect(() => {
+    void loadInitial();
+    return () => { loadVersion.current++; };
+  }, [loadInitial]);
   const updateSender = (key: keyof OutreachSender, value: string): void => {
     setSettings((current) => current ? { ...current, sender_profile: { ...current.sender_profile, [key]: value } } : current);
     setNotice('');
@@ -58,9 +68,12 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
         }}>Reload saved settings</button> : null}
     </div> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-green-800">{notice}</p> : null}
-    {!settings ? <button type="button" onClick={() => {
-      setError(''); void load().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Settings could not be loaded.'));
-    }} className="text-sm text-cui-primary underline">Load outreach settings</button> : <form className="space-y-4" onSubmit={(event) => {
+    {!settings ? <div aria-busy={loading}>
+      {section !== 'sending' ? <Card><CardHeader>Agency sender profile</CardHeader></Card> : null}
+      {section !== 'sender' ? <Card><CardHeader>Sending controls</CardHeader></Card> : null}
+      {!loading && error ? <button type="button" onClick={() => void loadInitial()}
+        className="mt-3 text-sm text-cui-primary underline">Retry loading outreach settings</button> : null}
+    </div> : <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (!settings.approval_mode && !window.confirm('Allow the automatic engine to send eligible sequence drafts without manual approval? This can affect existing active sequences. Consent, reply readiness and delivery protections still apply.')) return;
       setBusy(true); setError(''); setNotice('');

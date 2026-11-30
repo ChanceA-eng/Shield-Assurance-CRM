@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { createClient } from '@supabase/supabase-js';
-import { test, expect } from './workspace-fixtures';
+import { ownerTest as test, expect } from './workspace-fixtures';
 
 test('real owner review persists exact revisions and publishes/withdraws only synthetic sanitized wording', async ({ context, settingsOwner }) => {
   test.skip(process.env.CRM_POLICY_KNOWLEDGE_QA_ALLOWED !== '1', 'Requires explicitly authorized synthetic database and embedding verification.');

@@ -9,9 +9,6 @@ export default function ModuleFourCompletePage(): JSX.Element {
           <h1 className="mt-2 text-4xl font-extrabold text-slate-900">Module Complete: Risk Transfer and Additional Insureds</h1>
         </header>
 
-        <div className="flex h-64 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-          [Image Placeholder: Module 4 Completion Badge - Risk Transfer Mastery]
-        </div>
 
         <section className="space-y-4">
           <h2 className="text-2xl font-bold text-slate-900">What You Have Mastered</h2>
@@ -47,9 +44,6 @@ export default function ModuleFourCompletePage(): JSX.Element {
           <p className="leading-relaxed text-slate-700">
             Module 5 focuses on workers compensation and employer liability architecture in contractor operations.
           </p>
-          <div className="flex h-48 w-full items-center justify-center rounded-lg bg-slate-200 text-center text-sm italic text-slate-600">
-            [Image Placeholder: Module 5 Preview - Workers Compensation and Employer Liability]
-          </div>
         </section>
 
         <div className="flex flex-col gap-4 pt-10 md:flex-row">

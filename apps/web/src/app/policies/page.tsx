@@ -56,8 +56,22 @@ interface NewPolicyForm {
 interface InsuredAssetChoice { id: string; title: string; asset_type: string; value: string | null; metadata: Record<string, unknown> }
 
 export default function PoliciesPage(): JSX.Element {
-	if (useStaffWorkspace() !== 'full') return <StaffRecordList kind="policies" />;
+	if (useStaffWorkspace() !== 'full') return <Suspense fallback={null}><RestrictedPolicies /></Suspense>;
 	return <Suspense fallback={null}><PoliciesContent /></Suspense>;
+}
+
+function RestrictedPolicies(): JSX.Element {
+	const searchParams = useSearchParams();
+	if (!['account_id', 'lead_id', 'quote_id', 'renew_from_id', 'rewrite_from_id'].some((key) => searchParams.has(key))) {
+		return <StaffRecordList kind="policies" />;
+	}
+	return <SectionLayout title="Record policy">
+		<div role="alert" className="rounded-lg border border-cui-border bg-cui-panel p-4">
+			<p>Recording, renewing, or rewriting a policy is not available in your current workspace.</p>
+			<p className="mt-2">Ask an authorized colleague to complete this policy.</p>
+			<Link href="/policies" className="crm-button mt-3 inline-flex">View policies</Link>
+		</div>
+	</SectionLayout>;
 }
 
 function PoliciesContent(): JSX.Element {
@@ -87,6 +101,7 @@ function PoliciesContent(): JSX.Element {
 	const [warning, setWarning] = useState<string | null>(null);
 	const [policies, setPolicies] = useState<Policy[]>([]);
 	const [loading, setLoading] = useState(!recordMode);
+	const [policiesLoadError, setPoliciesLoadError] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [showNewPolicy, setShowNewPolicy] = useState(false);
 	const [creatingAccount, setCreatingAccount] = useState(false);
@@ -122,11 +137,13 @@ function PoliciesContent(): JSX.Element {
 
 	const fetchPolicies = async (): Promise<void> => {
 		setLoading(true);
+		setPoliciesLoadError(false);
 		setError(null);
 
 		try {
 			setPolicies(await workspacePages<Policy>('/api/policies?scope=register', 100, 'page'));
 		} catch (failure) {
+			setPoliciesLoadError(true);
 			setError(failure instanceof Error ? failure.message : 'Policies could not be loaded. Refresh the page to try again.');
 		} finally { setLoading(false); }
 	};
@@ -367,7 +384,7 @@ function PoliciesContent(): JSX.Element {
 				<Link className="underline" href="/policies/transactions">Policy record history</Link>
 			</div>
 			<div className="mb-4 flex items-center justify-between">
-				<p className="text-sm text-cui-muted">Choose an existing account. Policy saves never change account contacts.</p>
+				<p className="text-sm text-cui-muted">Choose an existing account to continue.</p>
 				<button
 					type="button"
 					disabled={prefilling}
@@ -383,17 +400,17 @@ function PoliciesContent(): JSX.Element {
 			</div>
 			</>}
 
-			{error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
+			{error ? <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cui-danger/30 bg-cui-danger/5 px-3 py-2 text-sm text-cui-danger">
+				<span>{error}</span>
+				{policiesLoadError && !recordMode ? <button type="button" disabled={loading} onClick={() => void fetchPolicies()} className="font-semibold underline">Retry policies</button> : null}
+			</div> : null}
 			{prefilling ? <p role="status" className="mb-3 text-sm text-cui-muted">Loading the selected record...</p> : null}
-			{warning ? <div role="status" className="mb-3 rounded-lg border border-cui-warning bg-amber-50 px-3 py-2 text-sm">{warning}</div> : null}
-			{loading ? <div className="text-sm text-cui-muted">Loading policies...</div> : null}
+			{warning ? <div role="status" className="mb-3 rounded-lg border border-cui-warning/40 bg-cui-warning/15 px-3 py-2 text-sm text-cui-text">{warning}</div> : null}
 
-			{!loading && !recordMode ? (
-				<div className="rounded-lg border border-cui-border bg-white shadow-sm">
-					{policies.length === 0 ? (
-						<div className="p-4 text-sm text-cui-muted">No policies found.</div>
-					) : (
-						<table className="w-full text-left text-sm">
+			{!recordMode ? (
+				<div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
+					{loading || policies.length > 0 ? (
+						<table className="w-full text-left text-sm" aria-busy={loading}>
 							<thead className="bg-cui-light text-cui-muted">
 								<tr>
 									<th className="px-3 py-2">Insured</th>
@@ -408,6 +425,10 @@ function PoliciesContent(): JSX.Element {
 								</tr>
 							</thead>
 							<tbody>
+								{loading && policies.length === 0 ? <tr><td colSpan={9} className="px-3 py-5">
+									<span role="status" className="sr-only">Loading policies</span>
+									<div aria-hidden="true" className="h-8 animate-pulse rounded bg-cui-light" />
+								</td></tr> : null}
 								{policies.map((policy) => (
 									<tr key={policy.id} className="border-t border-cui-light">
 										<td className="px-3 py-2 font-semibold text-cui-primary-strong">{policy.insured_name}</td>
@@ -423,7 +444,7 @@ function PoliciesContent(): JSX.Element {
 												Edit
 											</button>
 											<Link className="mr-2 font-semibold text-cui-primary underline" href={`/clients/${policy.client_id}?context_type=policy&context_id=${policy.id}`}>Open term</Link>
-											<button type="button" className="font-semibold text-[#c23934] hover:underline" onClick={() => void handleRemovePolicy(policy.id)}>
+											<button type="button" className="font-semibold text-cui-danger hover:underline" onClick={() => void handleRemovePolicy(policy.id)}>
 												Remove
 											</button>
 										</td>
@@ -431,6 +452,8 @@ function PoliciesContent(): JSX.Element {
 								))}
 							</tbody>
 						</table>
+					) : policiesLoadError ? null : (
+						<div className="p-4 text-sm text-cui-muted">No policies found.</div>
 					)}
 				</div>
 			) : null}

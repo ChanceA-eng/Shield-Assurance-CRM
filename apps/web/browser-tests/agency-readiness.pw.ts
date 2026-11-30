@@ -1,6 +1,7 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest as test, expect, leadId } from './workspace-fixtures';
 
-test('manual auto intake selects year, make and model and keeps driver and property questions', async ({ page }) => {
+test('manual auto intake selects year, make and model and keeps driver and property questions', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   await page.goto('/leads');
   await page.getByRole('button', { name: '+ New Lead', exact: true }).click();
   const modal = page.getByRole('dialog');
@@ -16,7 +17,8 @@ test('manual auto intake selects year, make and model and keeps driver and prope
   expect(await modal.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
 });
 
-test('VIN decoding fills a reviewed vehicle and failed decoding keeps the existing details', async ({ page, data }) => {
+test('VIN decoding fills a reviewed vehicle and failed decoding keeps the existing details', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   let failure = false;
   await page.route('**/api/vehicles?vin=**', (route) => route.fulfill(failure
     ? { status: 422, json: { message: 'The VIN could not be fully verified. Check it or enter this vehicle manually.' } }
@@ -40,7 +42,8 @@ test('VIN decoding fills a reviewed vehicle and failed decoding keeps the existi
   expect(data.assets.find((row) => row.title === '2024 HONDA Civic')?.metadata.details).toMatchObject({ year: '2024', make: 'HONDA', model: 'Civic' });
 });
 
-test('booking automatically confirms the saved appointment and retry cannot create a second event', async ({ page, data }) => {
+test('booking automatically confirms the saved appointment and retry cannot create a second event', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   let failures = true;
   const confirms: Array<{ id: string; body: unknown }> = [];
   await page.route('**/api/events/*/confirmation', async (route) => {
@@ -66,7 +69,8 @@ test('booking automatically confirms the saved appointment and retry cannot crea
   expect(confirms[0]!.body).toEqual({ confirmed: true, conversation: `lead:${leadId}` });
 });
 
-test('booking confirmation can be disabled before saving', async ({ page, data }) => {
+test('booking confirmation can be disabled before saving', async ({ page, data, settingsOwner }) => {
+  void settingsOwner;
   let confirms = 0;
   await page.route('**/api/events/*/confirmation', (route) => { confirms++; return route.fulfill({ json: {} }); });
   await page.goto(`/leads?lead=${leadId}&tab=conversation`);

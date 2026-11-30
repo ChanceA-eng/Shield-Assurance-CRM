@@ -89,6 +89,8 @@ export default function CourseEditorPage(): JSX.Element {
   const [moduleDrafts, setModuleDrafts] = useState<Record<string, string>>({});
   const [snapshots, setSnapshots] = useState<CourseSnapshotItem[]>([]);
   const [snapshotLabel, setSnapshotLabel] = useState('');
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [mutationNotice, setMutationNotice] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor));
@@ -111,13 +113,24 @@ export default function CourseEditorPage(): JSX.Element {
     }
     const payload = (await response.json()) as { courses?: CourseItem[] };
     const found = (payload.courses ?? []).find((item) => item.id === courseId) ?? null;
+    if (!found) throw new Error('This course no longer exists. Return to the course list and refresh.');
+    await loadSnapshots(found.id);
     setCourse(found);
-    if (found) {
-      setCourseTitle(found.title);
-      setCourseDescription(found.description ?? '');
-      setCourseLevel(found.level);
-      setModuleDrafts(Object.fromEntries(found.modules.map((item) => [item.id, item.title])));
-      await loadSnapshots(found.id);
+    setCourseTitle(found.title);
+    setCourseDescription(found.description ?? '');
+    setCourseLevel(found.level);
+    setModuleDrafts(Object.fromEntries(found.modules.map((item) => [item.id, item.title])));
+  }
+
+  async function loadInitialCourse(): Promise<void> {
+    setInitialLoading(true);
+    setInitialLoadError(null);
+    try {
+      await loadCourse();
+    } catch (failure) {
+      setInitialLoadError(failure instanceof Error ? failure.message : 'Course could not be loaded.');
+    } finally {
+      setInitialLoading(false);
     }
   }
 
@@ -134,7 +147,7 @@ export default function CourseEditorPage(): JSX.Element {
 
   useEffect(() => {
     if (courseId) {
-      void loadCourse().catch((failure: unknown) => setMutationError(failure instanceof Error ? failure.message : 'Course could not be loaded.'));
+      void loadInitialCourse();
     }
   }, [courseId]);
 
@@ -232,22 +245,20 @@ export default function CourseEditorPage(): JSX.Element {
 
   return (
     <SectionLayout title="Course Editor">
+      {initialLoadError ? <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+        {initialLoadError} <button type="button" className="font-semibold underline" onClick={() => void loadInitialCourse()}>Retry course</button>
+      </p> : null}
       {mutationError ? <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{mutationError}</p> : null}
       {mutationNotice ? <p role="status" className="mb-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{mutationNotice}</p> : null}
-      {!course ? <p className="text-sm text-[#514f4d]">Loading course...</p> : null}
+      {!course && initialLoading && !initialLoadError ? <p role="status" className="text-sm text-[#514f4d]">Loading course...</p> : null}
 
       {course ? (
         <div className="space-y-4">
           <section className="rounded-lg border border-cui-border bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-cui-text">{course.title}</h2>
               <a href="/learning/course-builder" className="rounded-md border border-cui-border px-3 py-1.5 text-xs font-semibold text-cui-text hover:bg-cui-light">Back to Studio Courses</a>
-              <a href="/learning" className="rounded-md border border-cui-border px-3 py-1.5 text-xs font-semibold text-cui-text hover:bg-cui-light">Back to Learning Center</a>
-              <a href="/" className="rounded-md border border-cui-border px-3 py-1.5 text-xs font-semibold text-cui-text hover:bg-cui-light">Exit Studio</a>
             </div>
-          </section>
-
-          <section className="rounded-lg border border-cui-border bg-white p-4 shadow-sm">
-            <h2 className="text-lg font-bold text-cui-text">{course.title}</h2>
             <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-4">
               <input
                 value={courseTitle}

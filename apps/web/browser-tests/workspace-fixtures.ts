@@ -8,7 +8,8 @@ import type { WorkspaceAsset, WorkspaceNote, WorkspaceTask } from '@crm/shared';
 import { isRecord, isUuid } from '../src/lib/workspace-validation';
 import { namedTaskSubject } from '../src/lib/record-scope';
 import { directoryRows, type DirectoryFilter } from '../src/lib/client-directory';
-import { BUILT_IN_AUTOMATION_DEFAULTS, validateAutomationConfiguration, DEFAULT_OUTREACH_SENDER, EMPTY_MARKETING_PROFILE, TEAM_PERMISSIONS } from '@crm/shared';
+import { BUILT_IN_AUTOMATION_DEFAULTS, validateAutomationConfiguration, DEFAULT_OUTREACH_SENDER, EMPTY_MARKETING_PROFILE,
+  DEFAULT_OPPORTUNITY_SETTINGS, TEAM_PERMISSIONS } from '@crm/shared';
 import { endOfArizonaDay } from '../src/lib/arizona-time';
 import { senderOptions } from '../src/lib/sender-options';
 import { SALES_TEMPLATES, renderSalesTemplate } from '@crm/shared';
@@ -104,6 +105,29 @@ export class WorkspaceData {
   handle(url: URL, method: string, body: Record<string, unknown>): { status?: number; json: unknown } {
     const key = `${method} ${url.pathname}`;
     this.requests.push(key);
+    if (url.pathname === '/api/settings/integrations' && method === 'GET') {
+      const integrations = [
+        { id: 'database', name: 'CRM database', state: 'healthy', detail: 'Connected and responding.' },
+        { id: 'resend', name: 'Email delivery', state: 'configured', detail: 'Email delivery is ready for verification.' },
+        { id: 'gmail', name: 'Agent Gmail', state: 'missing', detail: 'Agent Gmail is not enabled for CRM workflows.' },
+        { id: 'openai', name: 'AI assistance', state: 'missing', detail: 'AI provider credentials are not configured.' },
+      ];
+      const section = url.searchParams.get('section');
+      return { json: { integrations: section === 'email' ? integrations.filter((item) => item.id === 'resend')
+        : section === 'other' ? integrations.filter((item) => item.id !== 'resend') : integrations } };
+    }
+    if (url.pathname === '/api/personnel-documents' && method === 'GET') {
+      return { json: url.searchParams.get('members') === 'true'
+        ? { members: [] } : { manager: true, member: url.searchParams.get('member') ?? '', documents: [] } };
+    }
+    if (url.pathname === '/api/agency' && method === 'GET') {
+      return { json: {
+        member: { user_id: 'cf98e001-b31a-4fbc-9eba-31ac9215d439', email: 'agent@example.invalid', role: 'agent', active: true,
+          sender_profile: { name: 'QA Agent', role: 'Insurance producer', agency: 'Shield Assurance', service_area: '', specialties: '',
+            tone: 'Warm, clear and concise', signature: 'QA Agent', approved_claims: '' }, gmail_ai_opt_in: false },
+        members: [], gmail_ai_enabled: false,
+      } };
+    }
     if (url.pathname === '/api/settings/email') {
       if (method === 'POST') {
         this.emailStatus.latestTest = { id: String(body.request_id), createdAt: new Date().toISOString(), delivery: 'Accepted by provider', replyVerified: false };
@@ -152,6 +176,23 @@ export class WorkspaceData {
       }
       return { json: { settings: this.outreachSettings, revision: this.outreachRevision, sender_options: senderOptions([this.outreachSettings.sender_profile]) } };
     }
+    if (url.pathname === '/api/settings/automation/rules' && method === 'GET') return { json: {
+      items: [], selected_rule: null, total: 0, page: Number(url.searchParams.get('page') ?? 0), page_size: 25,
+      members: [], history: [], executions: [], coexistence: 'built-in-priority',
+    } };
+    if (url.pathname === '/api/intelligence/business-research-settings' && method === 'GET') return { json: {
+      settings: { enabled: false, tasks_enabled: false, task_capacity: 5, task_due_days: 3, refresh_days: 30, revision: 1 },
+      sources: [], incomplete_jobs: [], partitions: [],
+    } };
+    if (url.pathname === '/api/intelligence/operations' && method === 'GET') return { json: {
+      settings: { config: { ...DEFAULT_OPPORTUNITY_SETTINGS }, revision: 0 },
+      watches: [], digests: [], searches: [], outcomes: [],
+      scheduler: { configured: false, active: false, last_job_at: null },
+    } };
+    if (url.pathname === '/api/intelligence/sources' && method === 'GET') return { json: {
+      sources: [], can_manage: true, public_search: { fmcsa_configured: false, osha_configured: false }, provider_spend_enabled: false,
+    } };
+    if (url.pathname === '/api/staff-records' && method === 'GET') return { json: { rows: [], more: false } };
     if (url.pathname === '/api/shell') {
       return { json: {
         overdueCount: this.taskRows(new URL('/api/tasks?status=overdue', url)).length,
@@ -163,7 +204,7 @@ export class WorkspaceData {
     if (url.pathname === '/api/agency/assignment') return { json: null };
     if (url.pathname === '/api/agency/time-zone') return { json: { time_zone: this.outreachSettings.timezone } };
     if (url.pathname === '/api/gmail/threads') return { json: { enabled: false } };
-    if (url.pathname === '/api/gmail') return { json: { default_provider: 'resend', connection: null } };
+    if (url.pathname === '/api/gmail') return { json: { default_provider: 'resend', connection: null, review: [] } };
     if (url.pathname === '/api/google-calendar' && method === 'GET') return { json: { connection: null } };
     if (url.pathname === '/api/zoom' && method === 'GET') return { json: { connection: null, configured: false } };
     if (url.pathname === '/api/vehicles') return { json: { options: url.searchParams.has('make')
@@ -341,6 +382,9 @@ export class WorkspaceData {
     }
     if (url.pathname === '/api/record-activity') return { json: [] };
     if (url.pathname === '/api/quote-options' && method === 'GET') return { json: [] };
+    if (url.pathname === '/api/workers-comp' && method === 'GET') return { json: {
+      entries: [], record_name: this.account.full_name, record_address: this.account.address,
+    } };
     if (url.pathname === '/api/clients') return { json: [this.account] };
     if (url.pathname === '/api/clients/directory') {
       const accounts = Array.from({ length: 30 }, (_, index) => ({ ...this.account, id: index === 0 ? this.account.id : `account-${index}`,
@@ -433,11 +477,36 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
     const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !anon || !key) throw new Error('The local Supabase auth configuration is required for browser verification.');
+    const appUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000';
+    if (!['localhost', '127.0.0.1', '::1'].includes(new URL(url).hostname)
+      || !['localhost', '127.0.0.1', '::1'].includes(new URL(appUrl).hostname)) {
+      throw new Error('Browser verification requires a local app and isolated local Supabase database.');
+    }
     const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const email = `crm-browser-${randomUUID()}@example.invalid`;
     const password = `${randomUUID()}${randomUUID()}`;
     const created = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: 'Workspace verification', crm_browser_qa: true } });
     if (created.error || !created.data.user) throw new Error('Unable to create the temporary browser verification account.');
+    const identity = created.data.user;
+    const member = await admin.from('agency_members').insert({
+      user_id: identity.id, email, role: 'agent', active: true,
+      direct_grants: Object.fromEntries(Object.keys(TEAM_PERMISSIONS).map((permission) => [permission, 'agency'])),
+      setup_state: 'accepted',
+    });
+    if (member.error) {
+      await admin.auth.admin.deleteUser(identity.id);
+      throw new Error('Could not grant temporary CRM access for browser verification.');
+    }
+    const clientEmail = `crm-browser-client-${randomUUID()}@example.invalid`;
+    const client = await admin.from('clients').insert({
+      full_name: 'Browser verification account', email: clientEmail, source: 'crm_browser_qa',
+      account_type: 'personal', email_consent: false, sms_consent: false, preferred_channel: 'email',
+    }).select('id').single();
+    if (client.error) {
+      await admin.from('agency_members').delete().eq('user_id', identity.id).eq('role', 'agent');
+      await admin.auth.admin.deleteUser(identity.id);
+      throw new Error('Could not seed the isolated browser verification account.');
+    }
     const cookies: Array<{ name: string; value: string }> = [];
     try {
       const auth = createServerClient(url, anon, { cookies: {
@@ -448,8 +517,20 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
       if (signedIn.error || !signedIn.data.user || !cookies.length) throw new Error('Temporary verification sign-in failed.');
       await use(cookies);
     } finally {
-      const removed = await admin.auth.admin.deleteUser(created.data.user.id);
-      if (removed.error) throw new Error(`Unable to remove browser-verification auth user ${created.data.user.id}: ${removed.error.message}`);
+      const failures: string[] = [];
+      const removedClient = await admin.from('clients').delete().eq('id', client.data.id);
+      if (removedClient.error) failures.push(`client cleanup: ${removedClient.error.message}`);
+      const currentMember = await admin.from('agency_members').select('email,role').eq('user_id', identity.id).maybeSingle();
+      if (currentMember.error) failures.push(`membership lookup: ${currentMember.error.message}`);
+      else if (currentMember.data && (currentMember.data.email !== email || currentMember.data.role !== 'agent')) {
+        failures.push('membership cleanup refused because the disposable user no longer has the expected agent role');
+      } else if (currentMember.data) {
+        const removedMember = await admin.from('agency_members').delete().eq('user_id', identity.id).eq('role', 'agent');
+        if (removedMember.error) failures.push(`membership cleanup: ${removedMember.error.message}`);
+      }
+      const removed = await admin.auth.admin.deleteUser(identity.id);
+      if (removed.error) failures.push(`auth cleanup: ${removed.error.message}`);
+      if (failures.length) throw new Error(`Browser-verification cleanup failed: ${failures.join('; ')}`);
     }
   }, { scope: 'worker' }],
   settingsOwner: async ({ authCookies }, use) => {
@@ -465,9 +546,9 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
       throw new Error('Owner verification requires CRM_LOCAL_SUPABASE_QA_DATABASE=1 and a local DIRECT_URL.');
     }
     const database = new URL(databaseUrl);
-    if (!['localhost', '127.0.0.1', '::1'].includes(database.hostname) || database.port !== '54322'
+    if (!['localhost', '127.0.0.1', '::1'].includes(database.hostname) || !['54322', '55422'].includes(database.port)
       || database.pathname !== '/postgres' || !['postgres:', 'postgresql:'].includes(database.protocol)) {
-      throw new Error('Owner verification requires the isolated local Supabase database on port 54322.');
+      throw new Error('Owner verification requires the isolated local Supabase database on port 54322 or 55422.');
     }
     const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const auth = createServerClient(url, anon, { cookies: { getAll: () => authCookies, setAll: (values) => {
@@ -481,13 +562,23 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
     const identity = verified.data.user;
     if (verified.error || !identity?.email?.startsWith('crm-browser-') || !identity.email.endsWith('@example.invalid')
       || identity.user_metadata.crm_browser_qa !== true) throw new Error('Disposable browser identity was not verified for owner-only Settings.');
-    const existing = await admin.from('agency_members').select('user_id').eq('user_id', identity.id).maybeSingle();
-    if (existing.error) throw new Error('Could not check the disposable account membership.');
-    if (existing.data) throw new Error('Disposable browser account already has an agency membership.');
+    const existing = await admin.from('agency_members').select('email,role').eq('user_id', identity.id).maybeSingle();
+    if (existing.error || existing.data?.email !== identity.email || existing.data.role !== 'agent') {
+      throw new Error('Could not verify the disposable agent membership before owner verification.');
+    }
+    const removedAgent = await admin.from('agency_members').delete().eq('user_id', identity.id).eq('email', identity.email).eq('role', 'agent');
+    if (removedAgent.error) throw new Error('Could not prepare the disposable account for owner-only Settings verification.');
     const membership = await admin.from('agency_members').insert({
       user_id: identity.id, email: identity.email, role: 'owner', active: true,
     });
-    if (membership.error) throw new Error('Could not grant temporary owner access for Settings verification.');
+    if (membership.error) {
+      await admin.from('agency_members').insert({
+        user_id: identity.id, email: identity.email, role: 'agent', active: true,
+        direct_grants: Object.fromEntries(Object.keys(TEAM_PERMISSIONS).map((permission) => [permission, 'agency'])),
+        setup_state: 'accepted',
+      });
+      throw new Error('Could not grant temporary owner access for Settings verification.');
+    }
     try {
       await use();
     } finally {
@@ -511,6 +602,12 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
           await tx.$executeRaw`alter table public.agency_members enable trigger protect_agency_owner_access`;
         });
       } finally { await prisma.$disconnect(); }
+      const restored = await admin.from('agency_members').insert({
+        user_id: identity.id, email: identity.email, role: 'agent', active: true,
+        direct_grants: Object.fromEntries(Object.keys(TEAM_PERMISSIONS).map((permission) => [permission, 'agency'])),
+        setup_state: 'accepted',
+      });
+      if (restored.error) throw new Error('Could not restore the disposable agent membership after owner verification.');
     }
   },
   settingsManager: async ({ authCookies }, use) => {
@@ -531,16 +628,16 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
     const identity = (await auth.auth.getUser()).data.user;
     if (!identity?.email?.startsWith('crm-browser-') || !identity.email.endsWith('@example.invalid')
       || identity.user_metadata.crm_browser_qa !== true) throw new Error('Disposable browser identity was not verified.');
-    const existing = await admin.from('agency_members').select('user_id').eq('user_id', identity.id).maybeSingle();
-    if (existing.error || existing.data) throw new Error('The disposable browser account membership could not be verified.');
-    const membership = await admin.from('agency_members').insert({ user_id: identity.id, email: identity.email, role: 'agent', active: true,
-      direct_grants: Object.fromEntries(Object.keys(TEAM_PERMISSIONS).map((permission) => [permission, 'agency'])), setup_state: 'accepted' });
-    if (membership.error) throw new Error('Could not grant temporary manager access for browser verification.');
-    try { await use(); }
-    finally {
-      const removed = await admin.from('agency_members').delete().eq('user_id', identity.id).eq('role', 'agent');
-      if (removed.error) throw new Error('Could not remove temporary manager access after browser verification.');
+    const existing = await admin.from('agency_members').select('user_id,email,role').eq('user_id', identity.id).maybeSingle();
+    if (existing.error || existing.data?.email !== identity.email || existing.data.role !== 'agent') {
+      throw new Error('The disposable browser account agent membership could not be verified.');
     }
+    const updated = await admin.from('agency_members').update({
+      direct_grants: Object.fromEntries(Object.keys(TEAM_PERMISSIONS).map((permission) => [permission, 'agency'])),
+      setup_state: 'accepted',
+    }).eq('user_id', identity.id).eq('role', 'agent');
+    if (updated.error) throw new Error('Could not grant temporary manager access for browser verification.');
+    await use();
   },
   context: async ({ browser, authCookies, baseURL, storageState }, use) => {
     const context = await browser.newContext({ baseURL, storageState, viewport: { width: 1280, height: 900 }, timezoneId: 'Pacific/Honolulu' });
@@ -552,8 +649,10 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
         context.request.get('/api/clients'),
         context.request.get('/api/clients/directory?q=&filter=all&page=0'),
       ]);
-      expect(smoke.status(), 'Authenticated, read-only task API smoke check').toBe(200);
       const taskCount: unknown = await smoke.json();
+      const taskMessage = isRecord(taskCount) && typeof taskCount.message === 'string'
+        ? taskCount.message : 'Unexpected response shape.';
+      expect(smoke.status(), `Authenticated, read-only task API smoke check: ${taskMessage}`).toBe(200);
       expect(isRecord(taskCount) && typeof taskCount.count === 'number', 'Task count response contract').toBe(true);
       expect(intake.status(), 'Authenticated, read-only intake queue smoke check').toBe(200);
       const queue: unknown = await intake.json();
@@ -594,6 +693,12 @@ export const test = base.extend<{ data: WorkspaceData; settingsOwner: void; sett
 export const managerTest = test.extend({
   context: async ({ settingsManager, context }, use) => {
     void settingsManager;
+    await use(context);
+  },
+});
+export const ownerTest = test.extend({
+  context: async ({ settingsOwner, context }, use) => {
+    void settingsOwner;
     await use(context);
   },
 });

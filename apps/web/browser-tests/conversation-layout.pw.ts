@@ -1,7 +1,28 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
+
+ownerTest('mobile inbox shows either the conversation list or the selected thread', async ({ settingsOwner, page, data }) => {
+  void settingsOwner;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route('**/api/communication/inbox?**', (route) => route.fulfill({ json: { total: 1, conversations: [{
+    key: `lead:${leadId}`, kind: 'lead', client_id: null, lead_id: leadId, name: data.lead.full_name,
+    email: data.lead.email, address: data.lead.email, can_email: true, total: 0, unread: 0,
+  }] } }));
+  await page.goto('/communication');
+  const search = page.getByLabel('Search all conversations');
+  const conversation = page.locator(`[data-conversation-key="lead:${leadId}"]`);
+  await expect(conversation).toBeVisible();
+  await expect(page.getByText('Pick a conversation to read and reply.')).not.toBeVisible();
+  await conversation.click();
+  await expect(search).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to inbox' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to inbox' }).click();
+  await expect(search).toBeVisible();
+  await expect(conversation).toBeVisible();
+});
 
 for (const surface of ['account', 'lead', 'inbox'] as const) {
-  test(`${surface} personal Gmail is visible and routes the main Send action through Gmail`, async ({ page, data }) => {
+  const surfaceTest = surface === 'lead' ? ownerTest : test;
+  surfaceTest(`${surface} personal Gmail is visible and routes the main Send action through Gmail`, async ({ page, data }) => {
     let sent: unknown;
     if (surface === 'account') {
       data.account.email = 'fixture@example.invalid';
@@ -38,7 +59,7 @@ for (const surface of ['account', 'lead', 'inbox'] as const) {
     expect(data.unexpected).toEqual([]);
   });
 
-  test(`${surface} uses chronological, progressively loaded history without scrolling the composer`, async ({ page, data }) => {
+  surfaceTest(`${surface} uses chronological, progressively loaded history without scrolling the composer`, async ({ page, data }) => {
     let rows = Array.from({ length: 170 }, (_, index) => ({
       id: `message-${String(index).padStart(3, '0')}`, channel: 'email', direction: index % 2 ? 'inbound' : 'outbound',
       subject: `Coverage review ${index}`, body: `Message ${index}\nRequested coverage details.\nThank you for the update.`,
@@ -90,7 +111,7 @@ for (const surface of ['account', 'lead', 'inbox'] as const) {
     expect(data.unexpected).toEqual([]);
   });
 
-  test(`${surface} toolbar fits two rows and opens tools above the fixed fields on short mobile screens`, async ({ page, data }) => {
+  surfaceTest(`${surface} toolbar fits two rows and opens tools above the fixed fields on short mobile screens`, async ({ page, data }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.route('**/api/communication/inbox?**', (route) => route.fulfill({ json: { total: 1, conversations: [{
       key: `lead:${leadId}`, kind: 'lead', client_id: null, lead_id: leadId, name: data.lead.full_name,
@@ -163,6 +184,18 @@ for (const surface of ['account', 'lead', 'inbox'] as const) {
   });
 }
 
+test('account actions remain visible beside an open conversation on desktop', async ({ page, data }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/clients/${data.account.id}?tab=communication`);
+  const drawer = page.getByRole('complementary', { name: 'Client conversation' });
+  await expect(drawer.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+  await expect.poll(async () => {
+    const pane = await drawer.boundingBox();
+    const action = await page.getByRole('main').getByRole('button', { name: 'Add asset', exact: true }).boundingBox();
+    return pane && action ? action.x + action.width <= pane.x : false;
+  }).toBe(true);
+});
+
 test('expanded account conversations keep emails readable and provide a larger bounded writing area', async ({ page, data }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.route('**/api/communication-log?**', (route) => route.fulfill({ json: [{
@@ -186,7 +219,8 @@ test('expanded account conversations keep emails readable and provide a larger b
   await expect(composer.getByLabel('Message body', { exact: true })).toHaveValue('Preserve expanded draft.');
 });
 
-test('lead profile keeps the same dark header and selected-tab contrast across sections', async ({ page }) => {
+ownerTest('lead profile keeps the same dark header and selected-tab contrast across sections', async ({ page, settingsOwner }) => {
+  void settingsOwner;
   await page.goto(`/leads?lead=${leadId}`);
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
   const header = drawer.locator('[data-lead-profile-header]');

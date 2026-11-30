@@ -122,6 +122,7 @@ function LeadsPageInner(): JSX.Element {
   const timeZone = agency.timeZone ?? DEFAULT_AGENCY_TIME_ZONE;
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
+  const [leadsLoaded, setLeadsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showNewLead, setShowNewLead] = useState(false);
   const [showIntake, setShowIntake] = useState(searchParams.get('intake') === '1');
@@ -129,18 +130,24 @@ function LeadsPageInner(): JSX.Element {
   const [isCreating, setIsCreating] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [pipelineFilter, setPipelineFilter] = useState<PipelineFilter>('all');
-  const [viewMode, setViewMode] = useState<'queue' | 'board' | 'list'>('board');
+  const requestedView = searchParams.get('view');
+  const [viewMode, setViewMode] = useState<'queue' | 'board' | 'list'>(
+    requestedView === 'queue' || requestedView === 'list' ? requestedView : 'board',
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>('active');
   const outcomeRef = React.useRef<OutcomeFilter>('active');
   outcomeRef.current = outcomeFilter;
   const [stats, setStats] = useState<{ active: number; won: number; lost: number; inactive: number }>({ active: 0, won: 0, lost: 0, inactive: 0 });
+  const [statsLoaded, setStatsLoaded] = useState(false);
   const [listSearch, setListSearch] = useState('');
   const [listSort, setListSort] = useState<{ key: ListSortKey; dir: 'asc' | 'desc' }>({ key: 'created', dir: 'desc' });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkFollowUpAt, setBulkFollowUpAt] = useState('');
   const [leadTasks, setLeadTasks] = useState<LeadTaskRow[]>([]);
+  const [leadTasksLoaded, setLeadTasksLoaded] = useState(false);
+  const [leadTasksError, setLeadTasksError] = useState<string | null>(null);
   const { unreadMessages } = useNotifications();
   const unreadByLead = unreadMessages.byLead;
   useEffect(() => {
@@ -195,10 +202,16 @@ function LeadsPageInner(): JSX.Element {
         workspaceFetch<{ active: number; won: number; lost: number; inactive: number }>('/api/leads/stats'),
       ]);
       setLeadTasks(taskRows);
+      setLeadTasksError(null);
       setStats(counts);
+      setStatsLoaded(true);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Tasks and counts could not be refreshed. What you see may be out of date.');
-    } finally { loadingLeadWork.current = false; }
+      setStatsLoaded(false);
+      setLeadTasksError(failure instanceof Error ? failure.message : 'Tasks and counts could not be refreshed.');
+    } finally {
+      loadingLeadWork.current = false;
+      setLeadTasksLoaded(true);
+    }
   };
 
   // lead_id -> earliest open task due date (board chips)
@@ -444,13 +457,16 @@ function LeadsPageInner(): JSX.Element {
       const statusParam = outcomeRef.current === 'active' ? 'open' : outcomeRef.current;
       const res = await fetch(`/api/leads?owner=me&status=${statusParam}`, { cache: 'no-store' });
       if (!res.ok) {
+        setLeadsLoaded(false);
         setError('Leads could not be loaded. Refresh the page to try again.');
         return;
       }
 
       const data = (await res.json()) as Lead[];
       setLeads(data);
+      setLeadsLoaded(true);
     } catch {
+      setLeadsLoaded(false);
       setError('We could not reach the CRM. Check your internet connection and try again.');
     } finally {
       if (showLoader) {
@@ -626,7 +642,6 @@ function LeadsPageInner(): JSX.Element {
   return (
     <SectionLayout title="Leads">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-cui-muted">Manage open insurance leads and new requests.</p>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/leads/import"
@@ -646,7 +661,7 @@ function LeadsPageInner(): JSX.Element {
         </div>
       </div>
 
-      <div className="mb-4 flex items-center gap-2 text-xs">
+      <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 text-xs [&>button]:shrink-0">
         <button
           type="button"
           onClick={() => setPipelineFilter('all')}
@@ -654,7 +669,7 @@ function LeadsPageInner(): JSX.Element {
             pipelineFilter === 'all' ? 'border-cui-primary-strong bg-cui-primary-strong text-white' : 'border-cui-border bg-white text-cui-text'
           }`}
         >
-          {outcomeFilter === 'active' ? `All Active (${leads.length})` : `All ${outcomeFilter} (${leads.length})`}
+          {outcomeFilter === 'active' ? 'All Active' : `All ${outcomeFilter}`}{!loading && leadsLoaded ? ` (${leads.length})` : ''}
         </button>
         <button
           type="button"
@@ -663,7 +678,7 @@ function LeadsPageInner(): JSX.Element {
             pipelineFilter === 'prospects' ? 'border-cui-primary-strong bg-cui-primary-strong text-white' : 'border-cui-border bg-white text-cui-text'
           }`}
         >
-          Prospects ({prospectCount})
+          Prospects{!loading && leadsLoaded ? ` (${prospectCount})` : ''}
         </button>
         <button
           type="button"
@@ -672,7 +687,7 @@ function LeadsPageInner(): JSX.Element {
             pipelineFilter === 'leads' ? 'border-cui-primary-strong bg-cui-primary-strong text-white' : 'border-cui-border bg-white text-cui-text'
           }`}
         >
-          Leads ({leadCount})
+          Leads{!loading && leadsLoaded ? ` (${leadCount})` : ''}
         </button>
 
         <span className="mx-1 h-5 w-px bg-cui-border" />
@@ -698,7 +713,7 @@ function LeadsPageInner(): JSX.Element {
             className={`rounded border bg-white px-3 py-1.5 font-semibold ${outcomeFilter === key ? selected : idle}`}
             title={`View ${label.toLowerCase()} leads`}
           >
-            {label} ({count})
+            {label}{statsLoaded ? ` (${count})` : ''}
           </button>
         ))}
         <button
@@ -727,7 +742,7 @@ function LeadsPageInner(): JSX.Element {
             }}
             className={`px-3 py-1.5 font-semibold ${viewMode === 'queue' ? 'bg-cui-primary-strong text-white' : 'bg-white text-cui-text'}`}
           >
-            Queue ({queueTasks.length})
+            Queue{leadsLoaded && leadTasksLoaded && !leadTasksError ? ` (${queueTasks.length})` : ''}
           </button>
           <button
             type="button"
@@ -769,7 +784,12 @@ function LeadsPageInner(): JSX.Element {
         </div>
       ) : null}
 
-      {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
+      {error || leadTasksError ? <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cui-danger/30 bg-cui-danger/5 px-3 py-2 text-sm text-cui-danger">
+        {error ? <span>{error}</span> : null}
+        {leadTasksError ? <span>{leadTasksError}</span> : null}
+        {!loading && !leadsLoaded ? <button type="button" className="font-semibold underline" onClick={() => void fetchLeads()}>Retry leads</button> : null}
+        {leadTasksError ? <button type="button" className="font-semibold underline" onClick={() => void fetchLeadTasks()}>Retry tasks</button> : null}
+      </div> : null}
       {notice ? (
         <div role="status" className="mb-3 flex items-start gap-2 rounded-lg border border-cui-success/40 bg-cui-success/10 px-3 py-2 text-sm text-[#2f6b45]">
           <span className="flex-1">{notice}</span>
@@ -777,20 +797,27 @@ function LeadsPageInner(): JSX.Element {
         </div>
       ) : null}
 
-      {loading ? <div className="text-sm text-cui-muted">Loading leads...</div> : null}
+      {loading && viewMode !== 'queue' ? <div role="status" aria-label="Loading leads" className="h-24 rounded-xl border border-cui-border bg-slate-50" /> : null}
 
-      {!loading && viewMode === 'queue' ? (
+      {viewMode === 'queue' ? (
         <>
         <div className="rounded-lg border border-cui-border bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-cui-light bg-cui-light px-4 py-2.5">
             <p className="text-sm font-bold text-cui-text">
               Work Queue <span className="font-normal text-cui-muted">— follow-ups due today or overdue</span>
             </p>
-            <p className="text-xs font-semibold text-cui-muted">{queueTasks.length} to work</p>
+            <p className="text-xs font-semibold text-cui-muted">
+              {leadTasksError ? 'Queue status unavailable' : leadsLoaded && leadTasksLoaded ? `${queueTasks.length} to work` : 'Checking queue'}
+            </p>
           </div>
-          {queueTasks.length === 0 ? (
+          {loading || !leadTasksLoaded ? <div aria-busy="true" className="space-y-3 p-4">
+            <span role="status" className="sr-only">Loading work queue</span>
+            {[0, 1, 2].map((row) => <div key={row} aria-hidden="true" className="h-12 animate-pulse rounded-lg bg-cui-light" />)}
+          </div> : !leadsLoaded ? (
+            <p className="p-6 text-center text-sm text-cui-muted">Lead records could not be loaded, so this queue cannot be verified.</p>
+          ) : queueTasks.length === 0 && !leadTasksError ? (
             <p className="p-6 text-center text-sm text-cui-muted">Queue is clear. Nothing due today — nice work.</p>
-          ) : (
+          ) : queueTasks.length > 0 ? (
             <ul className="divide-y divide-cui-light">
               {queueTasks.map((task) => {
                 const lead = task.related_id ? leadById.get(task.related_id) : undefined;
@@ -831,7 +858,7 @@ function LeadsPageInner(): JSX.Element {
                 );
               })}
             </ul>
-          )}
+          ) : null}
         </div>
         <OpportunityQueue initiallyOpen={searchParams.get('reviews') === '1'} />
         </>
@@ -842,7 +869,7 @@ function LeadsPageInner(): JSX.Element {
           leads={filteredLeads}
           taskDueByLead={taskDueByLead}
           unreadByLead={unreadByLead}
-          terminalCounts={{ won: stats.won, lost: stats.lost, inactive: stats.inactive }}
+          terminalCounts={statsLoaded ? { won: stats.won, lost: stats.lost, inactive: stats.inactive } : undefined}
           onStatusChange={handlePipelineStatusChange}
           onSelectLead={(lead) => openLead(leads.find((candidate) => candidate.id === lead.id) ?? null)}
         />
@@ -943,7 +970,7 @@ function LeadsPageInner(): JSX.Element {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-left text-sm">
+              <table className="w-full min-w-[1050px] table-fixed text-left text-sm">
                 <thead className="border-b border-[#e1e6ea] bg-cui-light text-xs uppercase tracking-wide text-cui-muted">
                   <tr>
                     <th className="w-10 px-4 py-2.5">
@@ -1011,7 +1038,13 @@ function LeadsPageInner(): JSX.Element {
                           />
                         </td>
                         <td className="px-3 py-2.5">
-                          <p className="truncate font-semibold text-cui-primary-strong">{lead.full_name}</p>
+                          <button
+                            type="button"
+                            onClick={(event) => { event.stopPropagation(); openLead(lead); }}
+                            className="block max-w-full truncate text-left font-semibold text-cui-primary-strong"
+                          >
+                            {lead.full_name}
+                          </button>
                           <p className="truncate text-xs text-cui-muted">{lead.line_of_business || 'No line of business'}</p>
                         </td>
                         <td className="px-3 py-2.5">

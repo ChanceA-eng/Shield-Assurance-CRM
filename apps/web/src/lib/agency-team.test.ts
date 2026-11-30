@@ -115,6 +115,20 @@ it('saves profile contact data using the signed-in actor and expected version', 
   });
 });
 
+it('sends an explicit test-account label and version to the authorization function', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json(null));
+  fetcher.mockImplementationOnce(async () => Response.json(true));
+  useFetch(fetcher);
+  const result = await post({ action: 'test-label', user_id: recipient, version: 3, is_test_account: true });
+  expect(result.status).toBe(200);
+  expect(String(fetcher.mock.calls.at(-1)?.[0])).toContain('/rpc/set_team_test_account');
+  expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body))).toEqual({
+    p_actor: actor, p_target: recipient, p_version: 3, p_is_test: true,
+  });
+  fetcher.mockImplementationOnce(async () => Response.json(true));
+  expect((await post({ action: 'test-label', user_id: recipient, version: 3, is_test_account: 'true' })).status).toBe(400);
+});
+
 it('loads contact details only for the selected member through the authorization RPC', async () => {
   const fetcher = vi.fn<typeof fetch>(async (url, init) => {
     expect(String(url)).toContain('/rpc/read_team_contact');

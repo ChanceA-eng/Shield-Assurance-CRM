@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 
 test('task titles and lead queue actions open the exact sequence approval without sending', async ({ page, data }) => {
   const attempt = '168413e9-a6a4-4dff-a8bf-8f8df83dace8';
@@ -123,7 +123,7 @@ test('Inbox pages all conversations and explicitly loads older messages', async 
   await expect(page.getByText('The recent question', { exact: true })).toBeVisible();
 });
 
-test('automation health distinguishes a partial run from the last successful run', async ({ page, settingsOwner }) => {
+ownerTest('automation health distinguishes a partial run from the last successful run', async ({ page, settingsOwner }) => {
   void settingsOwner;
   await page.route('**/api/automation/health', (route) => route.fulfill({ json: { jobs: [{
     job: 'website-intake', last_success_at: '2026-11-01T16:00:00Z',

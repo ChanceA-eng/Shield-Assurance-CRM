@@ -13,7 +13,9 @@ interface DocumentRow {
 interface Member { user_id: string; team_name: string | null; email: string }
 interface UploadTicket { id: string; signed_url: string; content_type: string; confirmation: string }
 
-export default function PersonnelDocuments({ initialMember }: { initialMember?: string }): JSX.Element {
+export default function PersonnelDocuments({ initialMember, fixedMember = false, onDirtyChange }: {
+  initialMember?: string; fixedMember?: boolean; onDirtyChange?: (dirty: boolean) => void;
+}): JSX.Element {
   const [selected, setSelected] = useState(initialMember ?? '');
   const [member, setMember] = useState('');
   const [manager, setManager] = useState(false);
@@ -31,6 +33,11 @@ export default function PersonnelDocuments({ initialMember }: { initialMember?: 
   const fileInput = useRef<HTMLInputElement>(null);
   const { confirmDiscard } = useUnsavedChanges(Boolean(file || pending));
 
+  useEffect(() => {
+    onDirtyChange?.(Boolean(file || pending));
+    return () => onDirtyChange?.(false);
+  }, [file, pending, onDirtyChange]);
+
   const load = useCallback(async (clearError = true) => {
     const sequence = ++loadSequence.current;
     setLoading(true);
@@ -38,7 +45,7 @@ export default function PersonnelDocuments({ initialMember }: { initialMember?: 
       const suffix = selected ? `?member=${encodeURIComponent(selected)}` : '';
       const result = await workspaceFetch<{ manager: boolean; member: string; documents: DocumentRow[] }>(`/api/personnel-documents${suffix}`);
       if (sequence !== loadSequence.current) return;
-      if (result.manager) {
+      if (result.manager && !fixedMember) {
         const list = await workspaceFetch<{ members: Member[] }>('/api/personnel-documents?members=true');
         if (sequence !== loadSequence.current) return;
         setMembers(list.members);
@@ -52,7 +59,7 @@ export default function PersonnelDocuments({ initialMember }: { initialMember?: 
         setError((current) => clearError ? message : [current, message].filter(Boolean).join(' '));
       }
     } finally { if (sequence === loadSequence.current) setLoading(false); }
-  }, [selected]);
+  }, [selected, fixedMember]);
   useEffect(() => { setDocuments([]); void load(); return () => { loadSequence.current++; }; }, [load]);
   const post = <T,>(body: object): Promise<T> => workspaceFetch<T>('/api/personnel-documents', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -88,7 +95,7 @@ export default function PersonnelDocuments({ initialMember }: { initialMember?: 
 
   return <div className="space-y-4">
     <Card><CardHeader>Personnel documents</CardHeader><CardBody className="space-y-4">
-      {manager && <label className="block text-sm font-bold">Team member<select className="crm-input mt-1" value={selected} disabled={busy || Boolean(pending)}
+      {manager && !fixedMember && <label className="block text-sm font-bold">Team member<select className="crm-input mt-1" value={selected} disabled={busy || Boolean(pending)}
         onChange={(event) => {
           if (file && !confirmDiscard()) return;
           setFile(null); setRetain(''); setShared(false); setSelected(event.target.value);
@@ -96,7 +103,7 @@ export default function PersonnelDocuments({ initialMember }: { initialMember?: 
         <option value="">My documents</option>
         {members.map((person) => <option value={person.user_id} key={person.user_id}>{person.team_name ?? person.email}</option>)}
       </select></label>}
-      {loading ? <p className="text-sm text-cui-muted">Loading documents...</p> : null}
+      {loading ? <p className="text-sm text-cui-muted">—</p> : null}
       {error && <p role="alert" className="text-sm text-cui-danger">{error} <button type="button" className="underline" disabled={busy} onClick={() => void load()}>Reload</button></p>}
       {notice && <p role="status" className="text-sm text-cui-success">{notice}</p>}
       {!loading && !documents.length && !error && <p className="text-sm text-cui-muted">No documents available.</p>}

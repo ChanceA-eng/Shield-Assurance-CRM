@@ -189,10 +189,6 @@ async function profileFileAttachments(
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
   if (session.error) return session.error;
-  if (session.teamAccess?.mode === 'restricted' && !hasUnrestrictedConversationAccess(session.teamAccess)) {
-    return json({ message: 'Sending is not available for your current conversation access.' }, 403);
-  }
-
   const supabase = getSupabaseServerClient();
   if (!supabase) return json({ message: 'The CRM database is not connected. Contact your administrator.' }, 503);
 
@@ -231,6 +227,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const clientId = isUuid(payload.client_id) ? payload.client_id : null;
     const leadId = isUuid(payload.lead_id) ? payload.lead_id : null;
     if (!clientId && !leadId) return json({ message: 'Choose the account or lead this message came from.' }, 400);
+    if (session.teamAccess?.mode === 'restricted') {
+      try {
+        await assertTeamRecordSendAccess(supabase, session.user.id, leadId, clientId,
+          'You do not have permission to record a message for this conversation.');
+      } catch (error) { return workspaceApiError(error, 'communication/send-access'); }
+    }
     const { data, error } = await supabase
       .from('communication_log')
       .insert([{

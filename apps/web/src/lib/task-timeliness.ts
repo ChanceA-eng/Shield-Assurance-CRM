@@ -25,7 +25,7 @@ export function taskTimeliness(rows: TimelinessTask[], now = new Date()): TaskTi
     const due = row.due_date === null ? null : Date.parse(row.due_date);
     const completed = row.completed_at === null ? null : Date.parse(row.completed_at);
     if ((due !== null && !Number.isFinite(due)) || (completed !== null && !Number.isFinite(completed))
-      || (row.status === 'completed' && due !== null && completed === null)) { result.unclassified++; continue; }
+      || (row.status === 'completed' && (due === null || completed === null))) { result.unclassified++; continue; }
     if (due !== null && (row.status === 'completed' ? completed !== null && completed > due : now.getTime() > due)) result.overdue++;
     else if (row.status === 'completed') result.on_time++;
     else result.open++;
