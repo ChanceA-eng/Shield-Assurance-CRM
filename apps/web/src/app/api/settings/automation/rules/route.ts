@@ -6,6 +6,7 @@ import { databaseError, workspaceApiError, workspaceBody } from '../../../../../
 import { WorkspaceError } from '../../../../../lib/record-scope';
 import { isUuid } from '../../../../../lib/workspace-validation';
 import { requireTeamPermission } from '../../../../../lib/team-request-access';
+import { listSalesTemplates } from '../../../../../lib/sales-templates';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -53,8 +54,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       if (history.error) throw databaseError(history.error);
       versions = history.data;
     }
+    const templates = (await listSalesTemplates(db)).filter((template) => !template.archived && template.revision > 0)
+      .map(({ id, name, revision }) => ({ id, name, revision }));
     return NextResponse.json({ items: rules.data.map(parseWorkflowRule), selected_rule: selectedRule,
-      total: rules.count, page, page_size: 25, members, executions: executions.data, history: versions, coexistence: 'built-in-priority' },
+      total: rules.count, page, page_size: 25, members, templates, executions: executions.data, history: versions, coexistence: 'built-in-priority' },
     { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (failure) { return workspaceApiError(failure, 'settings/workflow-rules'); }
 }
@@ -75,6 +78,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     let definition;
     try { definition = validateWorkflowDefinition(body.definition); }
     catch (failure) { throw new WorkspaceError(failure instanceof Error ? failure.message : 'Choose valid workflow settings.', 400); }
+    if (definition.action.type === 'send_website_email') {
+      const [id, revision] = definition.action.content.split(':');
+      if (!(await listSalesTemplates(db)).some((template) => template.id === id && template.revision === Number(revision) && !template.archived)) {
+        throw new WorkspaceError('The selected email template changed or was archived. Choose it again.', 409);
+      }
+    }
     const saved = await db.rpc('save_workflow_rule', { p_actor: session.user.id, p_rule: body.rule_id,
       p_expected_revision: body.expected_revision, p_definition: definition });
     if (saved.error) throw databaseError(saved.error);

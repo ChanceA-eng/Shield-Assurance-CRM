@@ -32,6 +32,7 @@ export class WorkspaceData {
   linked = false;
   notes: WorkspaceNote[] = [];
   assets: WorkspaceAsset[] = [];
+  leadTags: Array<{ id: string; tag: string }> = [];
   policies: Array<Record<string, unknown>> = [];
   tasks: WorkspaceTask[] = [];
   arrivals: Arrival[] = [];
@@ -202,7 +203,7 @@ export class WorkspaceData {
     }
     if (url.pathname === '/api/settings/automation/rules' && method === 'GET') return { json: {
       items: [], selected_rule: null, total: 0, page: Number(url.searchParams.get('page') ?? 0), page_size: 25,
-      members: [], history: [], executions: [], coexistence: 'built-in-priority',
+      members: [], templates: [], history: [], executions: [], coexistence: 'built-in-priority',
     } };
     if (url.pathname === '/api/intelligence/business-research-settings' && method === 'GET') return { json: {
       settings: { enabled: false, tasks_enabled: false, task_capacity: 5, task_due_days: 3, refresh_days: 30, revision: 1 },
@@ -420,6 +421,18 @@ export class WorkspaceData {
     }
     if (url.pathname === `/api/leads/${leadId}/conversation` && method === 'GET') {
       return { json: { clientId: this.linked ? this.account.id : null, items: [] } };
+    }
+    if (url.pathname === `/api/leads/${leadId}/tags`) {
+      if (method === 'POST' && typeof body.tag === 'string') {
+        const tag = this.leadTags.find((entry) => entry.tag === body.tag) ?? { id: randomUUID(), tag: body.tag };
+        if (!this.leadTags.includes(tag)) this.leadTags.push(tag);
+        return { json: tag };
+      }
+      if (method === 'DELETE') {
+        this.leadTags = this.leadTags.filter((entry) => entry.id !== body.id);
+        return { json: { ok: true } };
+      }
+      return { json: this.leadTags };
     }
     if (url.pathname === `/api/leads/${leadId}/scheduled-messages` && method === 'GET') return { json: [] };
     if (url.pathname === '/api/communication/scheduled' && method === 'GET') return { json: [] };

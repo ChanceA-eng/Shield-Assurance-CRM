@@ -23,7 +23,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (!job || !jobs.includes(job)) throw new WorkspaceError('Choose a supported automation job.', 400);
     const result = await db.rpc('preview_automation_job', { p_job: job });
     if (result.error) throw databaseError(result.error);
-    return NextResponse.json(result.data, { headers: { 'Cache-Control': 'private, no-store' } });
+    const preview = job === 'custom-workflows' && result.data && typeof result.data === 'object'
+      ? { ...result.data, may_send_email: true } : result.data;
+    return NextResponse.json(preview, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) { return workspaceApiError(error, 'automation/preview'); }
 }
 

@@ -5,15 +5,18 @@ import { enrollLead } from './outreach-engine';
 import { requireMarketingConsent } from './marketing-email';
 import { processWorkflowJobs, runWorkflowAutomation } from './workflow-execution';
 import { WorkspaceError } from './record-scope';
+import { sendWebsiteWorkflowEmail } from './website-workflow-email';
 
 vi.mock('./outreach-engine', () => ({ enrollLead: vi.fn() }));
 vi.mock('./marketing-email', () => ({ requireMarketingConsent: vi.fn() }));
+vi.mock('./website-workflow-email', () => ({ sendWebsiteWorkflowEmail: vi.fn() }));
 const id = 'e9c01a31-1e57-4a26-b3d4-65e5a7b1f88a';
 const rule = 'e9c01a31-1e57-4a26-b3d4-65e5a7b1f88b';
 const definition: CrmWorkflowDefinition = { schema_version: 1, name: 'Enroll future leads', event: 'lead.created', active: true,
   conditions: { sources: [], stages: [], statuses: [], lines: [], assignee: null },
   action: { type: 'enroll_sequence', content: '', delay_minutes: 0, priority: 'medium', assignee: null } };
 let claim: unknown;
+let emailClaim: unknown;
 let counts: unknown;
 let backlogRelease: unknown;
 let failPath: string;
@@ -27,13 +30,14 @@ const db = (): ReturnType<typeof createClient> => createClient('https://db.examp
     if (path === failPath) return new Response(JSON.stringify({ message: 'Persistence unavailable' }), { status: 500 });
     if (path === 'workflow_executions') writes.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
     const result = path === 'release_workflow_backlog' ? backlogRelease
-      : path === 'execute_workflow_internal' ? counts : path === 'claim_workflow_adapter_job' ? claim : path === 'workflow_executions' ? { id } : 0;
+      : path === 'execute_workflow_internal' ? counts : path === 'execute_workflow_record_actions' ? { succeeded: 0, skipped: 0, failed: 0 }
+        : path === 'claim_website_email_workflow' ? emailClaim : path === 'claim_workflow_adapter_job' ? claim : path === 'workflow_executions' ? { id } : 0;
     return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } },
 });
 beforeEach(() => {
   vi.clearAllMocks(); failPath = ''; counts = { succeeded: 2, skipped: 1, failed: 0 };
-  backlogRelease = { released: 2, skipped_stale: 1 }; writes = []; paths = [];
+  backlogRelease = { released: 2, skipped_stale: 1 }; writes = []; paths = []; emailClaim = null;
   claim = { id, rule_id: rule, owner_id: id, definition, context: { lead_id: id, email: ' PERSON@example.invalid ', assignee: null } };
   vi.mocked(requireMarketingConsent).mockResolvedValue(undefined);
   vi.mocked(enrollLead).mockResolvedValue({ drafted: false, enrollment: { id, lead_id: id, status: 'active', current_step: 0,
@@ -100,5 +104,23 @@ describe('guarded custom workflow sequence adapter', () => {
     claim = { id: 'invented' };
     await expect(processWorkflowJobs(db())).rejects.toThrow('Investigate');
     expect(enrollLead).not.toHaveBeenCalled(); expect(requireMarketingConsent).not.toHaveBeenCalled();
+  });
+  it('records an accepted website email against its claimed job', async () => {
+    claim = null;
+    emailClaim = { id, lead_id: id, email: 'person@example.invalid', definition: { ...definition, event: 'website.submitted',
+      action: { type: 'send_website_email', content: 'introduction:1', delay_minutes: 0, priority: 'medium', assignee: null } } };
+    vi.mocked(sendWebsiteWorkflowEmail).mockResolvedValue({ provider_id: 'accepted', communication_id: id });
+    expect(await processWorkflowJobs(db())).toEqual({ succeeded: 3, skipped: 1, failed: 0 });
+    expect(sendWebsiteWorkflowEmail).toHaveBeenCalledWith(expect.anything(), { id, leadId: id, email: 'person@example.invalid', template: 'introduction:1' });
+    expect(writes[0]).toMatchObject({ status: 'succeeded', result: { provider_id: 'accepted', communication_id: id } });
+  });
+  it('records an uncertain provider result as failed without retrying', async () => {
+    claim = null;
+    emailClaim = { id, lead_id: id, email: 'person@example.invalid', definition: { ...definition, event: 'website.submitted',
+      action: { type: 'send_website_email', content: 'introduction:1', delay_minutes: 0, priority: 'medium', assignee: null } } };
+    vi.mocked(sendWebsiteWorkflowEmail).mockRejectedValue(new Error('Acceptance uncertain; do not resend'));
+    expect((await processWorkflowJobs(db())).failed).toBe(1);
+    expect(sendWebsiteWorkflowEmail).toHaveBeenCalledTimes(1);
+    expect(writes[0]).toMatchObject({ status: 'failed', error: 'Acceptance uncertain; do not resend' });
   });
 });

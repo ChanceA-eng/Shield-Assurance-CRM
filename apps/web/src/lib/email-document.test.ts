@@ -59,6 +59,7 @@ describe('email-safe rich documents and layouts', () => {
     const layout = parseEmailRows(rows())!;
     expect(emailRowsHtml(layout, '<p>Personalized</p>')).toContain('<td valign="top" width="50%"');
     expect(emailDesignText('Hello', { ...DEFAULT_EMAIL_DESIGN, rows: layout })).toContain('Get a quote: https://example.test/quote');
+    expect(() => parseEmailRows([{ ...layout[0], columns: [[]] }])).toThrow('Add a Text item');
     expect(() => parseEmailRows([{ ...layout[0], columns: [[block('a', 'body'), block('b', 'body')]] }])).toThrow('exactly one');
     expect(() => parseEmailRows([{ ...layout[0], columns: [[{ ...block('a', 'body'), href: { unsafe: true } }]] }])).toThrow();
     expect(emailPlainText('Hello\n\n-- \nJane', undefined, { signatureRows: layout }))

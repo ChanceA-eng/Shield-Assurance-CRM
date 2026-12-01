@@ -164,6 +164,7 @@ const checks = [
   supabase.from('workflow_rule_versions').select('rule_id,revision,actor_id,definition,recorded_at', { head: true }),
   supabase.from('workflow_events').select('id,event_key,event_type,source_table,source_id,occurred_at,context', { head: true }),
   supabase.from('workflow_executions').select('id,event_id,rule_id,rule_revision,status,backlog_pending,result,error', { head: true }),
+  supabase.from('lead_tags').select('id,lead_id,tag,created_at', { head: true }),
   supabase.rpc('workflow_rule_revision'),
   supabase.rpc('preview_automation_job', { p_job: 'custom-workflows' }),
   supabase.from('events').select('id,title,description,event_time,all_day,status,related_type,related_id,task_id,user_id,meeting_type,duration_minutes,location,calendar_sync,revision,time_zone,google_event_id,google_meet_url,sync_status', { head: true }),

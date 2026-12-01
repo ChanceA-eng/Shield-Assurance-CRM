@@ -590,7 +590,7 @@ function LeadsPageInner(): JSX.Element {
 
     const res = await fetch('/api/leads', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CRM-Lead-Origin': 'manual' },
       body: JSON.stringify(newLead),
     });
 

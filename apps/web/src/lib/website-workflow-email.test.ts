@@ -1,0 +1,93 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createClient } from '@supabase/supabase-js';
+import { DEFAULT_OUTREACH_SENDER, emailPlainText, renderEmailHtml, type EmailRow, type SalesTemplate } from '@crm/shared';
+import { sendResendEmail } from '@crm/shared/resend';
+import { getOutreachSender } from './marketing-profile';
+import { resolveOutboundEmailRecipient } from './message-delivery';
+import { listSalesTemplates } from './sales-templates';
+import { readSharedSignature } from './shared-signature';
+import { sendWebsiteWorkflowEmail } from './website-workflow-email';
+
+vi.mock('@crm/shared/resend', () => ({
+  resendConfiguration: () => ({ from: 'agency@example.invalid', replyTo: 'reply@example.invalid' }),
+  sendResendEmail: vi.fn(),
+}));
+vi.mock('./marketing-profile', () => ({ getOutreachSender: vi.fn() }));
+vi.mock('./message-delivery', () => ({ resolveOutboundEmailRecipient: vi.fn() }));
+vi.mock('./sales-templates', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sales-templates')>();
+  return { ...actual, listSalesTemplates: vi.fn() };
+});
+vi.mock('./shared-signature', () => ({ readSharedSignature: vi.fn() }));
+
+const id = 'e9c01a31-1e57-4a26-b3d4-65e5a7b1f88a';
+const template: SalesTemplate = {
+  id: 'follow_up', name: 'Follow up', category: 'First contact', subject: 'Hello {{contact_name}}',
+  email_body: 'Hello {{contact_name}}', sms_body: 'Hello', revision: 1, archived: false, builtin: false,
+};
+const rows: EmailRow[] = [{ id: 'row', background: '#ffffff', columns: [[{
+  id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 12, border: 0, radius: 4, align: 'left',
+}]] }];
+const job = { id, leadId: id, email: 'person@example.invalid', template: 'follow_up:1' };
+let leadEmail: string;
+let logFails: boolean;
+let logged: unknown;
+const db = () => createClient('https://db.example.invalid', 'test-key', {
+  auth: { persistSession: false, autoRefreshToken: false },
+  global: { fetch: async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith('/leads')) return Response.json({ id, full_name: 'Test Lead', email: leadEmail, business: null, account_id: null, archived_at: null });
+    if (path.endsWith('/marketing_email_consents')) return Response.json({ email: job.email });
+    if (path.endsWith('/communication_log')) {
+      logged = JSON.parse(String(init?.body));
+      return logFails ? Response.json({ message: 'Save unavailable' }, { status: 500 }) : Response.json({ id });
+    }
+    return Response.json({ message: 'Unexpected request' }, { status: 500 });
+  } },
+});
+beforeEach(() => {
+  vi.clearAllMocks(); leadEmail = job.email; logFails = false; logged = null;
+  vi.stubEnv('CRM_WEB_ORIGIN', 'https://crm.example.invalid');
+  vi.stubEnv('EMAIL_POSTAL_ADDRESS', '123 Example Street');
+  vi.stubEnv('EMAIL_UNSUBSCRIBE_SECRET', 'a'.repeat(32));
+  vi.mocked(listSalesTemplates).mockResolvedValue([template]);
+  vi.mocked(getOutreachSender).mockResolvedValue(DEFAULT_OUTREACH_SENDER);
+  vi.mocked(readSharedSignature).mockResolvedValue({ body: '{{agent_name}}\n{{agency_name}}', rows, revision: 1 });
+  vi.mocked(resolveOutboundEmailRecipient).mockResolvedValue({ ok: true, recipient: { to: job.email, leadId: id, clientId: null } });
+  vi.mocked(sendResendEmail).mockResolvedValue({ providerId: 'provider-receipt' });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('website workflow email', () => {
+  it('sends the pinned template with agency signature and unsubscribe in HTML, text and headers', async () => {
+    expect(await sendWebsiteWorkflowEmail(db(), job)).toEqual({ provider_id: 'provider-receipt', communication_id: id });
+    const message = vi.mocked(sendResendEmail).mock.calls[0]![0];
+    expect(message).toMatchObject({ to: job.email, purpose: 'marketing', requestId: `workflow:${id}`,
+      subject: 'Hello Test Lead', signatureRows: rows });
+    expect(message.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+    expect(renderEmailHtml(message.body, message.emailDesign, message)).toContain('/api/email/unsubscribe?token=');
+    expect(emailPlainText(message.body, message.emailDesign, message)).toContain('/api/email/unsubscribe?token=');
+    expect(logged).toMatchObject({ metadata: { delivery_status: 'accepted_by_provider', provider_message_id: 'provider-receipt' } });
+  });
+  it('does not send a changed template or an email that no longer matches the lead', async () => {
+    await expect(sendWebsiteWorkflowEmail(db(), { ...job, template: 'follow_up:2' })).rejects.toThrow('changed');
+    leadEmail = 'different@example.invalid';
+    await expect(sendWebsiteWorkflowEmail(db(), job)).rejects.toThrow('no longer matches');
+    expect(sendResendEmail).not.toHaveBeenCalled();
+  });
+  it('does not send when record or unsubscribe restrictions block the recipient', async () => {
+    vi.mocked(resolveOutboundEmailRecipient).mockResolvedValue({ ok: false, status: 403, code: 'opted_out', message: 'Unsubscribed' });
+    await expect(sendWebsiteWorkflowEmail(db(), job)).rejects.toThrow('Unsubscribed');
+    expect(sendResendEmail).not.toHaveBeenCalled();
+  });
+  it('does not send unresolved template fields', async () => {
+    vi.mocked(listSalesTemplates).mockResolvedValue([{ ...template, email_body: 'Hello {{quote_link}}' }]);
+    await expect(sendWebsiteWorkflowEmail(db(), job)).rejects.toThrow('quote_link');
+    expect(sendResendEmail).not.toHaveBeenCalled();
+  });
+  it('reports an accepted provider receipt when conversation logging fails', async () => {
+    logFails = true;
+    await expect(sendWebsiteWorkflowEmail(db(), job)).rejects.toThrow('accepted by Resend');
+    expect(sendResendEmail).toHaveBeenCalledTimes(1);
+  });
+});

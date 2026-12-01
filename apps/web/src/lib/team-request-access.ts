@@ -222,6 +222,8 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
 
 function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: string, permission: string): boolean {
   return (pathname === '/api/staff-records' && method === 'GET')
+    || (/^\/api\/leads\/[^/]+\/tags$/.test(pathname)
+      && (permission === 'leads.view' && method === 'GET' || permission === 'leads.edit' && ['POST', 'DELETE'].includes(method)))
     || (permission === 'messages.view' && method === 'GET'
       && (pathname === '/api/communication-log' || pathname === '/api/communication/inbox'
         || /^\/api\/leads\/[^/]+\/conversation$/.test(pathname)))

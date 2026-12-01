@@ -20,7 +20,7 @@ Use this endpoint from your public website form to push every submission into CR
 - Quote details: `vin`, `year`, `make`, `model`, `requirements`, `message`
 - Attribution: `source`, `src`, `from`, `utm_source`
 
-All submitted fields are preserved in `form_payload` and request metadata is captured in `form_payload._request`.
+Submitted fields are preserved in `form_payload` and request metadata is captured in `form_payload._request`. The `_intake.channel` field is reserved for the CRM's website-submission marker.
 
 ## Submission identity and retries
 

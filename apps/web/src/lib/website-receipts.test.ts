@@ -9,6 +9,7 @@ import { getApiSession } from './api-auth';
 
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn(), requireApiSession: vi.fn().mockResolvedValue(null) }));
+vi.mock('./automation', () => ({ processLeadStatusChanged: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('./automation-health', () => ({
   trackedAutomation: async (_db: unknown, job: string, run: () => Promise<Record<string, unknown>>) => ({
     job, ...(job === 'website-intake' ? await run() : { status: 'succeeded', summary: {} }),
@@ -17,6 +18,7 @@ vi.mock('./automation-health', () => ({
 
 let calls: Array<{ path: string; body: Record<string, unknown> }>;
 let lookup: (payloads: Record<string, unknown>[]) => Response;
+let write: (path: string, body: Record<string, unknown>) => Response;
 let role: string;
 const teamAccess: { mode: 'restricted'; grants: Record<string, unknown> } = {
   mode: 'restricted', grants: { 'automation.manage': 'agency' },
@@ -32,14 +34,16 @@ function db() {
       calls.push({ path: url.pathname, body });
       if (url.pathname.endsWith('/agency_members')) return json({ user_id: user.id, role, active: true });
       if (url.pathname.endsWith('/website_submission_receipts_for')) return lookup(body.p_payloads as Record<string, unknown>[]);
-      return json({ message: 'Unexpected write after processed submission' }, 500);
+      return write(url.pathname, body);
     } }, auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 beforeEach(() => {
   vi.clearAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
   teamAccess.grants = { 'automation.manage': 'agency' };
-  calls = []; role = 'owner'; lookup = () => json([]); vi.mocked(getSupabaseServerClient).mockReturnValue(db());
+  calls = []; role = 'owner'; lookup = () => json([]);
+  write = () => json({ message: 'Unexpected write after processed submission' }, 500);
+  vi.mocked(getSupabaseServerClient).mockReturnValue(db());
   vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -99,5 +103,47 @@ describe('durable website receipt lookup', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ id, duplicate: true });
     expect(calls).toHaveLength(1);
+  });
+  it('marks new website requests with custom sources as website intake', async () => {
+    write = (path, body) => {
+      if (path.endsWith('/leads') && Array.isArray(body) && body.length === 1) return json({ ...body[0], id: leadId }, 201);
+      if (path.endsWith('/schedule_lead_intake')) return json(true);
+      return json({ message: 'Unexpected database request' }, 500);
+    };
+    const response = await POST(new NextRequest('http://localhost/api/leads', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ full_name: 'Synthetic lead', source: 'Custom campaign', _intake: { detail: 'retained' } }),
+    }));
+    expect(response.status).toBe(201);
+    const inserted = calls.find((call) => call.path.endsWith('/leads'))?.body;
+    expect(inserted).toEqual([expect.objectContaining({
+      source: 'Custom campaign', form_payload: expect.objectContaining({
+        _intake: { detail: 'retained', channel: 'website' },
+      }),
+    })]);
+  });
+  it('marks CRM-created leads as manual even when their source is website', async () => {
+    write = (path, body) => {
+      if (path.endsWith('/leads') && Array.isArray(body) && body.length === 1) return json({ ...body[0], id: leadId }, 201);
+      if (path.endsWith('/schedule_lead_intake')) return json(true);
+      return json({ message: 'Unexpected database request' }, 500);
+    };
+    const response = await POST(new NextRequest('http://localhost/api/leads', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CRM-Lead-Origin': 'manual' },
+      body: JSON.stringify({ full_name: 'Synthetic lead', source: 'website' }),
+    }));
+    expect(response.status).toBe(201);
+    expect(calls.find((call) => call.path.endsWith('/leads'))?.body).toEqual([
+      expect.objectContaining({ form_payload: expect.objectContaining({ _intake: { channel: 'manual' } }) }),
+    ]);
+  });
+  it('does not turn a manually entered duplicate into a website resubmission', async () => {
+    write = (path) => path.endsWith('/leads') ? json({ id: leadId, full_name: 'Existing', status: 'new', form_payload: {} }) : json({}, 500);
+    const response = await POST(new NextRequest('http://localhost/api/leads', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CRM-Lead-Origin': 'manual' },
+      body: JSON.stringify({ full_name: 'Existing', email: 'person@example.invalid' }),
+    }));
+    expect(response.status).toBe(409);
+    expect(calls.some((call) => call.path.endsWith('/apply_website_resubmission'))).toBe(false);
   });
 });

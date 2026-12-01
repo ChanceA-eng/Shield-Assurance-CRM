@@ -12,6 +12,7 @@ import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 interface RuleData {
   items: CrmWorkflowRule[]; selected_rule: CrmWorkflowRule | null; total: number; page: number; page_size: number;
   members: Array<{ user_id: string; email: string; role: string }>;
+  templates: Array<{ id: string; name: string; revision: number }>;
   history: Array<{ revision: number; recorded_at: string }>;
   executions: Array<{ id: string; rule_id: string; rule_revision: number; status: string; finished_at: string | null; error: string | null }>;
 }
@@ -33,11 +34,18 @@ const eventNames: Record<CrmWorkflowDefinition['event'], string> = {
 const actionNames: Record<CrmWorkflowDefinition['action']['type'], string> = {
   create_task: 'Create task', notify: 'Agency notification', create_note: 'Add account or lead note',
   enroll_sequence: 'Enroll in outreach - no first draft', draft_sequence: 'Enroll and draft - manual approval',
+  assign_lead: 'Assign an unassigned lead', update_lead_stage: 'Update lead stage', add_tag: 'Add tag to lead or account',
+  send_website_email: 'Send a template email',
 };
 const control = 'crm-input h-9 max-sm:h-11';
 const button = 'h-9 rounded border border-cui-border px-3 text-sm font-semibold text-cui-primary disabled:opacity-50 max-sm:h-11';
 const listFields = [['sources', 'Sources'], ['stages', 'Pipeline stages'], ['statuses', 'Record statuses'], ['lines', 'Lines of business']] as const;
 const backlogEvents: CrmWorkflowDefinition['event'][] = ['lead.created', 'lead.stage_changed', 'website.submitted'];
+function actionAllowed(type: CrmWorkflowDefinition['action']['type'], event: CrmWorkflowDefinition['event']): boolean {
+  if (type === 'send_website_email') return event === 'website.submitted';
+  return !['enroll_sequence', 'draft_sequence', 'assign_lead', 'update_lead_stage'].includes(type)
+    || backlogEvents.includes(event);
+}
 
 export default function CustomWorkflowSettings({ selection }: { selection?: { rule: string | null; page: string } } = {}): JSX.Element {
   const params = useSearchParams();
@@ -135,7 +143,6 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Backlog could not be queued.'); }
     finally { setBusy(false); }
   };
-  const sequence = draft.action.type === 'enroll_sequence' || draft.action.type === 'draft_sequence';
   const href = (nextPage: number, rule?: string): `/settings?${string}` => `/settings?tab=automation&section=rules&rules=custom&page=${nextPage}${rule ? `&rule=${rule}` : ''}`;
   return <div className="space-y-3">
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
@@ -174,16 +181,15 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
                 onChange={(event) => {
                   const value = CRM_WORKFLOW_EVENTS.find((value) => value === event.target.value);
                   if (!value) return;
-                  edit({ ...draft, event: value, action: sequence && !['lead.created', 'lead.stage_changed', 'website.submitted'].includes(value)
+                  edit({ ...draft, event: value, action: !actionAllowed(draft.action.type, value)
                     ? { type: 'create_task', content: '', delay_minutes: 0, priority: 'medium', assignee: null } : draft.action });
                 }}>{CRM_WORKFLOW_EVENTS.map((value) => <option key={value} value={value}>{eventNames[value]}</option>)}</select></label>
               <label className="text-xs font-semibold text-cui-muted">Then<select className={`${control} mt-1`} value={draft.action.type}
                 onChange={(event) => {
                   const type = CRM_WORKFLOW_ACTIONS.find((type) => type === event.target.value);
-                  if (type) edit({ ...draft, action: { type, content: ['enroll_sequence', 'draft_sequence'].includes(type) ? '' : draft.action.content,
+                  if (type) edit({ ...draft, action: { type, content: '',
                     delay_minutes: 0, priority: 'medium', assignee: null } });
-                }}>{CRM_WORKFLOW_ACTIONS.filter((type) => !['enroll_sequence', 'draft_sequence'].includes(type)
-                  || ['lead.created', 'lead.stage_changed', 'website.submitted'].includes(draft.event))
+                }}>{CRM_WORKFLOW_ACTIONS.filter((type) => actionAllowed(type, draft.event))
                   .map((value) => <option key={value} value={value}>{actionNames[value]}</option>)}</select></label>
             </div>
             <details><summary className="cursor-pointer text-sm font-semibold text-cui-primary">Conditions</summary>
@@ -197,14 +203,35 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
                 </select></label>
               </div>
             </details>
-            {!sequence ? <div className="text-xs text-cui-muted">
-              <label htmlFor="workflow-action-content" className="font-semibold">{draft.action.type === 'create_task' ? 'Task title' : draft.action.type === 'notify' ? 'Notification' : 'Note'}</label>
-              <textarea id="workflow-action-content" aria-describedby="workflow-action-hint" rows={draft.action.type === 'create_task' ? 2 : 3}
+            {['create_task', 'notify', 'create_note', 'add_tag'].includes(draft.action.type) ? <div className="text-xs text-cui-muted">
+              <label htmlFor="workflow-action-content" className="font-semibold">{draft.action.type === 'create_task' ? 'Task title' : draft.action.type === 'notify' ? 'Notification' : draft.action.type === 'add_tag' ? 'Tag' : 'Note'}</label>
+              <textarea id="workflow-action-content" aria-describedby={draft.action.type === 'add_tag' ? undefined : 'workflow-action-hint'} rows={draft.action.type === 'create_task' ? 2 : 3}
                 className="mt-1 block w-full rounded border border-cui-border p-2 text-sm font-normal text-cui-text"
-                maxLength={draft.action.type === 'create_task' ? 240 : draft.action.type === 'notify' ? 500 : 2000} value={draft.action.content}
+                maxLength={draft.action.type === 'create_task' ? 240 : draft.action.type === 'notify' ? 500 : draft.action.type === 'add_tag' ? 100 : 2000} value={draft.action.content}
                 onChange={(event) => edit({ ...draft, action: { ...draft.action, content: event.target.value } })} />
-              <p id="workflow-action-hint" className="mt-1">{'Use {{name}} for the account or lead name.'}</p>
+              {draft.action.type !== 'add_tag' ? <p id="workflow-action-hint" className="mt-1">{'Use {{name}} for the account or lead name.'}</p> : null}
             </div> : null}
+            {draft.action.type === 'assign_lead' ? <label className="block text-xs font-semibold text-cui-muted">Assign to
+              <select className={`${control} mt-1`} value={draft.action.assignee ?? ''}
+                onChange={(event) => edit({ ...draft, action: { ...draft.action, assignee: event.target.value || null } })}>
+                <option value="">Choose a member</option>{data.members.map((member) => <option key={member.user_id} value={member.user_id}>{member.email} ({member.role})</option>)}
+              </select><span className="mt-1 block font-normal">Existing assignments are not changed.</span>
+            </label> : null}
+            {draft.action.type === 'update_lead_stage' ? <label className="block text-xs font-semibold text-cui-muted">Lead stage
+              <select className={`${control} mt-1`} value={draft.action.content}
+                onChange={(event) => edit({ ...draft, action: { ...draft.action, content: event.target.value } })}>
+                <option value="">Choose a stage</option><option value="new">New</option><option value="contacted">Contacted</option><option value="quoted">Quoted</option>
+              </select>
+            </label> : null}
+            {draft.action.type === 'send_website_email' ? <label className="block text-xs font-semibold text-cui-muted">Email template
+              <select className={`${control} mt-1`} value={draft.action.content}
+                onChange={(event) => edit({ ...draft, action: { ...draft.action, content: event.target.value } })}>
+                <option value="">Choose a template</option>
+                {draft.action.content && !data.templates.some((template) => `${template.id}:${template.revision}` === draft.action.content)
+                  ? <option value={draft.action.content}>Template changed - choose it again</option> : null}
+                {data.templates.map((template) => <option key={template.id} value={`${template.id}:${template.revision}`}>{template.name}</option>)}
+              </select><span className="mt-1 block font-normal">Choose a saved template. Uses the agency sender for new website submissions. Unsubscribed and suppressed addresses remain blocked. If the template changes, update the rule.</span>
+            </label> : null}
             {draft.action.type === 'create_task' ? <div className="grid gap-3 sm:grid-cols-3">
               <label className="text-xs font-semibold text-cui-muted">Due after - minutes<input className={`${control} mt-1`} type="number" min={0} max={10080} step={1}
                 value={Number.isNaN(draft.action.delay_minutes) ? '' : draft.action.delay_minutes}
@@ -226,7 +253,7 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
             <button className={button} disabled={busy} onClick={() => void reload()}>Reload saved rule</button>
             {selected ? <span className="text-xs text-cui-muted">Revision {selected.revision}</span> : null}
           </div>
-          {selected && selected.definition.active && backlogEvents.includes(selected.definition.event) ? <section className="space-y-2 rounded border border-cui-border bg-cui-body/20 p-3" aria-label="Existing record backlog">
+          {selected && selected.definition.active && selected.definition.action.type !== 'send_website_email' && backlogEvents.includes(selected.definition.event) ? <section className="space-y-2 rounded border border-cui-border bg-cui-body/20 p-3" aria-label="Existing record backlog">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h3 className="text-sm font-semibold">Existing records</h3>
                 <p className="text-xs text-cui-muted">Future events are automatic. Existing leads and unhandled website submissions require a separate preview and explicit queue action.</p></div>

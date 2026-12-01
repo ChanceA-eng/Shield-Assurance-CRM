@@ -57,6 +57,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
     setNotice('');
   };
   return <div className={`mx-auto ${section === 'sender' ? 'max-w-7xl' : 'max-w-5xl'}`}>
+    {section !== 'sending' ? <div className="mb-4"><AgencySignatureEditor /></div> : null}
     {error ? <div className="mb-3 flex items-center justify-between gap-3">
       <p role="alert" className="text-sm text-cui-danger">{error}</p>
       {settings ? <button type="button" disabled={busy} className="shrink-0 text-sm font-semibold text-cui-primary underline"
@@ -91,7 +92,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
         .finally(() => setBusy(false));
     }}>
       {section !== 'sending' ? <Card><CardHeader>Agency sender profile</CardHeader><CardBody className="py-3">
-        <fieldset disabled={busy} aria-label="Agency sender profile" className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <fieldset disabled={busy} aria-label="Agency sender profile">
           <div className="min-w-0 space-y-3">
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
               {fields.map(([key, label]) => {
@@ -128,25 +129,16 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
               })}
             </div>
             <div>
-              <label htmlFor="agency-sender-signature" className="block text-xs font-semibold text-cui-muted">Legacy sender signature</label>
+              <label htmlFor="agency-sender-signature" className="block text-xs font-semibold text-cui-muted">Fallback signature (used when no agency or personal signature is set)</label>
               <textarea id="agency-sender-signature" required rows={3} maxLength={1000} value={settings.sender_profile.signature}
                 onChange={(event) => updateSender('signature', event.target.value)} className={multiline} />
             </div>
-            <details className="rounded border border-cui-border">
-              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-cui-text">
-                Approved agency claims {settings.sender_profile.approved_claims.trim() ? '(configured)' : '(none)'}
-              </summary>
-              <div className="border-t border-cui-border px-3 pb-3 pt-2">
+            <div>
                 <label htmlFor="agency-sender-claims" className="text-xs font-semibold text-cui-muted">Approved agency claims (no unverified promises)</label>
                 <textarea id="agency-sender-claims" rows={3} maxLength={1000} value={settings.sender_profile.approved_claims}
                   onChange={(event) => updateSender('approved_claims', event.target.value)} className={multiline} />
-              </div>
-            </details>
+            </div>
           </div>
-          <aside aria-label="Signature preview" className="min-w-0 self-start rounded border border-cui-primary/20 bg-cui-primary/5 p-3">
-            <h3 className="text-xs font-semibold text-cui-muted">Signature preview</h3>
-            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-cui-text">{settings.sender_profile.signature}</p>
-          </aside>
         </fieldset>
       </CardBody></Card> : null}
       {section !== 'sender' ? <Card><CardBody className="py-3">
@@ -179,6 +171,5 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
         </fieldset>
       </CardBody></Card> : <div className="flex justify-end"><button disabled={busy} className="h-9 rounded bg-cui-primary px-4 text-sm font-semibold text-white disabled:opacity-60 max-sm:h-11">{busy ? 'Saving...' : 'Save settings'}</button></div>}
     </form>}
-    {section !== 'sending' ? <div className="mt-4"><AgencySignatureEditor /></div> : null}
   </div>;
 }

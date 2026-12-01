@@ -98,7 +98,7 @@ begin
     values('Workflow due reminder','reminder','open',clock_timestamp()-interval '5 seconds','lead',target) returning id into reminder;
   before_count:=(select count(*) from interactions where lead_id=target);
   result:=preview_automation_job('custom-workflows');
-  if (result->>'records')::integer<1 or result->>'may_send_email'<>'false'
+  if (result->>'records')::integer<1 or result->>'may_send_email'<>'true'
     or (result->>'workflow_revision')::bigint<>workflow_rule_revision()
     or exists(select 1 from workflow_events where source_id=reminder) then raise exception 'Preview missed due events or executed work'; end if;
   emitted:=emit_workflow_due_events();

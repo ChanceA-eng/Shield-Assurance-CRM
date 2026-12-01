@@ -7,7 +7,7 @@ import { scheduleIntakeTask, isWarmSource } from '../../../lib/intake-task';
 import { applyResubmission } from '../../../lib/resubmission';
 import { websiteSubmissionReceipts } from '../../../lib/website-receipts';
 import { databaseError, workspaceBody, workspaceApiError, friendlyErrorMessage } from '../../../lib/workspace-api';
-import { isUuid } from '../../../lib/workspace-validation';
+import { isRecord, isUuid } from '../../../lib/workspace-validation';
 import { WorkspaceError } from '../../../lib/record-scope';
 import { describeLeadArchive, parseLeadArchiveResults } from '../../../lib/lead-archive';
 import { leadContactRestrictions } from '../../../lib/message-delivery';
@@ -193,6 +193,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     'General Request';
   const details = normalizeText(payload.details) ?? normalizeText(payload.vehicleDetails) ?? normalizeText(payload.message);
 
+  const manualEntry = request.headers.get('X-CRM-Lead-Origin') === 'manual';
   const insertData = {
     full_name: fullName,
     phone: normalizeText(payload.phone),
@@ -207,9 +208,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     details,
     bundles: normalizeBundles(payload.bundles),
     line_of_business: lineOfBusiness,
-    source: normalizeText(payload.source) ?? 'website',
+    source: normalizeText(payload.source) ?? (manualEntry ? 'manual' : 'website'),
     status: normalizeStatus(payload.status),
-    form_payload: payload,
+    form_payload: { ...payload, _intake: { ...(isRecord(payload._intake) ? payload._intake : {}), channel: manualEntry ? 'manual' : 'website' } },
   };
 
   try {
@@ -258,6 +259,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   if (existing) {
+    if (manualEntry) return jsonWithCors(request, { message: 'A lead with this email or phone already exists.' }, { status: 409 });
     try {
       const applied = await applyResubmission(supabase, existing, payload, {
         fullName, email, phone: normalizeText(payload.phone),

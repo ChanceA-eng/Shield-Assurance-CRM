@@ -57,7 +57,8 @@ export default function AutomationHealth({ active = true }: { active?: boolean }
     finally { setBusy(false); }
   };
   const run = async (): Promise<void> => {
-    if (!preview || !window.confirm(`Run ${jobNames.find(([id]) => id === preview.job)?.[1] ?? preview.job}?${preview.may_send_email
+    if (!preview || !window.confirm(`Run ${jobNames.find(([id]) => id === preview.job)?.[1] ?? preview.job}?${preview.job === 'custom-workflows'
+      ? ' May update records, draft outreach, and send eligible website-submission emails using the agency sender.' : preview.may_send_email
       ? ' Eligible outreach may use AI and send authorized email.' : preview.may_use_ai
         ? ' May enroll consented leads and draft with AI. Manual approval is required; this job sends no email.'
         : preview.job === 'custom-workflows' ? ' May update internal work or enroll consented leads. This job sends no email.'
@@ -93,7 +94,8 @@ export default function AutomationHealth({ active = true }: { active?: boolean }
         {jobNames.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select><button disabled={busy} onClick={() => void inspect()} className="h-9 rounded border border-cui-border px-3 text-sm font-semibold text-cui-primary max-sm:h-11">Preview</button></div>
       {preview ? <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">{preview.records} records to inspect. {preview.may_send_email ? 'May draft with AI and send authorized email.'
+        <p className="text-sm">{preview.records} records to inspect. {preview.job === 'custom-workflows' ? 'May update records, draft outreach, and send eligible website-submission emails.'
+          : preview.may_send_email ? 'May draft with AI and send authorized email.'
           : preview.may_use_ai ? 'May draft with AI; manual approval required. No email sent by this job.'
             : preview.job === 'custom-workflows' ? 'May update internal work or enroll consented leads; no email or AI.' : 'Internal work only; no email or AI.'}</p>
         <button disabled={busy} onClick={() => void run()} className="h-9 rounded bg-cui-primary px-3 text-sm font-semibold text-white max-sm:h-11">Run this job</button>

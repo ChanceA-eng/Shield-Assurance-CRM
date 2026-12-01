@@ -91,6 +91,7 @@ routes(['/leads/[id]/draft-outreach'], { POST: permission('messages.send') });
 routes(['/leads/[id]/enrich'], { POST: permission('leads.edit') });
 routes(['/leads/[id]/prospecting-cadence'], { GET: permission('campaigns.view'), POST: permission('campaigns.send'), PATCH: permission('campaigns.send') });
 routes(['/leads/[id]/status'], { PATCH: permission('leads.edit') });
+routes(['/leads/[id]/tags'], { GET: permission('leads.view'), POST: permission('leads.edit'), DELETE: permission('leads.edit') });
 routes(['/leads/[id]/workspace'], { GET: permission('leads.view'), POST: handler('records') });
 routes(['/learning/blocks/create', '/learning/blocks/delete', '/learning/blocks/update',
   '/learning/courses/create', '/learning/courses/delete', '/learning/courses/import/contractor-liability-master', '/learning/courses/update',

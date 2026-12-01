@@ -181,7 +181,8 @@ export function parseEmailRows(value: unknown): EmailRow[] | undefined {
       }
     }
   }
-  if (bodies !== 1) throw new Error('Keep exactly one message body block so each email includes its personalized message.');
+  if (bodies === 0) throw new Error('Add a Text item for the message before saving.');
+  if (bodies > 1) throw new Error('Keep exactly one message body block so each email includes its personalized message.');
   return (value as EmailRow[]).map((row) => ({
     id: row.id, background: row.background, ...(row.signature ? { signature: true as const } : {}), columns: row.columns.map((column) => column.map((block) => ({
       id: block.id, type: block.type, color: block.color, background: block.background,

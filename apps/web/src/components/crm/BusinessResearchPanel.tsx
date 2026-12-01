@@ -108,7 +108,7 @@ export default function BusinessResearchPanel({ businessId, target, place }: { b
             const parts = googleAddressParts(google.address);
             setBusy(true); setError('');
             void workspaceFetch<{ id: string }>('/api/leads', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CRM-Lead-Origin': 'manual' },
               body: JSON.stringify({ full_name: google.name, business: google.name, phone: google.phone ?? undefined, state: parts.state ?? undefined,
                 zip: parts.zip ?? undefined, details: [google.address, google.website, google.maps_url].filter(Boolean).join('\n'),
                 source: 'Lead Finder', line_of_business: 'Commercial' }),

@@ -36,6 +36,7 @@ import ConversationReplyControl from '../../components/crm/ConversationReplyCont
 import ContactPreferenceControl from '../../components/crm/ContactPreferenceControl';
 import ProspectingCadence from '../../components/crm/ProspectingCadence';
 import IntakeRequestDialog from '../../components/crm/IntakeRequestDialog';
+import LeadTags from './LeadTags';
 
 export interface WorkspaceLead {
   id: string;
@@ -1397,6 +1398,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
                 <div><span className="font-semibold text-cui-muted">Account:</span> {clientId ? 'Linked' : 'Not linked'}</div>
               </div>
               <LeadAccountLink leadId={lead.id} onLinked={onAccountLinked} />
+              <LeadTags key={lead.id} leadId={lead.id} />
               <ContactPreferenceControl type="lead" id={lead.id} onValue={setDoNotContact} onSaved={onChanged} />
               <ProspectingCadence
                 key={`prospecting:${lead.id}`}

@@ -12,6 +12,7 @@ import EmailTextEditor from './EmailTextEditor';
 
 type BlockType = Exclude<EmailBlock['type'], 'body'>;
 type FixedBlock = 'brand' | 'heading' | 'image' | 'button' | 'body';
+type LayoutHistory = { design: EmailDesign | undefined; body?: string };
 const blocks: Array<{ type: BlockType; label: string; icon: typeof Type }> = [
   { type: 'text', label: 'Text', icon: Type },
   { type: 'image', label: 'Image', icon: Image },
@@ -51,8 +52,8 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
   const [signatureBusy, setSignatureBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [history, setHistory] = useState<Array<EmailDesign | undefined>>([]);
-  const [future, setFuture] = useState<Array<EmailDesign | undefined>>([]);
+  const [history, setHistory] = useState<LayoutHistory[]>([]);
+  const [future, setFuture] = useState<LayoutHistory[]>([]);
   const rows = template.email_design?.rows ?? seedRows;
   const design = template.email_design;
   const fixed = Boolean(design && !design.rows);
@@ -81,10 +82,10 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
     return () => observer.disconnect();
   }, [template.email_body, mobile, preview, fixed, smallView, rows]);
 
-  const changeRows = (next: EmailRow[]): void => {
+  const changeRows = (next: EmailRow[], removeBody = false): void => {
     const value = current.current;
-    setHistory((values) => [...values.slice(-29), value.email_design]); setFuture([]);
-    onChange({ ...value, email_design: { ...(value.email_design ?? DEFAULT_EMAIL_DESIGN), rows: next } });
+    setHistory((values) => [...values.slice(-29), { design: value.email_design, ...(removeBody ? { body: value.email_body } : {}) }]); setFuture([]);
+    onChange({ ...value, ...(removeBody ? { email_body: '' } : {}), email_design: { ...(value.email_design ?? DEFAULT_EMAIL_DESIGN), rows: next } });
   };
   const changeBlock = (patch: Partial<EmailBlock>): void => {
     if (!selectedBlock) return;
@@ -92,9 +93,18 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
       column.map((block) => block.id === selectedBlock ? { ...block, ...patch } : block)) })));
   };
   const deleteBlock = (id: string): void => {
-    if (disabled || !rows.some((item) => item.columns.some((column) => column.some((block) => block.id === id && block.type !== 'body')))) return;
-    changeRows(rows.map((item) => ({ ...item, columns: item.columns.map((column) => column.filter((block) => block.id !== id)) })));
+    const block = rows.flatMap((item) => item.columns.flat()).find((item) => item.id === id);
+    if (disabled || !block) return;
+    changeRows(rows.map((item) => ({ ...item, columns: item.columns.map((column) => column.filter((value) => value.id !== id)) })), block.type === 'body');
     setSelectedBlock(null);
+  };
+  const deleteRow = (id: string): void => {
+    const target = rows.find((item) => item.id === id);
+    if (disabled || !target) return;
+    const next = rows.filter((item) => item.id !== id);
+    changeRows(next.length ? next : [{ id: crypto.randomUUID(), background: '#ffffff', columns: [[]] }],
+      target.columns.flat().some((item) => item.type === 'body'));
+    setSelectedBlock(null); setSelectedRow(null); setTargetColumn(0);
   };
   const addBlock = (type: BlockType, rowId = row.id, column = columnIndex, position?: number): void => {
     if (disabled) return;
@@ -102,12 +112,15 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
     if (!target || !target.columns[column] || target.columns[column].length >= 15) {
       setError('Choose a column with fewer than 15 items.'); return;
     }
-    const created = newEmailBlock(type);
+    const needsBody = type === 'text' && !rows.some((item) => item.columns.some((values) => values.some((value) => value.type === 'body')));
+    if (needsBody && target.signature) { setError('Add message text outside the signature.'); return; }
+    const created = newEmailBlock(needsBody ? 'body' : type);
     changeRows(rows.map((item) => item.id === rowId ? { ...item, columns: item.columns.map((value, index) => {
       if (index !== column) return value;
       const next = [...value]; next.splice(position ?? next.length, 0, created); return next;
     }) } : item));
     setSelectedRow(rowId); setTargetColumn(column); setSelectedBlock(created.id); setPanel('content'); setError('');
+    if (needsBody) requestAnimationFrame(() => bodyElement.current?.focus());
   };
   const moveBlock = (id: string, rowId: string, column: number, position?: number): void => {
     if (disabled) return;
@@ -198,13 +211,15 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
       {!fixed ? <div role="group" aria-label="Layout history" className="ml-auto hidden gap-1 lg:flex">
         <button type="button" className="crm-button" aria-label="Undo layout" title="Undo layout" disabled={disabled || !history.length} onClick={() => {
           if (!history.length) return;
-          setFuture((values) => [current.current.email_design, ...values]);
-          onChange({ ...current.current, email_design: history[history.length - 1] }); setHistory((values) => values.slice(0, -1));
+          const previous = history[history.length - 1]!;
+          setFuture((values) => [{ design: current.current.email_design, ...(previous.body !== undefined ? { body: current.current.email_body } : {}) }, ...values]);
+          onChange({ ...current.current, email_design: previous.design, ...(previous.body !== undefined ? { email_body: previous.body } : {}) }); setHistory((values) => values.slice(0, -1));
         }}><Undo2 size={16} /></button>
         <button type="button" className="crm-button" aria-label="Redo layout" title="Redo layout" disabled={disabled || !future.length} onClick={() => {
           if (!future.length) return;
-          setHistory((values) => [...values, current.current.email_design]);
-          onChange({ ...current.current, email_design: future[0] }); setFuture((values) => values.slice(1));
+          const next = future[0]!;
+          setHistory((values) => [...values, { design: current.current.email_design, ...(next.body !== undefined ? { body: current.current.email_body } : {}) }]);
+          onChange({ ...current.current, email_design: next.design, ...(next.body !== undefined ? { email_body: next.body } : {}) }); setFuture((values) => values.slice(1));
         }}><Redo2 size={16} /></button>
       </div> : null}
       <div role="group" aria-label="Builder panel" className="lg:hidden">
@@ -221,13 +236,15 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
           {!fixed ? <>
             <button type="button" className="crm-button" disabled={disabled || !history.length} onClick={() => {
               if (!history.length) return;
-              setFuture((values) => [current.current.email_design, ...values]);
-              onChange({ ...current.current, email_design: history[history.length - 1] }); setHistory((values) => values.slice(0, -1));
+              const previous = history[history.length - 1]!;
+              setFuture((values) => [{ design: current.current.email_design, ...(previous.body !== undefined ? { body: current.current.email_body } : {}) }, ...values]);
+              onChange({ ...current.current, email_design: previous.design, ...(previous.body !== undefined ? { email_body: previous.body } : {}) }); setHistory((values) => values.slice(0, -1));
             }}>Undo layout</button>
             <button type="button" className="crm-button" disabled={disabled || !future.length} onClick={() => {
               if (!future.length) return;
-              setHistory((values) => [...values, current.current.email_design]);
-              onChange({ ...current.current, email_design: future[0] }); setFuture((values) => values.slice(1));
+              const next = future[0]!;
+              setHistory((values) => [...values, { design: current.current.email_design, ...(next.body !== undefined ? { body: current.current.email_body } : {}) }]);
+              onChange({ ...current.current, email_design: next.design, ...(next.body !== undefined ? { email_body: next.body } : {}) }); setFuture((values) => values.slice(1));
             }}>Redo layout</button>
           </> : null}
         </div>
@@ -260,7 +277,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
           </> : <label className="block text-xs font-semibold">Email background
             <input type="color" className="mt-1 block" value={design?.background_color ?? DEFAULT_EMAIL_DESIGN.background_color}
               onChange={(event) => {
-                const value = current.current; setHistory((values) => [...values.slice(-29), value.email_design]); setFuture([]);
+                const value = current.current; setHistory((values) => [...values.slice(-29), { design: value.email_design }]); setFuture([]);
                 onChange({ ...value, email_design: { ...(value.email_design ?? DEFAULT_EMAIL_DESIGN), rows, background_color: event.target.value } });
               }} /></label>}</> : fixed && design ? fixedBlock ? <>
             <button type="button" className="text-sm font-semibold text-cui-primary" onClick={() => setFixedBlock(null)}>← All content</button>
@@ -313,7 +330,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
               <EmailImageUpload key={blockLocation.block.id} endpoint={signatureWorkspace ? '/api/account/signature-image' : undefined} onBusy={onUpload} onUploaded={(url) => {
                 const value = current.current;
                 const existing = value.email_design?.rows ?? seedRows;
-                setHistory((values) => [...values.slice(-29), value.email_design]); setFuture([]);
+                setHistory((values) => [...values.slice(-29), { design: value.email_design }]); setFuture([]);
                 onChange({ ...value, email_design: { ...(value.email_design ?? DEFAULT_EMAIL_DESIGN), rows: existing.map((item) => ({
                   ...item, columns: item.columns.map((column) => column.map((block) => block.id === blockLocation.block.id ? { ...block, url } : block)),
                 })) } });
@@ -322,8 +339,8 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
             </> : null}
             {blockLocation.block.type === 'button' ? <label className="block text-xs font-semibold">Button text<input className="crm-input mt-1" maxLength={100} value={blockLocation.block.text ?? ''} onChange={(event) => changeBlock({ text: event.target.value })} /></label> : null}
             {blockLocation.block.type === 'button' || blockLocation.block.type === 'image' ? <label className="block text-xs font-semibold">Link<input className="crm-input mt-1" maxLength={2000} placeholder="https://, mailto:, tel:" value={blockLocation.block.href ?? ''} onChange={(event) => changeBlock({ href: event.target.value })} /></label> : null}
-            <details>
-              <summary className="cursor-pointer text-sm font-semibold">Style</summary>
+            <div>
+              <h4 className="text-sm font-semibold">Style</h4>
               <div className="mt-2 grid grid-cols-2 gap-3">
                 {(['color', 'background'] as const).map((field) => <label key={field} className="text-xs capitalize">{field}<input type="color" className="block" value={blockLocation.block[field]} onChange={(event) => changeBlock({ [field]: event.target.value })} /></label>)}
                 {([['padding', 60], ['border', 8], ['radius', 40]] as const).map(([field, max]) => <label key={field} className="text-xs capitalize">{field} (px)<input type="number" className="crm-input" min={0} max={max} value={blockLocation.block[field]} onChange={(event) => changeBlock({ [field]: Number(event.target.value) })} /></label>)}
@@ -331,7 +348,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
                   const align = event.target.value; if (align === 'left' || align === 'center' || align === 'right') changeBlock({ align });
                 }}><option>left</option><option>center</option><option>right</option></select></label>
               </div>
-            </details>
+            </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="crm-button" disabled={blockLocation.position === 0} onClick={() => moveBlock(blockLocation.block.id, blockLocation.row.id, blockLocation.column, blockLocation.position - 1)}>Move up</button>
               <button type="button" className="crm-button" disabled={blockLocation.position === blockLocation.row.columns[blockLocation.column].length - 1} onClick={() => moveBlock(blockLocation.block.id, blockLocation.row.id, blockLocation.column, blockLocation.position + 2)}>Move down</button>
@@ -350,6 +367,8 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
             </select></label>
           </> : <>
             <h3 className="text-sm font-semibold">Add content</h3>
+            {!rows.some((item) => item.columns.some((column) => column.some((value) => value.type === 'body'))) ?
+              <p className="text-xs text-cui-danger">Add Text to write {signatureWorkspace ? 'the signature' : 'the message'} before saving.</p> : null}
             {!signatureWorkspace ? <p className="text-xs text-cui-muted">Drag content onto the email, or click to add it to the selected column. Drag an item’s handle to reorder it.</p> : null}
             {tags}
             <div className="grid grid-cols-2 gap-2">{blocks.map(({ type, label, icon: Icon }) =>
@@ -372,8 +391,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
               const [rowId, column] = event.target.value.split(':'); setSelectedRow(rowId); setTargetColumn(Number(column));
             }}>{rows.flatMap((item, index) => item.columns.map((_, column) =>
               <option key={`${item.id}:${column}`} value={`${item.id}:${column}`}>Row {index + 1}, column {column + 1}</option>))}</select></label>
-            <details><summary className="cursor-pointer text-sm font-semibold">Selected row</summary>
-              <div className="mt-2 flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
                 <label className="text-xs">Background <input type="color" value={row.background} onChange={(event) =>
                   changeRows(rows.map((item) => item.id === row.id ? { ...item, background: event.target.value } : item))} /></label>
                 <button type="button" className="crm-button" disabled={rows.indexOf(row) === 0} onClick={() => {
@@ -382,11 +400,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
                 <button type="button" className="crm-button" disabled={rows.indexOf(row) === rows.length - 1} onClick={() => {
                   const next = [...rows], index = next.indexOf(row); next.splice(index, 1); next.splice(index + 1, 0, row); changeRows(next);
                 }}>Move row down</button>
-                <button type="button" className="crm-button-danger" disabled={row.columns.flat().some((item) => item.type === 'body')} onClick={() => {
-                  changeRows(rows.filter((item) => item.id !== row.id)); setSelectedRow(null); setTargetColumn(0);
-                }}>Delete row</button>
-              </div>
-            </details>
+            </div>
           </>}
         </fieldset>
       </aside>
@@ -425,7 +439,17 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
             setDragging(false); setDropTarget(null);
           }}
           style={{ width: mobile ? 360 : 600, maxWidth: '100%', background: design?.background_color ?? '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}>
-          {rows.map((item, rowIndex) => <div key={item.id} className="flex" style={{ background: item.background }}>
+          {rows.map((item, rowIndex) => <div key={item.id} role="group" aria-label={`Row ${rowIndex + 1}`} tabIndex={0}
+            className={`relative flex ${selectedRow === item.id && !selectedBlock ? 'outline outline-2 outline-cui-primary' : ''}`}
+            onFocus={(event) => { if (event.target === event.currentTarget) { setSelectedRow(item.id); setSelectedBlock(null); } }}
+            onKeyDown={(event) => {
+              if (event.target === event.currentTarget && (event.key === 'Delete' || event.key === 'Backspace')) {
+                event.preventDefault(); event.stopPropagation(); deleteRow(item.id);
+              }
+            }} style={{ background: item.background }}>
+            {selectedRow === item.id && !selectedBlock ? <button type="button" aria-label={`Delete row ${rowIndex + 1}`}
+              title="Delete row" disabled={disabled} className="absolute right-1 top-1 z-20 rounded border border-cui-border bg-cui-panel p-1 text-cui-danger"
+              onClick={(event) => { event.stopPropagation(); deleteRow(item.id); }}><Trash2 size={16} /></button> : null}
             {item.columns.map((column, index) => <div key={index} aria-label={`Row ${rowIndex + 1} column ${index + 1}`}
               className={`min-w-0 flex-1 ${dragging ? 'outline outline-1 outline-dashed outline-cui-primary' : ''}`}
               onDragOver={(event) => {
@@ -444,8 +468,18 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
                 setDragging(false); setDropTarget(null);
               }} onClick={() => { setSelectedRow(item.id); setTargetColumn(index); }}>
               {column.length === 0 ? <button type="button" className="min-h-16 w-full border border-dashed border-cui-border text-xs text-cui-muted"
+                onKeyDown={(event) => {
+                  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); event.stopPropagation(); deleteRow(item.id); }
+                }}
                 onClick={() => { setSelectedBlock(null); setSelectedRow(item.id); setTargetColumn(index); }}>Drop content here</button> : null}
               {column.map((itemBlock, position) => <div key={itemBlock.id} data-email-block-position={position}
+                tabIndex={0} role="group" aria-label={itemBlock.type === 'body' ? 'Message' : itemBlock.type}
+                onFocus={(event) => { if (event.target === event.currentTarget) selectBlock(itemBlock.id, item.id, index); }}
+                onKeyDown={(event) => {
+                  if (event.target === event.currentTarget && (event.key === 'Delete' || event.key === 'Backspace')) {
+                    event.preventDefault(); event.stopPropagation(); deleteBlock(itemBlock.id);
+                  }
+                }}
                 onClick={(event) => { event.stopPropagation(); selectBlock(itemBlock.id, item.id, index); }}
                 className={`group relative cursor-pointer ${selectedBlock === itemBlock.id ? 'outline outline-2 outline-cui-primary' : 'hover:outline hover:outline-1 hover:outline-cui-primary'}`}
                 style={{ padding: itemBlock.padding, textAlign: itemBlock.align, color: itemBlock.color, background: itemBlock.background,
@@ -462,7 +496,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
                 {itemBlock.type === 'button' ? <span className="inline-block px-5 py-3 font-bold" style={{ color: itemBlock.color, background: itemBlock.background, borderRadius: itemBlock.radius }}>{itemBlock.text}</span> : null}
                 {itemBlock.type === 'divider' ? <hr style={{ border: 0, borderTop: `1px solid ${itemBlock.color}` }} /> : null}
                 {itemBlock.type === 'spacer' ? <div style={{ height: 16 }} /> : null}
-                {itemBlock.type !== 'body' && selectedBlock === itemBlock.id ? <button type="button" aria-label={`Delete ${itemBlock.type}`}
+                {selectedBlock === itemBlock.id ? <button type="button" aria-label={`Delete ${itemBlock.type === 'body' ? 'message' : itemBlock.type}`}
                   title="Delete" disabled={disabled}
                   className="absolute right-1 top-1 z-10 rounded border border-cui-border bg-cui-panel p-1 text-cui-danger"
                   onClick={(event) => { event.stopPropagation(); deleteBlock(itemBlock.id); }}><Trash2 size={16} /></button> : null}

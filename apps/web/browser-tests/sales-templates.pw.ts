@@ -18,6 +18,59 @@ ownerTest('builds and saves the agency signature in the canvas', async ({ page, 
   await expect(canvas.getByLabel('Row 2 column 2')).toBeVisible();
 });
 
+ownerTest('removes and replaces signature text and rows without losing keyboard editing', async ({ page, data }) => {
+  await page.goto('/settings?tab=automation&section=sender');
+  const canvas = page.getByLabel('Editable email canvas');
+  const tools = page.getByRole('complementary', { name: 'Email builder tools' });
+  const body = canvas.getByLabel('Signature text');
+  await body.focus();
+  await body.press('Control+End');
+  await body.press('Backspace');
+  await expect(body).toHaveValue('{{agent_name}}\n{{agent_role}}\n{{agency_name}');
+  await canvas.getByRole('button', { name: 'Delete message' }).click();
+  await expect(body).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo layout' }).click();
+  await expect(body).toHaveValue('{{agent_name}}\n{{agent_role}}\n{{agency_name}');
+  await page.getByRole('button', { name: 'Redo layout' }).click();
+  await tools.getByRole('button', { name: 'Text', exact: true }).click();
+  await body.fill('Signed by {{agent_name}}');
+  await tools.getByRole('button', { name: /All content/ }).click();
+  await tools.getByRole('button', { name: '2 columns' }).click();
+  await canvas.getByRole('group', { name: 'Row 2', exact: true }).focus();
+  await page.keyboard.press('Delete');
+  await expect(canvas.getByLabel('Row 2 column 1')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save signature' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Agency signature saved.' })).toBeVisible();
+  expect(data.sharedSignature?.body).toBe('Signed by {{agent_name}}');
+  await page.reload();
+  await expect(body).toHaveValue('Signed by {{agent_name}}');
+});
+
+test('removes and replaces the template message with the keyboard', async ({ page }) => {
+  let template = structuredClone(SALES_TEMPLATES.find((item) => item.id === 'introduction')!);
+  await page.route('**/api/sales-templates', (route) => {
+    if (route.request().method() === 'PATCH') {
+      template = { ...route.request().postDataJSON(), revision: template.revision + 1 };
+      return route.fulfill({ json: template });
+    }
+    return route.fulfill({ json: { templates: [template], canManage: true, canArchive: true } });
+  });
+  await page.goto('/templates');
+  await page.getByRole('button', { name: /Agent introduction - touch 1/ }).click();
+  const dialog = page.getByRole('dialog');
+  const canvas = dialog.getByLabel('Editable email canvas');
+  await canvas.getByRole('group', { name: 'Message', exact: true }).focus();
+  await page.keyboard.press('Backspace');
+  await expect(canvas.getByLabel('Email body')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Save template' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Add a Text item');
+  await dialog.getByRole('complementary', { name: 'Email builder tools' }).getByRole('button', { name: 'Text', exact: true }).click();
+  await canvas.getByLabel('Email body').fill('Hello {{contact_name}}');
+  await dialog.getByRole('button', { name: 'Save template' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Saved in CRM');
+  expect(template.email_body).toBe('Hello {{contact_name}}');
+});
+
 test('Content Studio keeps the editor preview and actions available while saving a reusable layout', async ({ page }) => {
   let template = structuredClone(SALES_TEMPLATES.find((item) => item.id === 'introduction')!);
   let templates = [template];

@@ -43,6 +43,23 @@ describe('strict custom workflow contract', () => {
     expect(() => validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, content: 'Send now' } })).toThrow('text');
     expect(() => validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, assignee: member } })).toThrow('only');
   });
+  it('validates lead assignment, active stages and tags without changing existing definitions', () => {
+    const action = { delay_minutes: 0, priority: 'medium', assignee: member, content: '', type: 'assign_lead' };
+    expect(validateWorkflowDefinition({ ...workflowDefinition, action }).action.assignee).toBe(member);
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, assignee: null } })).toThrow('member');
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, event: 'policy.changed', action })).toThrow('Lead');
+    expect(validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, type: 'update_lead_stage', content: 'contacted', assignee: null } }).action.content).toBe('contacted');
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, type: 'update_lead_stage', content: 'won', assignee: null } })).toThrow('stage');
+    expect(validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, type: 'add_tag', content: ' Website ', assignee: null } }).action.content).toBe('Website');
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, type: 'add_tag', content: 'x'.repeat(101), assignee: null } })).toThrow('100');
+  });
+  it('limits automatic template email to website submissions and a pinned template revision', () => {
+    const action = { type: 'send_website_email', content: 'introduction:1', delay_minutes: 0, priority: 'medium', assignee: null };
+    expect(validateWorkflowDefinition({ ...workflowDefinition, event: 'website.submitted', action }).action).toEqual(action);
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, action })).toThrow('website');
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, event: 'website.submitted', action: { ...action, content: 'introduction' } })).toThrow('template');
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, event: 'website.submitted', action: { ...action, content: 'introduction:0' } })).toThrow('template');
+  });
   it.each([['create_task', 240], ['notify', 500], ['create_note', 2000]] as const)('tests exact text limits for %s', (type, max) => {
     const action = { type, content: 'x'.repeat(max), delay_minutes: 0, priority: 'medium', assignee: null };
     expect(validateWorkflowDefinition({ ...workflowDefinition, action }).action.content).toHaveLength(max);

@@ -125,7 +125,7 @@ test('shared sender settings live in owner Settings and remain accessible at mob
   await expect(page.getByLabel('Producer name', { exact: true })).toHaveJSProperty('tagName', 'INPUT');
   await expect(page.getByLabel('Job title', { exact: true })).toHaveJSProperty('tagName', 'SELECT');
   await expect(page.getByLabel('Job title', { exact: true }).getByRole('option', { name: 'Account manager', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('group', { name: 'Agency sender profile', exact: true }).locator('textarea:visible')).toHaveCount(2);
+  await expect(page.getByRole('group', { name: 'Agency sender profile', exact: true }).locator('textarea:visible')).toHaveCount(3);
   await expect(page.getByLabel('Specialties', { exact: true })).toHaveValue('Commercial\nPersonal');
   await page.getByLabel('Producer name', { exact: true }).fill('Taylor');
   await page.getByLabel('Job title', { exact: true }).selectOption({ label: 'Account manager' });
@@ -136,9 +136,8 @@ test('shared sender settings live in owner Settings and remain accessible at mob
   expect(data.accountProfile.role).toBe('agent');
   await page.getByLabel('Job title', { exact: true }).selectOption({ label: 'Other / custom title' });
   await page.getByLabel('Custom job title', { exact: true }).fill('Licensed commercial producer');
-  await page.getByRole('textbox', { name: 'Signature', exact: true }).fill('Taylor\nShield Assurance');
+  await page.getByLabel('Fallback signature (used when no agency or personal signature is set)').fill('Taylor\nShield Assurance');
   await page.getByLabel('Writing style', { exact: true }).fill('Warm, clear and concise.');
-  await expect(page.getByRole('complementary', { name: 'Signature preview', exact: true })).toContainText('Taylor\nShield Assurance');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -160,7 +159,7 @@ test('shared sender settings live in owner Settings and remain accessible at mob
   await page.getByRole('button', { name: 'Reload saved settings', exact: true }).click();
   await expect(page.getByLabel('Agency', { exact: true })).toHaveValue('Shield Assurance');
   await expect(page.getByRole('tabpanel').getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Signature', exact: true })).toHaveValue('Taylor\nShield Assurance');
+  await expect(page.getByLabel('Fallback signature (used when no agency or personal signature is set)')).toHaveValue('Taylor\nShield Assurance');
   await expect(page.getByLabel('Specialties', { exact: true })).toHaveValue('Commercial\nPersonal');
   await page.getByLabel('Specialties', { exact: true }).fill('Commercial, personal');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
