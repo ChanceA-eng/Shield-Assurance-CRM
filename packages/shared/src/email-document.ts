@@ -26,6 +26,12 @@ export interface EmailRow {
   id: string;
   columns: EmailBlock[][];
   background: string;
+  /** Marks rows inserted from the sender's signature so sending does not append it a second time. */
+  signature?: true;
+}
+
+export function hasSignatureRow(rows: EmailRow[] | undefined): boolean {
+  return Boolean(rows?.some((row) => row.signature && row.columns.some((column) => column.length > 0)));
 }
 
 export function emailContentKey(value: unknown): string {
@@ -155,7 +161,7 @@ export function parseEmailRows(value: unknown): EmailRow[] | undefined {
   const id = (v: unknown): boolean => typeof v === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(v) && !ids.has(v) && !!ids.add(v);
   let bodies = 0;
   for (const row of value) {
-    if (!record(row) || !allowed(row, ['id', 'columns', 'background']) || !id(row.id) || !emailColor(row.background)
+    if (!record(row) || !allowed(row, ['id', 'columns', 'background', 'signature']) || (row.signature !== undefined && row.signature !== true) || !id(row.id) || !emailColor(row.background)
       || !Array.isArray(row.columns) || row.columns.length < 1 || row.columns.length > 3) throw new Error('Choose a valid row with 1–3 columns.');
     for (const column of row.columns) {
       if (!Array.isArray(column) || column.length > 15) throw new Error('Use up to 15 blocks per column.');
@@ -169,7 +175,7 @@ export function parseEmailRows(value: unknown): EmailRow[] | undefined {
         if (block.href !== undefined && typeof block.href !== 'string') throw new Error('Enter a valid block destination.');
         for (const field of ['url', 'alt', 'text']) if (block[field] !== undefined && typeof block[field] !== 'string') throw new Error('Block labels and image addresses must be text.');
         if (block.type === 'text' && !parseEmailDocument(block.document)) throw new Error('Add text to the block.');
-        if (block.type === 'image' && (!https(block.url) || typeof block.alt !== 'string' || !block.alt.trim() || block.alt.length > 200)) throw new Error('Upload an image and describe it.');
+        if (block.type === 'image' && (!https(block.url) || (block.alt !== undefined && (typeof block.alt !== 'string' || block.alt.length > 200)))) throw new Error('Upload an image to add it to the email.');
         if (block.href && !emailLink(block.href)) throw new Error('Enter a valid HTTPS, email, or telephone link.');
         if (block.type === 'button' && (!emailLink(block.href) || typeof block.text !== 'string' || !block.text.trim() || block.text.length > 100)) throw new Error('Add a button label and destination.');
       }
@@ -177,7 +183,7 @@ export function parseEmailRows(value: unknown): EmailRow[] | undefined {
   }
   if (bodies !== 1) throw new Error('Keep exactly one message body block so each email includes its personalized message.');
   return (value as EmailRow[]).map((row) => ({
-    id: row.id, background: row.background, columns: row.columns.map((column) => column.map((block) => ({
+    id: row.id, background: row.background, ...(row.signature ? { signature: true as const } : {}), columns: row.columns.map((column) => column.map((block) => ({
       id: block.id, type: block.type, color: block.color, background: block.background,
       padding: block.padding, border: block.border, radius: block.radius, align: block.align,
       ...(block.document ? { document: parseEmailDocument(block.document) } : {}),
@@ -198,7 +204,7 @@ export function emailRowsHtml(rows: EmailRow[], bodyHtml: string): string {
         if (block.type === 'text' && block.document) content = emailDocumentHtml(block.document);
         if (block.type === 'button') content = `<a href="${emailEscape(block.href!)}" style="display:inline-block;padding:12px 20px;color:${block.color};background:${block.background};border-radius:${block.radius}px;text-decoration:none;font-weight:bold">${emailEscape(block.text!)}</a>`;
         if (block.type === 'image') {
-          content = `<img src="${emailEscape(block.url!)}" alt="${emailEscape(block.alt!)}" width="${Math.floor(600 / row.columns.length)}" style="display:block;width:100%;height:auto;border:0;border-radius:${block.radius}px">`;
+          content = `<img src="${emailEscape(block.url!)}" alt="${emailEscape(block.alt ?? '')}" width="${Math.floor(600 / row.columns.length)}" style="display:block;width:100%;height:auto;border:0;border-radius:${block.radius}px">`;
           if (block.href) content = `<a href="${emailEscape(block.href)}">${content}</a>`;
         }
         if (block.type === 'divider') content = `<hr style="border:0;border-top:1px solid ${block.color}">`;
@@ -213,7 +219,7 @@ export function emailRowsText(rows: EmailRow[], body: string): string {
     if (block.type === 'body') return body;
     if (block.type === 'text' && block.document) return emailDocumentText(block.document);
     if (block.type === 'button') return `${block.text}: ${block.href}`;
-    if (block.type === 'image') return block.href ? `${block.alt}: ${block.href}` : block.alt;
+    if (block.type === 'image') return block.href ? `${block.alt ? `${block.alt}: ` : ''}${block.href}` : block.alt ?? '';
     return '';
   }))).filter(Boolean).join('\n\n');
 }

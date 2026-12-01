@@ -34,7 +34,7 @@ export default function AutomationWorkspace({ section: requestedSection, active 
       {id === 'sequences' ? <><BuiltInAutomationSettings sequences /><AgencyOutreachSettings section="sending" /></> : null}
       {id === 'sender' ? <AgencyOutreachSettings section="sender" /> : null}
       {id === 'runs' ? <AutomationHealth active={active && section === 'runs'} /> : null}
-      {id === 'templates' ? <SalesTemplateSettings /> : null}
+      {id === 'templates' ? <SalesTemplateSettings showChooser /> : null}
     </div>)}
   </div>;
 }

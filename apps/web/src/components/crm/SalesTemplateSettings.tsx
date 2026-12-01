@@ -1,16 +1,17 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import { MoreHorizontal, X } from 'lucide-react';
 import { SALES_CATEGORIES, SALES_FIELDS, SALES_TEMPLATES, renderSalesTemplate, salesTemplateErrors, type SalesTemplate } from '@crm/shared';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardHeader, CardBody } from '../ui/Card';
-import EmailDesignEditor from './EmailDesignEditor';
-import EmailDesignPreview from './EmailDesignPreview';
+import TemplateCanvasEditor from './TemplateCanvasEditor';
+import TemplateSendPanel from './TemplateSendPanel';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 
 const control = 'crm-input mt-1';
 type TagTarget = 'subject' | 'email_body' | 'sms_body';
-export default function SalesTemplateSettings(): JSX.Element {
+export default function SalesTemplateSettings({ showChooser = false }: { showChooser?: boolean }): JSX.Element {
   const [rows, setRows] = useState<SalesTemplate[]>([]);
   const [selected, setSelected] = useState<SalesTemplate | null>(null);
   const [canManage, setCanManage] = useState(false), [busy, setBusy] = useState(false);
@@ -18,6 +19,10 @@ export default function SalesTemplateSettings(): JSX.Element {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [baseline, setBaseline] = useState('');
+  const [search, setSearch] = useState('');
+  const [channel, setChannel] = useState<'email' | 'sms'>('email');
+  const [sending, setSending] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
   const [tagTarget, setTagTarget] = useState<TagTarget>('email_body');
   const fields = useRef<Partial<Record<TagTarget, HTMLInputElement | HTMLTextAreaElement | null>>>({});
   const selections = useRef<Partial<Record<TagTarget, { start: number; end: number }>>>({});
@@ -32,7 +37,7 @@ export default function SalesTemplateSettings(): JSX.Element {
   const choose = (template: SalesTemplate | null): void => {
     if (dirty && !window.confirm('Discard unsaved template changes?')) return;
     setSelected(template); setBaseline(JSON.stringify(template)); setError(''); setNotice('');
-    setTagTarget('email_body'); selections.current = {};
+    setChannel('email'); setSending(false); setTagTarget('email_body'); selections.current = {};
   };
   const rememberSelection = (target: TagTarget, element: HTMLInputElement | HTMLTextAreaElement): void => {
     if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); focusFrame.current = null; }
@@ -59,20 +64,24 @@ export default function SalesTemplateSettings(): JSX.Element {
   const sampleFacts = {
     contact_name: 'Contact name', agent_name: 'Agent name', agency_name: 'Your agency',
   };
-  const preview = selected ? renderSalesTemplate(selected, 'email', sampleFacts) : null;
   const smsPreview = selected ? renderSalesTemplate(selected, 'sms', sampleFacts) : null;
-  return <Card><CardHeader>Sales templates</CardHeader><CardBody>
+  const visibleRows = rows.filter((row) => `${row.name} ${row.category}`.toLowerCase().includes(search.toLowerCase()));
+  const channelControl = <div role="group" aria-label="Template channel" className="crm-tabs">
+    <button type="button" className="crm-tab px-2" aria-pressed={channel === 'email'} onClick={() => { setChannel('email'); setTagTarget('email_body'); }}>Email</button>
+    <button type="button" className="crm-tab px-2" aria-pressed={channel === 'sms'} onClick={() => { setChannel('sms'); setTagTarget('sms_body'); }}>Text</button>
+  </div>;
+  return <Card><CardHeader>Template library</CardHeader><CardBody>
     <div className="space-y-3">
       {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
       {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
       <div className="flex flex-wrap gap-3">
-        <label className="min-w-0 flex-1 text-xs font-semibold">Saved CRM templates
+        {showChooser ? <label className="min-w-0 flex-1 text-xs font-semibold">Saved CRM templates
           <select aria-label="Saved CRM templates" className={control} disabled={busy || uploading} value={selected?.id ?? ''}
             onChange={(event) => choose(rows.find((row) => row.id === event.target.value) ?? null)}>
             <option value="">Choose a template</option>
             {rows.map((row) => <option key={row.id} value={row.id}>{row.name}{row.archived ? ' (archived)' : ''}</option>)}
           </select>
-        </label>
+        </label> : null}
         {canManage ? <button type="button" disabled={busy || uploading} className="self-end rounded border border-cui-primary px-3 py-2 text-sm text-cui-primary"
           onClick={() => choose({ id: `custom_${crypto.randomUUID().replace(/-/g, '')}`, name: '', category: 'First contact',
             subject: '', email_body: '', sms_body: '', archived: false, revision: 0, builtin: false })}>New template</button> : null}
@@ -82,16 +91,46 @@ export default function SalesTemplateSettings(): JSX.Element {
         }}>Reload saved templates</button>
       </div>
       {!canManage ? <p className="text-xs text-cui-muted">Editing shared templates requires the reusable content editing permission.</p> : null}
-      <Dialog.Root open={Boolean(selected)} onOpenChange={(open) => { if (!open && !busy && !uploading) choose(null); }}>
+      <label className="block text-xs font-semibold">Search templates
+        <input className={control} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name or category" />
+      </label>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {visibleRows.map((row) => <button key={row.id} type="button" className="rounded border border-cui-border p-3 text-left hover:bg-cui-light"
+          disabled={busy || uploading} onClick={() => choose(row)}>
+          <span className="block text-sm font-semibold">{row.name}</span>
+          <span className="text-xs text-cui-muted">{row.category}{row.archived ? ' · Archived' : ''}</span>
+        </button>)}
+      </div>
+      {!visibleRows.length ? <p className="text-sm text-cui-muted">No templates match your search.</p> : null}
+      <Dialog.Root open={Boolean(selected)} onOpenChange={(open) => { if (!open && !busy && !uploading && !sendBusy) choose(null); }}>
       {selected ? <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-slate-950/60" />
         <Dialog.Content className="crm-shell fixed inset-2 z-[101] flex flex-col overflow-hidden rounded-lg border border-cui-border bg-cui-panel text-cui-text shadow-panel sm:inset-6">
-        <div className="flex items-start justify-between gap-3 border-b border-cui-border p-4">
-          <div><Dialog.Title className="text-lg font-bold">{selected.name || 'New template'}</Dialog.Title>
-            <Dialog.Description className="text-sm text-cui-muted">Edit the template and review its preview before saving.</Dialog.Description></div>
-          <button type="button" className="crm-button" disabled={busy || uploading} onClick={() => choose(null)} aria-label="Close template editor">Close</button>
+        <div className="flex items-center gap-2 border-b border-cui-border px-3 py-2">
+          <div className="min-w-0 flex-1 sm:max-w-xs"><Dialog.Title className="sr-only">{selected.name || 'New template'}</Dialog.Title>
+            <label className="sr-only" htmlFor="studio-template-name">Template name</label>
+            <input id="studio-template-name" aria-label="Template name" className="crm-input font-semibold" placeholder="Template name" maxLength={150}
+              disabled={busy || uploading || !canManage} value={selected.name} onChange={(event) => setSelected({ ...selected, name: event.target.value })} />
+            <Dialog.Description className="text-xs text-cui-muted">{dirty ? 'Unsaved changes' : selected.revision === 0 && !selected.builtin ? 'New template' : 'Saved template'}</Dialog.Description></div>
+          <div className="ml-auto flex items-center gap-2">
+            {canManage ? <details className="relative">
+              <summary className="crm-button cursor-pointer list-none" aria-label="More template actions" title="More template actions"><MoreHorizontal size={16} /></summary>
+              <div className="absolute right-0 top-full z-10 mt-1 rounded border border-cui-border bg-cui-panel p-1 shadow-panel">
+              <button type="button" disabled={busy || uploading} className="crm-button whitespace-nowrap" onClick={(event) => {
+              setSelected({ ...selected, id: `custom_${crypto.randomUUID().replace(/-/g, '')}`, name: `${selected.name.slice(0, 145)} copy`,
+                revision: 0, builtin: false, archived: false });
+              setBaseline(''); setError(''); setNotice('');
+              event.currentTarget.closest('details')?.removeAttribute('open');
+            }}>Duplicate</button></div></details> : null}
+            {channel === 'email' && !sending ? <button type="button" className="crm-button" disabled={busy || uploading}
+              onClick={() => setSending(true)}>Send</button> : null}
+            {canManage && !sending ? <button type="submit" form="sales-template-editor" aria-label="Save template" disabled={busy || uploading} className="crm-button crm-button-primary">{busy ? 'Saving...' : 'Save'}</button> : null}
+            <button type="button" className="crm-button" disabled={busy || uploading || sendBusy} onClick={() => choose(null)} aria-label="Close template editor" title="Close template editor"><X size={16} /></button>
+          </div>
         </div>
-        <form onSubmit={(event) => {
+        {error ? <p role="alert" className="border-b border-cui-border px-4 py-2 text-sm text-cui-danger">{error}</p> : null}
+        {notice ? <p role="status" className="border-b border-cui-border px-4 py-2 text-sm text-green-800">{notice}</p> : null}
+        {sending ? <TemplateSendPanel template={selected} saved={rows.find((item) => item.id === selected.id)} onClose={() => setSending(false)} onBusy={setSendBusy} /> : <form onSubmit={(event) => {
         event.preventDefault();
         if (busy || uploading || !canManage) return;
         const errors = salesTemplateErrors(selected);
@@ -102,58 +141,49 @@ export default function SalesTemplateSettings(): JSX.Element {
           setSelected(saved); setBaseline(JSON.stringify(saved)); await load(); setNotice(`Saved in CRM - version ${saved.revision}.`);
         }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Template could not be saved.'))
           .finally(() => setBusy(false));
-      }} className="min-h-0 flex-1 overflow-y-auto p-4">
-        {error ? <p role="alert" className="mb-3 text-sm text-cui-danger">{error}</p> : null}
-        {notice ? <p role="status" className="mb-3 text-sm text-green-800">{notice}</p> : null}
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-        <fieldset disabled={busy || uploading || !canManage} className="min-w-0 space-y-3">
-          <label className="block text-xs font-semibold">Template name<input required maxLength={150} className={control} value={selected.name}
-            onChange={(event) => setSelected({ ...selected, name: event.target.value })} /></label>
-          <label className="block text-xs font-semibold">Sales category<select className={control} value={selected.category}
-            onChange={(event) => { const category = SALES_CATEGORIES.find((value) => value === event.target.value); if (category) setSelected({ ...selected, category }); }}>
-            {SALES_CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>
-          <label className="block text-xs font-semibold">Email subject<input required maxLength={1000} className={control} value={selected.subject}
-            ref={(element) => { fields.current.subject = element; }} onFocus={(event) => rememberSelection('subject', event.currentTarget)}
-            onSelect={(event) => rememberSelection('subject', event.currentTarget)}
-            onBlur={(event) => rememberSelection('subject', event.currentTarget)}
-            onChange={(event) => setSelected({ ...selected, subject: event.target.value })} /></label>
-          <label className="block text-xs font-semibold">Email body<textarea required rows={7} maxLength={10000} className={control} value={selected.email_body}
-            ref={(element) => { fields.current.email_body = element; }} onFocus={(event) => rememberSelection('email_body', event.currentTarget)}
-            onSelect={(event) => rememberSelection('email_body', event.currentTarget)}
-            onBlur={(event) => rememberSelection('email_body', event.currentTarget)}
-            onChange={(event) => setSelected({ ...selected, email_body: event.target.value })} /></label>
-          <EmailDesignEditor key={selected.id} value={selected.email_design} onBannerUpload={setUploading}
-            onChange={(email_design) => setSelected((current) => current?.id === selected.id ? { ...current, email_design } : current)} />
-          <label className="block text-xs font-semibold">Short SMS version<textarea required rows={3} maxLength={1000} className={control} value={selected.sms_body}
-            ref={(element) => { fields.current.sms_body = element; }} onFocus={(event) => rememberSelection('sms_body', event.currentTarget)}
-            onSelect={(event) => rememberSelection('sms_body', event.currentTarget)}
-            onBlur={(event) => rememberSelection('sms_body', event.currentTarget)}
-            onChange={(event) => setSelected({ ...selected, sms_body: event.target.value })} /></label>
-          <label className="block text-xs font-semibold">Insert tag into {tagTarget === 'subject' ? 'email subject' : tagTarget === 'sms_body' ? 'SMS' : 'email body'}
+      }} id="sales-template-editor" className="flex min-h-0 flex-1 flex-col">
+        {channel === 'email' ? <TemplateCanvasEditor key={selected.id} template={selected} channelControl={channelControl}
+          disabled={busy || uploading || !canManage} onUpload={setUploading}
+          onChange={(next) => setSelected((current) => current?.id === next.id ? next : current)}
+          bodyRef={(element) => { fields.current.email_body = element; }}
+          onBodySelection={(element) => rememberSelection('email_body', element)}
+          tags={<label className="block text-xs font-semibold">Insert tag into {tagTarget === 'subject' ? 'email subject' : 'message'}
             <select aria-label="Insert merge field" className="crm-input mt-1" value="" onChange={(event) => insertTag(event.target.value)}>
-              <option value="">Choose a tag</option>{SALES_FIELDS.map((field) => <option key={field} value={field}>{field.replace(/_/g, ' ')}</option>)}</select></label>
-          <label className="flex gap-2 text-sm"><input type="checkbox" checked={selected.archived}
-            disabled={!canArchive && !rows.find((row) => row.id === selected.id)?.archived}
-            onChange={(event) => setSelected({ ...selected, archived: event.target.checked })} />Archived (hidden from composers)</label>
-          <div className="flex gap-3">
-            <button type="submit" className="rounded bg-cui-primary px-3 py-2 text-sm font-semibold text-white">{busy ? 'Saving...' : 'Save template'}</button>
+              <option value="">Choose a tag</option>{SALES_FIELDS.map((field) => <option key={field} value={field}>{field.replace(/_/g, ' ')}</option>)}</select></label>}
+          settings={<>
+            <label className="block text-xs font-semibold">Email subject<input maxLength={1000} className={control} value={selected.subject}
+              ref={(element) => { fields.current.subject = element; }} onFocus={(event) => rememberSelection('subject', event.currentTarget)}
+              onSelect={(event) => rememberSelection('subject', event.currentTarget)} onBlur={(event) => rememberSelection('subject', event.currentTarget)}
+              onChange={(event) => setSelected({ ...selected, subject: event.target.value })} /></label>
+            <label className="block text-xs font-semibold">Sales category<select className={control} value={selected.category}
+              onChange={(event) => { const category = SALES_CATEGORIES.find((value) => value === event.target.value); if (category) setSelected({ ...selected, category }); }}>
+              {SALES_CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>
+            <label className="flex gap-2 text-sm"><input type="checkbox" checked={selected.archived}
+              disabled={!canArchive && !rows.find((row) => row.id === selected.id)?.archived}
+              onChange={(event) => setSelected({ ...selected, archived: event.target.checked })} />Archived (hidden from composers)</label>
             {selected.builtin ? <button type="button" className="text-sm text-cui-primary underline" onClick={() => {
               const starter = SALES_TEMPLATES.find((row) => row.id === selected.id);
               if (starter && window.confirm('Restore built-in content in this editor? Save to keep the change.')) setSelected({ ...starter, revision: selected.revision });
             }}>Reset to built-in</button> : null}
-          </div>
-        </fieldset>
-        <div className="min-w-0 space-y-3 rounded border border-cui-border bg-cui-light p-3 text-sm lg:sticky lg:top-0">
-          {dirty ? <p className="text-xs text-cui-warning">Unsaved changes</p> : null}
-          <p className="text-xs text-cui-muted">Preview uses example details; missing tags remain visible.</p>
-          <p className="mb-2 font-semibold">{preview?.subject}</p>
-          <EmailDesignPreview body={preview?.body ?? ''} design={selected.email_design} />
-          {preview?.missing.length ? <p className="mt-2 text-xs text-cui-muted">Details required when composing: {preview.missing.join(', ')}</p> : null}
-          <h3 className="mt-3 font-semibold">SMS preview (sending not connected)</h3><p className="whitespace-pre-wrap">{smsPreview?.body}</p>
-          {smsPreview?.missing.length ? <p className="text-xs text-cui-muted">SMS details required: {smsPreview.missing.join(', ')}</p> : null}
-        </div>
-        </div>
-      </form>
+            <p className="text-xs text-cui-muted">A subject, email body and text version are currently required to save.</p>
+            <label className="block text-xs font-semibold">Insert tag into {tagTarget === 'subject' ? 'email subject' : 'message'}
+              <select aria-label="Insert merge field" className="crm-input mt-1" value="" onChange={(event) => insertTag(event.target.value)}>
+                <option value="">Choose a tag</option>{SALES_FIELDS.map((field) => <option key={field} value={field}>{field.replace(/_/g, ' ')}</option>)}</select></label>
+          </>} />
+          : <><div className="border-b border-cui-border px-3 py-1">{channelControl}</div><div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(22rem,1fr)_minmax(0,40rem)]">
+            <fieldset disabled={busy || uploading || !canManage} className="space-y-3 border-r border-cui-border p-4">
+              <label className="block text-xs font-semibold">Short SMS version<textarea rows={6} maxLength={1000} className={control} value={selected.sms_body}
+                ref={(element) => { fields.current.sms_body = element; }} onFocus={(event) => rememberSelection('sms_body', event.currentTarget)}
+                onSelect={(event) => rememberSelection('sms_body', event.currentTarget)} onBlur={(event) => rememberSelection('sms_body', event.currentTarget)}
+                onChange={(event) => setSelected({ ...selected, sms_body: event.target.value })} /></label>
+              <label className="block text-xs font-semibold">Insert tag into SMS<select aria-label="Insert merge field" className="crm-input mt-1" value="" onChange={(event) => insertTag(event.target.value)}>
+                <option value="">Choose a tag</option>{SALES_FIELDS.map((field) => <option key={field} value={field}>{field.replace(/_/g, ' ')}</option>)}</select></label>
+              <p className="text-xs text-cui-muted">Text drafts only. Sending requires a connected outbound provider.</p>
+            </fieldset>
+            <div className="bg-cui-body p-4"><h3 className="font-semibold">Text preview</h3><p className="mt-2 whitespace-pre-wrap">{smsPreview?.body}</p>
+              {smsPreview?.missing.length ? <p className="text-xs text-cui-muted">Details required: {smsPreview.missing.join(', ')}</p> : null}</div>
+          </div></>}
+      </form>}
       </Dialog.Content></Dialog.Portal> : null}
       </Dialog.Root>
     </div>

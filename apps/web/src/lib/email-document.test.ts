@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EMAIL_DESIGN, documentFromText, emailDocumentHtml, emailDocumentText, emailRowsHtml,
+import { DEFAULT_EMAIL_DESIGN, documentFromText, emailDocumentHtml, emailDocumentText, emailRowsHtml, hasSignatureRow,
   emailDesignText, emailPlainText, parseEmailDocument, parseEmailRows, renderEmailHtml, type EmailBlock, type EmailDocument, type EmailRow } from '@crm/shared';
 import { messageDocument } from './email-formatting';
 
@@ -44,6 +44,16 @@ describe('email-safe rich documents and layouts', () => {
     expect(() => messageDocument(signature, 'Different')).toThrow('no longer matches');
     expect(() => renderEmailHtml('Different', undefined, { bodyDocument: signature })).toThrow();
     expect(messageDocument(signature, 'Jane')).toEqual(signature);
+  });
+  it('keeps inserted signature rows and allows images without a description', () => {
+    const inserted = parseEmailRows([...rows(), { id: 'sig', background: '#ffffff', signature: true, columns: [[
+      { ...block('sig-text', 'text'), document: signature }, { ...block('logo', 'image'), url: 'https://example.test/logo.png' },
+    ]] }])!;
+    expect(inserted[1]!.signature).toBe(true);
+    expect(hasSignatureRow(inserted)).toBe(true);
+    expect(hasSignatureRow(parseEmailRows(rows()))).toBe(false);
+    expect(renderEmailHtml('Hello', { ...DEFAULT_EMAIL_DESIGN, rows: inserted })).toContain('<strong>Jane</strong>');
+    expect(() => parseEmailRows([{ ...rows()[0]!, signature: false }])).toThrow();
   });
   it('renders rows as tables and carries button destinations into plaintext', () => {
     const layout = parseEmailRows(rows())!;

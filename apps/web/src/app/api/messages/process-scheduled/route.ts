@@ -6,7 +6,7 @@ import { appendAgencySignature, appendPersonalSignature } from '../../../../lib/
 import { assertScheduledSendAccess, processAgentScheduled } from '../../../../lib/agent-scheduled';
 import { workspaceApiError, friendlyErrorMessage } from '../../../../lib/workspace-api';
 import { trackedAutomation } from '../../../../lib/automation-health';
-import { parseEmailDocument, type EmailFormatting, type EmailDocument, type SalesTemplateSnapshot } from '@crm/shared';
+import { hasSignatureRow, parseEmailDocument, type EmailFormatting, type EmailDocument, type SalesTemplateSnapshot } from '@crm/shared';
 
 interface ScheduledMessageRow {
   id: string;
@@ -97,10 +97,11 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
         await sendOutboundEmail({
           to: target.recipient.to,
           subject: message.subject?.trim() || 'Message from Shield Assurance',
-          body: message.approved_sender?.signature ? appendPersonalSignature(message.body, message.approved_sender.signature) : appendAgencySignature(message.body, 'personal'),
+          body: hasSignatureRow(message.sales_template?.email_design?.rows) ? message.body
+            : message.approved_sender?.signature ? appendPersonalSignature(message.body, message.approved_sender.signature) : appendAgencySignature(message.body, 'personal'),
           bodyDocument: parseEmailDocument(message.body_document),
-          signatureDocument: message.approved_sender?.signatureDocument,
-          signatureRows: message.approved_sender?.signatureRows,
+          signatureDocument: hasSignatureRow(message.sales_template?.email_design?.rows) ? undefined : message.approved_sender?.signatureDocument,
+          signatureRows: hasSignatureRow(message.sales_template?.email_design?.rows) ? undefined : message.approved_sender?.signatureRows,
           emailDesign: message.sales_template?.email_design,
           requestId: `scheduled:${message.id}`,
           leadId: message.lead_id ?? undefined,
@@ -138,7 +139,8 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
       const emailAllowed = Boolean(client?.email_consent) || preferred === 'email' || preferred === 'both';
       const recipientEmail = (client?.email ?? '').trim().toLowerCase();
       const signatureStyle = message.automation_type?.trim().toLowerCase() === 'manual' ? 'personal' : 'system';
-      const signedBody = message.approved_sender?.signature ? appendPersonalSignature(message.body, message.approved_sender.signature) : appendAgencySignature(message.body, signatureStyle);
+      const signatureInDesign = hasSignatureRow(message.sales_template?.email_design?.rows);
+      const signedBody = signatureInDesign ? message.body : message.approved_sender?.signature ? appendPersonalSignature(message.body, message.approved_sender.signature) : appendAgencySignature(message.body, signatureStyle);
 
       if (!emailAllowed) {
         deliveryError = 'Client has not consented to email.';
@@ -156,8 +158,8 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
           await sendOutboundEmail({
             to: recipientEmail,
             bodyDocument: parseEmailDocument(message.body_document),
-            signatureDocument: message.approved_sender?.signatureDocument,
-            signatureRows: message.approved_sender?.signatureRows,
+            signatureDocument: signatureInDesign ? undefined : message.approved_sender?.signatureDocument,
+            signatureRows: signatureInDesign ? undefined : message.approved_sender?.signatureRows,
             subject: message.subject?.trim() || 'Message from Shield Assurance',
             body: signedBody,
             emailDesign: message.sales_template?.email_design,

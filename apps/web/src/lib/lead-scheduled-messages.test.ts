@@ -75,6 +75,7 @@ beforeEach(() => {
       if (path.pathname.endsWith('/clients')) return json({ id: lead, agent_user_id: owner, email: 'synthetic@example.test', email_consent: true });
       if (path.pathname.endsWith('/agent_email_attempts')) return json(null);
       if (path.pathname.endsWith('/email_signature_designs')) return json(null);
+      if (path.pathname.endsWith('/agency_email_signature') || path.pathname.endsWith('/email_signature_preferences')) return json(null);
       if (path.pathname.endsWith('/sales_templates')) return json(salesTemplates);
       if (path.pathname.endsWith('/communication_log') || path.pathname.endsWith('/notifications')) return json({ id: requestId });
       if (path.pathname.endsWith('/scheduled_messages')) {

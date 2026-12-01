@@ -6,7 +6,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DEFAULT_OUTREACH_SENDER, EMPTY_MARKETING_PROFILE, isOutreachTemplate, hasUnresolvedSalesFields, parseEmailDesign, emailContentKey, type SalesTemplateSnapshot, type MarketingProfile, type OutreachSender, type WorkspaceAsset, type WorkspaceNote } from '@crm/shared';
+import { DEFAULT_OUTREACH_SENDER, EMPTY_MARKETING_PROFILE, isOutreachTemplate, hasSignatureRow, hasUnresolvedSalesFields, parseEmailDesign, emailContentKey, type SalesTemplateSnapshot, type MarketingProfile, type OutreachSender, type WorkspaceAsset, type WorkspaceNote } from '@crm/shared';
 import { parseSalesPlan, salesSequenceBlock } from './sales-sequences';
 import { parseOutreachSender } from './marketing-profile';
 import { leadOutreachContext } from './lead-outreach-context';
@@ -14,7 +14,7 @@ import { draftSequenceStep } from './outreach-ai';
 import { sendOutboundEmail } from './email-adapter';
 import { DEFAULT_AGENCY_TIME_ZONE, agencyHour, isAgencyTimeZone, nextAgencyBusinessMorning, startOfAgencyDay } from './agency-time';
 import { resolveOutboundEmailRecipient } from './message-delivery';
-import { agencyEnabled, agentSender, activeAgencyMember } from './agency-membership';
+import { agencyEnabled, activeAgencyMember } from './agency-membership';
 import { getOwnGmailConnection } from './gmail-provider';
 import { sendAgentEmail } from './agent-email';
 import { WorkspaceError } from './record-scope';
@@ -187,7 +187,7 @@ export async function enrollLead(
   if (workflow) {
     const enrolled = await supabase.rpc('enroll_workflow_sequence', {
       p_job: workflow.jobId, p_agent: actorId, p_mailbox: mailbox?.id ?? null,
-      p_sender: agencyEnabled() && actorId ? await agentSender(supabase, actorId) : null, p_recipient: email,
+      p_sender: agencyEnabled() && actorId ? await getAgentEmailSender(supabase, actorId) : null, p_recipient: email,
     }).single<EnrollmentRow>();
     if (enrolled.error) throw databaseError(enrolled.error);
     if (!enrolled.data || !isUuid(enrolled.data.id) || enrolled.data.lead_id !== leadId || enrolled.data.status !== 'active'
@@ -201,7 +201,7 @@ export async function enrollLead(
   const { data: enrollment, error } = await supabase
     .from('sequence_enrollments')
     .insert([{ lead_id: leadId, status: 'active', next_send_at: new Date().toISOString(),
-      ...(agencyEnabled() ? { agent_user_id: actorId, gmail_connection_id: mailbox?.id, approved_sender: await agentSender(supabase, actorId ?? ''), approved_recipient: email } : {}),
+      ...(agencyEnabled() ? { agent_user_id: actorId, gmail_connection_id: mailbox?.id, approved_sender: await getAgentEmailSender(supabase, actorId ?? ''), approved_recipient: email } : {}),
     }])
     .select('*')
     .single<EnrollmentRow>();
@@ -241,7 +241,8 @@ async function generateStepDraft(
   const salesPlan = enrollment.sales_plan ? parseSalesPlan(enrollment.sales_plan) : null;
   const salesStep = salesPlan?.steps[step - 1];
   if (salesPlan && !salesStep) throw new WorkspaceError('No reviewed sales template exists for this step. Review and recreate the sequence.', 409);
-  const draft = salesStep && salesPlan ? { subject: salesStep.subject, body: `${salesStep.body}\n\n-- \n${salesPlan.sender.signature}`, cited_signals: [`Agent-reviewed sales template ${salesStep.template.id} v${salesStep.template.revision}`] }
+  const draft = salesStep && salesPlan ? { subject: salesStep.subject, body: hasSignatureRow(salesStep.template.email_design?.rows)
+    ? salesStep.body : `${salesStep.body}\n\n-- \n${salesPlan.sender.signature}`, cited_signals: [`Agent-reviewed sales template ${salesStep.template.id} v${salesStep.template.revision}`] }
     : await draftSequenceStep(draftLead, step, enrollment.total_steps, prior.data ?? [], deadline);
   if (!draft) throw new Error('AI drafting is unavailable. No outreach draft was saved.');
 
@@ -419,10 +420,12 @@ export async function sendOutboxItem(
   if (hasUnresolvedSalesFields(overrides?.subject ?? item.subject) || hasUnresolvedSalesFields(overrides?.body ?? item.body)) {
     throw new WorkspaceError('Complete the template details before sending.', 400);
   }
+  let approvedSalesSender: ReturnType<typeof parseSalesPlan>['sender'] | undefined;
   if (item.sales_template) {
     const enrollment = await supabase.from('sequence_enrollments').select('sales_plan,enrolled_at').eq('id', item.enrollment_id).single();
     if (enrollment.error) throw databaseError(enrollment.error);
     const plan = parseSalesPlan(enrollment.data.sales_plan);
+    approvedSalesSender = plan.sender;
     if (actorId !== plan.actor) throw new WorkspaceError('Only the sequence owner can approve this sales message.', 403);
     const block = await salesSequenceBlock(supabase, item.lead_id, plan, enrollment.data.enrolled_at);
     if (block) throw new WorkspaceError(block, 409);
@@ -538,6 +541,9 @@ export async function sendOutboxItem(
     await requireMarketingConsent(supabase, rechecked.recipient.to);
     provider = await sendOutboundEmail({ to: rechecked.recipient.to, subject, body, headers: envelope.headers,
       emailDesign: item.sales_template?.email_design,
+      ...(!hasSignatureRow(item.sales_template?.email_design?.rows) && approvedSalesSender ? {
+        signatureDocument: approvedSalesSender.signatureDocument, signatureRows: approvedSalesSender.signatureRows,
+      } : {}),
       purpose: 'marketing', requestId: `outreach:${item.id}`, leadId: item.lead_id });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Email provider acceptance could not be established.';

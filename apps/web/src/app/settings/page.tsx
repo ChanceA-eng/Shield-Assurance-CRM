@@ -47,7 +47,7 @@ export default async function SettingsPage(): Promise<JSX.Element> {
       readTeamSettings(db, user.id).catch((failure: unknown) => { console.error('[settings/team]', failure); return null; }),
       readPendingEmailChanges(db, user.id).catch((failure: unknown) => { console.error('[settings/account-email]', failure); return null; }),
     ]);
-    return <SectionLayout title="Settings"><AgencyTeamSettings initial={team} /><AccountEmailApprovals initial={requests} /><SalesTemplateSettings /></SectionLayout>;
+    return <SectionLayout title="Settings"><AgencyTeamSettings initial={team} /><AccountEmailApprovals initial={requests} /><SalesTemplateSettings showChooser /></SectionLayout>;
   }
   if (member?.active && member.role !== 'owner') {
     const manager = await db.rpc('team_profile_manager', { p_actor: user.id });

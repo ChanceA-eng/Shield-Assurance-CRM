@@ -27,6 +27,8 @@ const checks = [
   supabase.rpc('read_personnel_document', { p_actor: null, p_id: null }),
   supabase.rpc('finish_expired_personnel_upload', { p_id: null }),
   supabase.from('email_signature_designs').select('user_id,document,rows').limit(0),
+  supabase.from('agency_email_signature').select('id,body,rows,revision').limit(0),
+  supabase.from('email_signature_preferences').select('user_id,use_personal,display_name,job_title').limit(0),
   supabase.from('scheduled_messages').select('body_document').limit(0),
   supabase.from('agent_email_attempts').select('email_formatting').limit(0),
   supabase.from('active_workspace_tasks').select('id,related_type,related_id,status').limit(0),
@@ -272,6 +274,13 @@ const failures = results.flatMap((result, index) => {
 
 if (failures.length > 0) {
   throw new Error(`Database schema is behind the application migrations:\n- ${failures.join('\n- ')}`);
+}
+
+const agencySignatureGuard = await supabase.rpc('save_agency_email_signature', {
+  p_actor: null, p_body: '', p_rows: [], p_revision: 0,
+});
+if (agencySignatureGuard.error?.code !== '42501') {
+  throw new Error(`Agency signature authorization contract failed: ${agencySignatureGuard.error?.message ?? 'An unauthorized actor was accepted.'}`);
 }
 
 for (const [name, args, expectedCode = '42501'] of [

@@ -174,7 +174,8 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
     return false;
   }
   if (policy.handler === 'personal') {
-    return pathname === '/api/account' || pathname === '/api/account/password' || pathname === '/api/account/email' || pathname === '/api/account/signature-image';
+    return pathname === '/api/account' || pathname === '/api/account/password' || pathname === '/api/account/email'
+      || pathname === '/api/account/signature-image' || pathname === '/api/account/signature-settings';
   }
   if (policy.handler === 'tasks') {
     const permission = read ? 'tasks.view' : 'tasks.edit';

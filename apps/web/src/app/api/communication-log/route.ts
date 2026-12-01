@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { hasUnresolvedSalesFields } from '@crm/shared';
-import { messageDocument, signatureFormatting } from '../../../lib/email-formatting';
+import { hasSignatureRow, hasUnresolvedSalesFields } from '@crm/shared';
+import { messageDocument } from '../../../lib/email-formatting';
 import { templateSnapshot } from '../../../lib/sales-templates';
-import { getOutreachSender } from '../../../lib/marketing-profile';
+import { getAgentEmailSender } from '../../../lib/agent-email-sender';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
 import { apiActorName, getApiSession } from '../../../lib/api-auth';
@@ -303,13 +303,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let provenance: Awaited<ReturnType<typeof templateSnapshot>>;
   try { provenance = await templateSnapshot(supabase, payload.sales_template); }
   catch (error) { return workspaceApiError(error, 'communication/template'); }
-  let templateSignature: string | undefined;
-  if (provenance && !useGmail) {
-    try { templateSignature = (await getOutreachSender(supabase)).signature; }
+  const signatureInDesign = hasSignatureRow(provenance?.email_design?.rows);
+  let manualSender: Awaited<ReturnType<typeof getAgentEmailSender>> | undefined;
+  if (!useGmail && !signatureInDesign && automationType.toLowerCase() === 'manual') {
+    try { manualSender = await getAgentEmailSender(supabase, session.user.id); }
     catch (error) { return workspaceApiError(error, 'communication/sender'); }
   }
-  const messageBody = useGmail ? `${body}${linksBlock}` : automationType.toLowerCase() === 'manual'
-    ? appendPersonalSignature(`${body}${linksBlock}`, templateSignature ?? session.user.user_metadata.signature)
+  const messageBody = useGmail ? `${body}${linksBlock}` : signatureInDesign ? `${body}${linksBlock}` : automationType.toLowerCase() === 'manual'
+    ? appendPersonalSignature(`${body}${linksBlock}`, manualSender?.signature)
     : appendAgencySignature(`${body}${linksBlock}`, 'system');
 
   const recheckSendAccess = async (): Promise<void> => {
@@ -343,8 +344,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const requestId = payload.request_id ?? randomUUID();
   let provider: string;
   try {
-    const formatting = !templateSignature && automationType.toLowerCase() === 'manual'
-      ? await signatureFormatting(supabase, session.user.id) : {};
+    const formatting = manualSender ? { signatureDocument: manualSender.signatureDocument, signatureRows: manualSender.signatureRows } : {};
     await recheckSendAccess();
     provider = await sendOutboundEmail({ to: recipient.to, subject, body: messageBody, attachments,
       bodyDocument, ...formatting,

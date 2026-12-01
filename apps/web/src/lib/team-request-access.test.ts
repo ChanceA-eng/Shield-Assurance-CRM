@@ -5,6 +5,14 @@ import { canAccessTeamPage } from './team-page-access';
 import { activeNavigationHref, navigationCategories } from '../config/navigation';
 
 describe('restricted team request authorization', () => {
+  it('lets agents manage their own signature settings but reserves the shared design for agency managers', () => {
+    const agent = { mode: 'restricted' as const, grants: {} };
+    const manager = { mode: 'restricted' as const, grants: { 'agency.manage': 'agency' } };
+    expect(permitsTeamRequest(agent, '/api/account/signature-settings', 'GET')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/account/signature-settings', 'PATCH')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/settings/agency-signature', 'PUT')).toBe(false);
+    expect(permitsTeamRequest(manager, '/api/settings/agency-signature', 'PUT')).toBe(true);
+  });
   it('admits delegated Team administrators only to the checked Team handler, not unrelated settings APIs', () => {
     const manager = { mode: 'restricted' as const, grants: { 'team.manage': 'agency' } };
     expect(permitsTeamRequest(manager, '/settings', 'GET')).toBe(true);

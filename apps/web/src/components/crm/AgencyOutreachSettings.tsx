@@ -9,6 +9,7 @@ import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { DEFAULT_AGENCY_TIME_ZONE, SUPPORTED_AGENCY_TIME_ZONES } from '../../lib/agency-time';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
+import AgencySignatureEditor from './AgencySignatureEditor';
 
 const control = 'crm-input mt-1 block h-11 sm:h-9';
 const multiline = 'crm-input mt-1';
@@ -55,7 +56,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
     setSettings((current) => current ? { ...current, sender_profile: { ...current.sender_profile, [key]: value } } : current);
     setNotice('');
   };
-  return <div className="mx-auto max-w-5xl">
+  return <div className={`mx-auto ${section === 'sender' ? 'max-w-7xl' : 'max-w-5xl'}`}>
     {error ? <div className="mb-3 flex items-center justify-between gap-3">
       <p role="alert" className="text-sm text-cui-danger">{error}</p>
       {settings ? <button type="button" disabled={busy} className="shrink-0 text-sm font-semibold text-cui-primary underline"
@@ -127,7 +128,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
               })}
             </div>
             <div>
-              <label htmlFor="agency-sender-signature" className="block text-xs font-semibold text-cui-muted">Signature</label>
+              <label htmlFor="agency-sender-signature" className="block text-xs font-semibold text-cui-muted">Legacy sender signature</label>
               <textarea id="agency-sender-signature" required rows={3} maxLength={1000} value={settings.sender_profile.signature}
                 onChange={(event) => updateSender('signature', event.target.value)} className={multiline} />
             </div>
@@ -178,5 +179,6 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
         </fieldset>
       </CardBody></Card> : <div className="flex justify-end"><button disabled={busy} className="h-9 rounded bg-cui-primary px-4 text-sm font-semibold text-white disabled:opacity-60 max-sm:h-11">{busy ? 'Saving...' : 'Save settings'}</button></div>}
     </form>}
+    {section !== 'sending' ? <div className="mt-4"><AgencySignatureEditor /></div> : null}
   </div>;
 }

@@ -10,7 +10,6 @@ import { isRecord, isUuid } from './workspace-validation';
 import { WorkspaceError } from './record-scope';
 import { hasUnresolvedSalesFields, emailDesignErrors, parseEmailDesign, parseEmailDocument } from '@crm/shared';
 import { templateSnapshot } from './sales-templates';
-import { getOutreachSender } from './marketing-profile';
 import { messageDocument } from './email-formatting';
 import { requireTeamPermission } from './team-request-access';
 
@@ -123,7 +122,7 @@ export async function POST(request: NextRequest, context: ScheduleContext): Prom
       if (!mailbox || mailbox.status !== 'connected') throw new WorkspaceError('Connect your Gmail mailbox first.', 409);
       mailboxIdentity = { gmail_connection_id: mailbox.id, approved_sender: await getAgentEmailSender(db, actor) };
     } else {
-      const personal = provenance ? await getOutreachSender(db) : await getAgentEmailSender(db, actor);
+      const personal = await getAgentEmailSender(db, actor);
       mailboxIdentity = { approved_sender: personal };
     }
     const result = await db.from('scheduled_messages').insert({

@@ -34,6 +34,7 @@ test('template merge fields insert usable text and remain available after save',
   await page.getByLabel('Insert merge field').focus();
   await page.getByLabel('Insert merge field').selectOption('contact_name');
   await expect(body).toHaveValue('Hello {{contact_name}}');
+  await page.getByRole('group', { name: 'Builder tools' }).getByRole('button', { name: 'Settings' }).click();
   const subject = page.getByRole('textbox', { name: 'Email subject', exact: true });
   await subject.fill('From ');
   await subject.focus();
@@ -41,6 +42,7 @@ test('template merge fields insert usable text and remain available after save',
   await page.getByLabel('Insert merge field').focus();
   await page.getByLabel('Insert merge field').selectOption('agent_name');
   await expect(subject).toHaveValue('From {{agent_name}}');
+  await page.getByRole('group', { name: 'Template channel' }).getByRole('button', { name: 'Text' }).click();
   const sms = page.getByRole('textbox', { name: 'Short SMS version', exact: true });
   await sms.fill('Hi ');
   await sms.focus();
@@ -54,6 +56,8 @@ test('template merge fields insert usable text and remain available after save',
   await page.getByRole('button', { name: 'Reload saved templates', exact: true }).click();
   await chooser.selectOption({ index: 1 });
   await expect(body).toHaveValue('Hello {{contact_name}}');
+  await page.getByRole('group', { name: 'Builder tools' }).getByRole('button', { name: 'Settings' }).click();
   await expect(subject).toHaveValue('From {{agent_name}}');
+  await page.getByRole('group', { name: 'Template channel' }).getByRole('button', { name: 'Text' }).click();
   await expect(sms).toHaveValue('Hi {{contact_name}}');
 });

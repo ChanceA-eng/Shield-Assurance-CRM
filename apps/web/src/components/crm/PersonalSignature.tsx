@@ -7,6 +7,7 @@ import { documentFromText, emailDocumentText, type EmailDocument, type EmailRow 
 import EmailTextEditor from './EmailTextEditor';
 import EmailBlockWorkspace, { initialEmailRows } from './EmailBlockWorkspace';
 import EmailDesignPreview from './EmailDesignPreview';
+import SignaturePreferences from './SignaturePreferences';
 import type { AccountData, LoadInitialAccount } from '../../lib/account-data';
 export default function PersonalSignature({ loadInitialAccount, initialAccount = null }: { loadInitialAccount: LoadInitialAccount; initialAccount?: AccountData | null }): JSX.Element {
   const initialDocument = initialAccount?.signatureDocument
@@ -22,15 +23,23 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
   const [savedDesign, setSavedDesign] = useState(initialAccount
     ? JSON.stringify({ document: initialDocument, rows: initialAccount.signatureRows }) : '');
   const [uploading, setUploading] = useState(false);
+  const [details, setDetails] = useState({ name: initialAccount?.full_name ?? '', role: '', phone: initialAccount?.contact_phone ?? '', email: initialAccount?.email ?? '' });
+  const buildFromDetails = (): void => {
+    const text = [details.name, details.role, details.phone, details.email].map((line) => line.trim()).filter(Boolean).join('\n');
+    if (!text) return;
+    if (signature.trim() && !window.confirm('Replace the signature text with these details? Formatting in the text will be reset.')) return;
+    setDocument(documentFromText(text)); setSignature(text); setNotice('');
+  };
   useUnsavedChanges(ready && (signature !== savedSignature || JSON.stringify({ document, rows }) !== savedDesign));
   const loadVersion = useRef(0);
   const load = (initial = false): void => {
     const version = ++loadVersion.current;
     setError(''); setReady(false);
-    const request = initial ? loadInitialAccount() : workspaceFetch<{ signature: string; signatureDocument?: EmailDocument; signatureRows?: EmailRow[] }>('/api/account');
+    const request = initial ? loadInitialAccount() : workspaceFetch<AccountData>('/api/account');
     void request.then((result) => {
       if (version === loadVersion.current) {
         const document = result.signatureDocument ?? documentFromText(result.signature);
+        setDetails((value) => ({ ...value, name: value.name || result.full_name || '', phone: value.phone || result.contact_phone || '', email: value.email || result.email || '' }));
         setSignature(result.signature); setDocument(document); setRows(result.signatureRows);
         setSavedDesign(JSON.stringify({ document, rows: result.signatureRows })); setSavedSignature(result.signature); setReady(true);
       }
@@ -42,10 +51,11 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
     if (!initialAccount) load(true);
     return () => { loadVersion.current++; };
   }, [initialAccount, loadInitialAccount]);
-  return <Card><CardHeader>My email signature</CardHeader><CardBody>
+  return <div className="space-y-4"><SignaturePreferences /><Card><CardHeader actions={<button type="submit" form="personal-signature-editor" disabled={busy || !ready || uploading}
+    className="crm-button crm-button-primary">{busy ? 'Saving...' : 'Save my signature'}</button>}>My email signature</CardHeader><CardBody>
     {error ? <p role="alert" className="mb-3 text-sm text-cui-danger">{error} {!ready ? <button type="button" className="underline" onClick={() => load()}>Retry</button> : null}</p> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-green-800">{notice}</p> : null}
-    <form className="space-y-3" onSubmit={(event) => {
+    <form id="personal-signature-editor" className="space-y-3" onSubmit={(event) => {
       event.preventDefault(); if (!ready || busy || uploading) return; setBusy(true); setError(''); setNotice('');
       void workspaceFetch<{ message: string }>('/api/account', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ signature, signatureDocument: document, signatureRows: rows }) }).then((result) => {
@@ -57,6 +67,15 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
     }}>
       <div className="grid items-start gap-4 lg:grid-cols-2">
       <fieldset disabled={busy || !ready || uploading} className="min-w-0 space-y-3">
+      <details className="rounded border border-cui-border p-3" open={ready && !signature.trim()}>
+        <summary className="cursor-pointer text-sm font-semibold">Start from my details</summary>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {([['name', 'Name', 120], ['role', 'Role', 120], ['phone', 'Phone', 40], ['email', 'Email', 254]] as const).map(([key, label, max]) =>
+            <label key={key} className="block text-xs font-semibold">{label}<input className="crm-input mt-1" maxLength={max} value={details[key]}
+              onChange={(event) => setDetails({ ...details, [key]: event.target.value })} /></label>)}
+        </div>
+        <button type="button" className="crm-button mt-3" onClick={buildFromDetails}>Use these details</button>
+      </details>
       <EmailTextEditor label="Signature" value={document} disabled={busy || !ready || uploading} onChange={(value) => {
         setDocument(value); setSignature(emailDocumentText(value)); setNotice('');
       }} />
@@ -71,8 +90,7 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
           formatting={{ signatureDocument: document, signatureRows: rows }} /> : <p className="text-sm text-cui-muted">Your signature preview will appear here.</p>}
       </div>
       </div>
-      <p className="text-xs text-cui-muted">Used for your emails. Leave text blank to remove the custom signature and use the agency default.</p>
-      <button disabled={busy || !ready || uploading} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Saving...' : 'Save my signature'}</button>
+      <p className="text-xs text-cui-muted">Select “My personal signature” above to use this instead of the agency signature.</p>
     </form>
-  </CardBody></Card>;
+  </CardBody></Card></div>;
 }

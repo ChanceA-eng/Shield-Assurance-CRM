@@ -59,7 +59,6 @@ export function emailDesignErrors(value: unknown): string[] {
     if (typeof design.image_link_url !== 'string' || !isEmailDesignUrl(design.image_link_url)) errors.push('The banner destination must be an HTTPS link.');
     if (!design.image_url) errors.push('Add a banner image before setting a banner destination.');
   }
-  if (design.image_url && typeof design.image_alt === 'string' && !design.image_alt.trim()) errors.push('Describe the banner image for readers who cannot see it.');
   if (Boolean(typeof design.button_label === 'string' && design.button_label.trim()) !== Boolean(design.button_url)) errors.push('Provide both a button label and its link, or leave both blank.');
   if (Object.keys(design).some((key) => key !== 'rows' && key !== 'image_link_url' && !Object.prototype.hasOwnProperty.call(DEFAULT_EMAIL_DESIGN, key))) {
     errors.push('The email design contains unsupported fields.');
@@ -89,6 +88,6 @@ export function emailDesignText(body: string, value?: EmailDesign): string {
   const footer = signature < 0 ? '' : body.slice(signature).replace(/^\n+/, '');
   if (design.rows) return [emailRowsText(design.rows, message), footer].filter(Boolean).join('\n\n');
   return [design.brand_name, design.heading, message,
-    design.image_link_url && design.image_link_url !== design.button_url ? `${design.image_alt}: ${design.image_link_url}` : '',
+    design.image_link_url && design.image_link_url !== design.button_url ? `${design.image_alt ? `${design.image_alt}: ` : ''}${design.image_link_url}` : '',
     design.button_url ? `${design.button_label}: ${design.button_url}` : '', footer].filter(Boolean).join('\n\n');
 }

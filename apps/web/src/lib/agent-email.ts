@@ -6,7 +6,7 @@ import { WorkspaceError } from './record-scope';
 import { databaseError } from './workspace-api';
 import { isRecord, isUuid } from './workspace-validation';
 import type { OutboundEmail } from './email-adapter';
-import { ensureWebsiteLink, renderEmailHtml, emailPlainText, parseEmailDesign, hasUnresolvedSalesFields, type SalesTemplateSnapshot } from '@crm/shared';
+import { ensureWebsiteLink, hasSignatureRow, renderEmailHtml, emailPlainText, parseEmailDesign, hasUnresolvedSalesFields, type SalesTemplateSnapshot } from '@crm/shared';
 
 function safeHeader(value: string): string {
   if (/[\r\n]/.test(value)) throw new WorkspaceError('Email headers cannot contain line breaks.', 400);
@@ -58,9 +58,10 @@ export async function sendAgentEmail(
   if (!connection || connection.status !== 'connected') throw new WorkspaceError('Connect your own Gmail mailbox before sending.', 409);
   const sender = await getAgentEmailSender(db, userId);
   const design = parseEmailDesign(options.salesTemplate?.email_design ?? input.emailDesign);
-  const legacyBody = input.body.endsWith(sender.signature) || input.body.includes(`-- \n${sender.signature}`) ? input.body : `${input.body}\n\n-- \n${sender.signature}`;
+  const signatureInDesign = hasSignatureRow(design?.rows);
+  const legacyBody = signatureInDesign || input.body.endsWith(sender.signature) || input.body.includes(`-- \n${sender.signature}`) ? input.body : `${input.body}\n\n-- \n${sender.signature}`;
   const body = ensureWebsiteLink(legacyBody);
-  const signed = { ...input, body, ...(!input.signatureDocument ? {
+  const signed = { ...input, body, ...(!input.signatureDocument && !signatureInDesign ? {
     signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows,
   } : {}), ...(design ? { emailDesign: design } : {}) };
   const hash = createHash('sha256').update(JSON.stringify({ input: signed, options, connection: connection.id, sender })).digest('hex');

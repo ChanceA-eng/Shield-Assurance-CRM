@@ -36,7 +36,7 @@ describe('recipient email presentation', () => {
       { ...design, image_url: 'https://example.invalid/" onerror="evil' },
       { ...design, image_link_url: 'javascript:alert(1)' },
       { ...design, image_url: '', image_link_url: design.button_url },
-      { ...design, image_alt: '' }, { ...design, button_label: '' },
+      { ...design, button_label: '' },
       { ...design, accent_color: '#fff" style="background:red' },
       { ...design, extra: '<script>' },
     ]) {

@@ -62,6 +62,9 @@ export default function EmailBlockWorkspace({ rows, onChange, onBusy, imageEndpo
         {rows.map((row, rowIndex) => <section key={row.id} aria-label={`Row ${rowIndex + 1}`} className="rounded border border-cui-border p-2" style={{ background: row.background }}>
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
             <span>Row {rowIndex + 1}</span>
+            <details className="relative">
+              <summary className="crm-button cursor-pointer px-2 py-1 text-xs">Row options</summary>
+              <div className="flex flex-wrap items-center gap-2 py-2">
             <button type="button" className="crm-button px-2 py-1 text-xs" disabled={rowIndex === 0} onClick={() => {
               const next = [...rows]; next.splice(rowIndex, 1); next.splice(rowIndex - 1, 0, row); update(next);
             }}>Row up</button>
@@ -72,6 +75,8 @@ export default function EmailBlockWorkspace({ rows, onChange, onBusy, imageEndpo
               onClick={() => update(rows.filter((value) => value.id !== row.id))}>Delete row</button>
             <label>Background <input type="color" value={row.background} onChange={(event) => update(rows.map((value) =>
               value.id === row.id ? { ...value, background: event.target.value } : value))} /></label>
+              </div>
+            </details>
           </div>
           <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${row.columns.length}, minmax(0, 1fr))` }}>
             {row.columns.map((column, columnIndex) => <div key={columnIndex} className="min-h-24 min-w-0 space-y-2 rounded border border-dashed border-cui-border p-2"
@@ -89,7 +94,7 @@ export default function EmailBlockWorkspace({ rows, onChange, onBusy, imageEndpo
                 {item.type === 'text' ? <TextPreview block={item} /> : null}
                 {item.type === 'image' && item.url ? <img src={item.url} alt={item.alt ?? ''} className="max-h-40 w-full object-contain" /> : null}
                 {item.type === 'button' ? <span className="block rounded p-2 text-center text-sm" style={{ background: item.background, color: item.color }}>{item.text}</span> : null}
-                <div className="mt-2 flex flex-wrap gap-1">
+                {selected === item.id ? <div className="mt-2 flex flex-wrap gap-1">
                   <button type="button" className="crm-button px-1 py-0.5 text-xs" disabled={!index} aria-label={`Move ${item.type} up`}
                     onClick={() => move(item.id, row.id, columnIndex, index - 1)}>Up</button>
                   <button type="button" className="crm-button px-1 py-0.5 text-xs" disabled={index === column.length - 1} aria-label={`Move ${item.type} down`}
@@ -101,7 +106,7 @@ export default function EmailBlockWorkspace({ rows, onChange, onBusy, imageEndpo
                   </select>
                   {item.type !== 'body' ? <button type="button" className="crm-button px-1 py-0.5 text-xs" onClick={() =>
                     update(rows.map((value) => ({ ...value, columns: value.columns.map((col) => col.filter((b) => b.id !== item.id)) })))}>Delete</button> : null}
-                </div>
+                </div> : null}
               </div>)}
               <select aria-label={`Add block to row ${rowIndex + 1} column ${columnIndex + 1}`} className="crm-input text-xs" value="" disabled={column.length >= 15}
                 onChange={(event) => {

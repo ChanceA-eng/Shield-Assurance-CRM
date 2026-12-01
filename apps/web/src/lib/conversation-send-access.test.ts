@@ -7,6 +7,10 @@ import { getSupabaseServerClient } from './supabase-server';
 import { resolveOutboundEmailRecipient } from './message-delivery';
 import { sendAgentEmail } from './agent-email';
 import { sendOutboundEmail } from './email-adapter';
+import { getAgentEmailSender } from './agent-email-sender';
+import { DEFAULT_OUTREACH_SENDER } from '@crm/shared';
+import { DEFAULT_EMAIL_DESIGN, documentFromText } from '@crm/shared';
+import { templateSnapshot } from './sales-templates';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn(), apiActorName: () => 'Agent' }));
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
@@ -14,6 +18,7 @@ vi.mock('./message-delivery', async (original) => ({
   ...await original<typeof import('./message-delivery')>(), resolveOutboundEmailRecipient: vi.fn(),
 }));
 vi.mock('./agent-email', () => ({ sendAgentEmail: vi.fn() }));
+vi.mock('./agent-email-sender', () => ({ getAgentEmailSender: vi.fn() }));
 vi.mock('./email-adapter', () => ({ sendOutboundEmail: vi.fn() }));
 vi.mock('./agency-membership', () => ({ agencyEnabled: () => false }));
 vi.mock('./outreach-engine', () => ({ handleInboundReply: vi.fn() }));
@@ -33,6 +38,7 @@ let documentChecks: boolean[];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(templateSnapshot).mockResolvedValue(null);
   requests.length = 0;
   urls.length = 0;
   allowed = true;
@@ -47,6 +53,7 @@ beforeEach(() => {
   });
   vi.mocked(sendAgentEmail).mockResolvedValue({ id: account, provider: 'gmail', status: 'accepted_by_provider' });
   vi.mocked(sendOutboundEmail).mockResolvedValue('resend');
+  vi.mocked(getAgentEmailSender).mockResolvedValue({ ...DEFAULT_OUTREACH_SENDER, signatureDocument: undefined, signatureRows: undefined });
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
     auth: { persistSession: false },
     global: { fetch: async (input, init) => {
@@ -68,6 +75,25 @@ beforeEach(() => {
 });
 
 describe('manual conversation send authorization', () => {
+  it('uses the saved sender layout for Resend and skips it when the template has a signature copy', async () => {
+    const body = { id: 'body', type: 'body' as const, color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' as const };
+    const signatureRows = [{ id: 'signature', background: '#ffffff', columns: [[body]] }];
+    vi.mocked(getAgentEmailSender).mockResolvedValue({ ...DEFAULT_OUTREACH_SENDER, signature: 'Agent',
+      signatureDocument: undefined, signatureRows });
+    const send = () => POST(new NextRequest('https://crm.example.test/api/communication-log', {
+      method: 'POST', body: JSON.stringify({ channel: 'email', body: 'Hello', client_id: account, email_provider: 'resend', request_id: actor }),
+    }));
+    expect((await send()).status).toBe(201);
+    expect(vi.mocked(sendOutboundEmail).mock.calls[0]?.[0]).toMatchObject({ signatureRows });
+    const design = { ...DEFAULT_EMAIL_DESIGN, rows: [
+      { id: 'main', background: '#ffffff', columns: [[body]] },
+      { id: 'copy', background: '#ffffff', signature: true as const, columns: [[{ ...body, id: 'text', type: 'text' as const, document: documentFromText('Copied') }]] },
+    ] };
+    vi.mocked(templateSnapshot).mockResolvedValue({ id: 'template', revision: 1, email_design: design });
+    expect((await send()).status).toBe(201);
+    expect(vi.mocked(sendOutboundEmail).mock.calls[1]?.[0]).toMatchObject({ body: 'Hello', emailDesign: design });
+    expect(vi.mocked(sendOutboundEmail).mock.calls[1]?.[0].signatureRows).toBeUndefined();
+  });
   it.each(['gmail', 'resend'] as const)('rechecks current record access before %s delivery', async (provider) => {
     const request = () => new NextRequest('https://crm.example.test/api/communication-log', {
       method: 'POST', body: JSON.stringify({ channel: 'email', body: 'Hello', client_id: account,

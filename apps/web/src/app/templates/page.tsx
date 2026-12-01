@@ -1,6 +1,6 @@
 import SectionLayout from '../../components/crm/SectionLayout';
-import SalesTemplateSettings from '../../components/crm/SalesTemplateSettings';
+import ContentStudio from '../../components/crm/ContentStudio';
 
 export default function TemplatesPage(): JSX.Element {
-  return <SectionLayout title="Sales templates"><SalesTemplateSettings /></SectionLayout>;
+  return <SectionLayout title="Content Studio"><ContentStudio /></SectionLayout>;
 }

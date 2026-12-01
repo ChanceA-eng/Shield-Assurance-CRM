@@ -13,13 +13,29 @@ const layouts = [
   { value: 'announcement', label: 'Announcement / invitation' },
 ] as const;
 
+export function emailDesignRows(value: EmailDesign): ReturnType<typeof initialEmailRows> {
+  const rows = initialEmailRows();
+  const blocks: EmailBlock[] = [];
+  if (value.logo_url) blocks.push({ ...newEmailBlock('image'), url: value.logo_url, alt: value.brand_name });
+  if (value.heading || value.brand_name) blocks.push({ ...newEmailBlock('text'), document: documentFromText(value.heading || value.brand_name) });
+  if (value.image_url && value.layout === 'announcement') blocks.push({ ...newEmailBlock('image'), url: value.image_url, alt: value.image_alt, href: value.image_link_url });
+  blocks.push(...rows[0].columns[0]);
+  if (value.button_url) blocks.push({ ...newEmailBlock('button'), text: value.button_label, href: value.button_url, background: value.accent_color });
+  if (value.image_url && value.layout !== 'announcement') blocks.push({ ...newEmailBlock('image'), url: value.image_url, alt: value.image_alt, href: value.image_link_url });
+  rows[0].columns = [blocks];
+  return rows;
+}
+
 export default function EmailDesignEditor({ value, onChange, brandName = '', heading = '', onBannerUpload }: {
   value?: EmailDesign; onChange: (design: EmailDesign | undefined) => void;
   brandName?: string; heading?: string;
   onBannerUpload?: (busy: boolean) => void;
 }): JSX.Element {
   const chooseLayout = (layout: string): void => {
-    if (layout === 'plain') onChange(undefined);
+    if (layout === 'plain') {
+      if (value && !window.confirm('Switch to a simple email and remove this design? Save to keep the change.')) return;
+      onChange(undefined);
+    }
     else if (layout === 'letter' || layout === 'welcome' || layout === 'announcement') {
       onChange({ ...(value ?? { ...DEFAULT_EMAIL_DESIGN, brand_name: brandName, heading }), layout });
     }
@@ -29,16 +45,7 @@ export default function EmailDesignEditor({ value, onChange, brandName = '', hea
   };
   const startWorkspace = (): void => {
     if (!value) return;
-    const rows = initialEmailRows();
-    const blocks: EmailBlock[] = [];
-    if (value.logo_url) blocks.push({ ...newEmailBlock('image'), url: value.logo_url, alt: value.brand_name });
-    if (value.heading || value.brand_name) blocks.push({ ...newEmailBlock('text'), document: documentFromText(value.heading || value.brand_name) });
-    if (value.image_url && value.layout === 'announcement') blocks.push({ ...newEmailBlock('image'), url: value.image_url, alt: value.image_alt, href: value.image_link_url });
-    blocks.push(...rows[0].columns[0]);
-    if (value.button_url) blocks.push({ ...newEmailBlock('button'), text: value.button_label, href: value.button_url, background: value.accent_color });
-    if (value.image_url && value.layout !== 'announcement') blocks.push({ ...newEmailBlock('image'), url: value.image_url, alt: value.image_alt, href: value.image_link_url });
-    rows[0].columns = [blocks];
-    onChange({ ...value, rows });
+    onChange({ ...value, rows: emailDesignRows(value) });
   };
   return <section aria-label="Email branding" className="space-y-3 rounded border border-cui-border p-3">
     <label className="block text-xs font-semibold">Email layout
@@ -64,6 +71,8 @@ export default function EmailDesignEditor({ value, onChange, brandName = '', hea
         <span className="font-semibold">{layout.label}</span>
       </button>)}
     </div>
+    {!value ? <button type="button" className="crm-button crm-button-primary" onClick={() =>
+      onChange({ ...DEFAULT_EMAIL_DESIGN, brand_name: brandName, heading, rows: initialEmailRows() })}>Build custom layout</button> : null}
     {value ? <>
       {value.rows ? <>
         <div className="flex flex-wrap items-center justify-between gap-2">

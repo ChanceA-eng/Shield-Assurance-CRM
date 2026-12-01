@@ -124,7 +124,9 @@ export default function SalesTemplatePicker({ conversation, channel = 'email', d
           <label key={field} className="block text-xs font-semibold">{field.replace(/_/g, ' ')}
             <input maxLength={2000} value={facts[field] ?? ''} onChange={(event) => { setFacts({ ...facts, [field]: event.target.value }); setConfirmed(false); }}
               className="mt-1 w-full rounded border border-cui-border p-2 text-sm" /></label>)}
-        {channel === 'email' && canManage ? <>
+        {channel === 'email' && canManage ? <details className="rounded border border-cui-border p-2">
+          <summary className="cursor-pointer text-xs font-semibold">Edit shared design</summary>
+          <p className="my-2 text-xs text-cui-muted">Changes affect the shared template. For the full editor, open <a href="/templates" target="_blank" rel="noopener noreferrer" className="text-cui-primary underline">Content Studio</a>.</p>
           <EmailDesignEditor value={design} brandName={facts.agency_name} heading={preview && !preview.missing.length ? preview.subject : ''}
             onChange={(value) => { setDesign(value); setConfirmed(false); setDesignNotice(''); setError(''); }} />
           {designDirty ? <div className="space-y-1">
@@ -134,7 +136,7 @@ export default function SalesTemplatePicker({ conversation, channel = 'email', d
             <p className="text-xs text-cui-muted">Updates this shared template. Previously approved messages may need review.</p>
           </div> : null}
           {designNotice ? <p role="status" className="text-xs text-green-800">{designNotice}</p> : null}
-        </> : null}
+        </details> : null}
         <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
           {template.id.startsWith('cold_first_touch')
             ? 'I verified the business detail and offer, and this prospect is appropriate to contact.'

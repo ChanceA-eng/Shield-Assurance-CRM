@@ -13,6 +13,7 @@ import { BUILT_IN_AUTOMATION_DEFAULTS, validateAutomationConfiguration, DEFAULT_
 import { endOfArizonaDay } from '../src/lib/arizona-time';
 import { senderOptions } from '../src/lib/sender-options';
 import { SALES_TEMPLATES, renderSalesTemplate } from '@crm/shared';
+import type { SharedSignature, SignaturePreferences } from '../src/lib/shared-signature';
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const dotenv: { config: (options: { path: string }) => void } = require(require.resolve('dotenv', { paths: [path.join(root, 'apps', 'api')] }));
@@ -42,6 +43,8 @@ export class WorkspaceData {
   doNotContact = false;
   accountProfile = { email: 'verification@example.invalid', full_name: 'Verification agent', contact_phone: '', role: 'agent', signature: '',
     active: true, email_verified: true, can_change_email: false, email_change: null };
+  sharedSignature: SharedSignature | null = null;
+  signaturePreferences: SignaturePreferences = { use_personal: false, display_name: '', job_title: '' };
   emailStatus = {
     sender: 'sender@example.invalid', replyTo: 'reply@example.invalid', sendingEnabled: true,
     domain: 'example.invalid', domainStatus: 'verified', replyVerifiedAt: null, replyReady: false,
@@ -134,6 +137,27 @@ export class WorkspaceData {
         return { json: { message: 'Test accepted. Reply to it, then refresh status.' } };
       }
       return { json: this.emailStatus };
+    }
+    if (url.pathname === '/api/settings/agency-signature') {
+      if (method === 'PUT') {
+        if (body.revision !== (this.sharedSignature?.revision ?? 0)) return { status: 409, json: { message: 'The agency signature changed. Reload before saving.' } };
+        this.sharedSignature = { body: String(body.body), rows: body.rows as SharedSignature['rows'], revision: (this.sharedSignature?.revision ?? 0) + 1 };
+      }
+      return { json: { signature: this.sharedSignature } };
+    }
+    if (url.pathname === '/api/account/signature-settings') {
+      if (method === 'PATCH') {
+        this.signaturePreferences = { use_personal: body.use_personal === true, display_name: String(body.display_name), job_title: String(body.job_title) };
+      }
+      const signature = this.sharedSignature && !this.signaturePreferences.use_personal
+        ? this.sharedSignature.body.replace(/\{\{\s*agent_name\s*\}\}/g, this.signaturePreferences.display_name || this.accountProfile.full_name)
+          .replace(/\{\{\s*agent_role\s*\}\}/g, this.signaturePreferences.job_title || 'Agent')
+          .replace(/\{\{\s*agency_name\s*\}\}/g, this.outreachSettings.sender_profile.agency)
+          .replace(/\{\{\s*agent_email\s*\}\}/g, this.accountProfile.email)
+          .replace(/\{\{\s*agent_phone\s*\}\}/g, this.accountProfile.contact_phone)
+        : this.accountProfile.signature || this.outreachSettings.sender_profile.signature;
+      return { json: { sharedAvailable: Boolean(this.sharedSignature), preferences: this.signaturePreferences, signature,
+        ...(this.sharedSignature && !this.signaturePreferences.use_personal ? { signatureRows: this.sharedSignature.rows } : {}) } };
     }
     if (url.pathname === '/api/account') {
       if (method === 'PATCH') {
