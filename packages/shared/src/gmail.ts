@@ -6,6 +6,8 @@ export interface GmailConnectionStatus {
   last_error: string | null;
   watch_expires_at: string | null;
   bootstrap_complete: boolean;
+  private_read_enabled?: boolean;
+  sync_enabled?: boolean;
 }
 
 export interface MailboxSendIdentity {

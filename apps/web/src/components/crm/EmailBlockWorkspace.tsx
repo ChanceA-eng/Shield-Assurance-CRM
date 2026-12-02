@@ -7,7 +7,7 @@ import EmailImageUpload from './EmailImageUpload';
 
 function TextPreview({ block }: { block: EmailBlock }): JSX.Element | null {
   if (!block.document) return null;
-  try { return <div className="pointer-events-none break-words text-sm" dangerouslySetInnerHTML={{ __html: emailDocumentHtml(block.document) }} />; }
+  try { return <div className="pointer-events-none -mb-2.5 break-words text-sm" dangerouslySetInnerHTML={{ __html: emailDocumentHtml(block.document) }} />; }
   catch (error) { return <p role="alert" className="text-sm text-cui-danger">{error instanceof Error ? error.message : 'Review this text block.'}</p>; }
 }
 
@@ -16,7 +16,8 @@ export function newEmailBlock(type: EmailBlock['type']): EmailBlock {
     background: type === 'button' ? '#087ca1' : '#ffffff', padding: 12, border: 0, radius: 0, align: 'left',
     ...(type === 'text' ? { document: documentFromText('Write your text here.') } : {}),
     ...(type === 'image' ? { alt: '', url: '' } : {}),
-    ...(type === 'button' ? { text: 'Learn more', href: 'https://' } : {}) };
+    ...(type === 'button' ? { text: 'Learn more', href: 'https://' } : {}),
+    ...(type === 'social' ? { links: [] } : {}) };
 }
 export function initialEmailRows(): EmailRow[] {
   return [{ id: crypto.randomUUID(), background: '#ffffff', columns: [[newEmailBlock('body')]] }];

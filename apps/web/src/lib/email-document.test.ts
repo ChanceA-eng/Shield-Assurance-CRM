@@ -65,4 +65,36 @@ describe('email-safe rich documents and layouts', () => {
     expect(emailPlainText('Hello\n\n-- \nJane', undefined, { signatureRows: layout }))
       .toContain('Get a quote: https://example.test/quote');
   });
+  it('renders social icons as linked badges and rejects unsafe or empty links', () => {
+    const social = { ...block('social', 'social'), links: [{ network: 'linkedin' as const, href: 'https://example.test/in' }] };
+    const layout = parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[block('body', 'body'), social]] }])!;
+    expect(emailRowsHtml(layout, '<p>Hi</p>')).toContain('<a href="https://example.test/in" title="LinkedIn"');
+    expect(emailDesignText('Hi', { ...DEFAULT_EMAIL_DESIGN, rows: layout })).toContain('LinkedIn: https://example.test/in');
+    for (const links of [[], [{ network: 'linkedin', href: 'javascript:alert(1)' }], [{ network: 'unknown', href: 'https://example.test' }]]) {
+      expect(() => parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[block('body', 'body'), { ...social, links }]] }])).toThrow('social icon');
+    }
+    const placeholder = parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[block('body', 'body'), { ...social, links: [{ network: 'facebook' as const, href: '' }] }]] }])!;
+    expect(emailRowsHtml(placeholder, '<p>Hi</p>')).toContain('<span title="Facebook"');
+    expect(emailDesignText('Hi', { ...DEFAULT_EMAIL_DESIGN, rows: placeholder })).not.toContain('Facebook');
+  });
+  it('keeps item sizes and column widths and rejects invalid ones', () => {
+    const sized = { ...block('body', 'body'), width: 60, height: 120, space: 24 };
+    const layout = parseEmailRows([{ id: 'row', background: '#ffffff', widths: [30, 70], columns: [[sized], [{ ...block('b', 'button'), text: 'Go', href: 'https://example.test' }]] }])!;
+    expect(layout[0]!.widths).toEqual([30, 70]);
+    expect(layout[0]!.columns[0]![0]).toMatchObject({ width: 60, height: 120, space: 24 });
+    const html = emailRowsHtml(layout, '<p>Hi</p>');
+    expect(html).toContain('width="30%"');
+    expect(html).toContain('height:24px');
+    expect(html).toContain('height:120px;padding:12px 12px 12px 12px');
+    const gapped = emailRowsHtml([{ ...layout[0]!, gap: 10, valign: 'middle', columns: [[{ ...sized, padTop: 0, space: -8 }], layout[0]!.columns[1]!] }], '<p>Hi</p>');
+    expect(gapped).toContain('valign="middle"');
+    expect(gapped).toContain('padding-right:10px');
+    expect(gapped).toContain('margin-top:-8px');
+    expect(gapped).toContain('padding:0px 12px 12px 12px');
+    expect(() => parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[{ ...sized, padTop: 61 }]] }])).toThrow();
+    expect(() => parseEmailRows([{ id: 'row', background: '#ffffff', gap: 50, columns: [[sized]] }])).toThrow();
+    expect(() => parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[{ ...sized, space: 300 }]] }])).toThrow();
+    expect(() => parseEmailRows([{ id: 'row', background: '#ffffff', widths: [30, 60], columns: [[sized], [{ ...block('b', 'button'), text: 'Go', href: 'https://example.test' }]] }])).toThrow();
+    expect(() => parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[{ ...sized, width: 5 }]] }])).toThrow();
+  });
 });

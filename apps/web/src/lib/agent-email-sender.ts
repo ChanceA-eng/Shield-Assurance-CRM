@@ -13,17 +13,16 @@ export async function getAgentEmailSender(db: SupabaseClient, userId: string) {
     throw new WorkspaceError('Your email signature could not be loaded. Retry before sending.', 503);
   }
   const signature: unknown = result.data.user.user_metadata.signature;
+  const personalText = typeof signature === 'string' ? signature.trim() : '';
   const [shared, preferences] = await Promise.all([readSharedSignature(db), readSignaturePreferences(db, userId)]);
-  if (shared && !preferences.use_personal) {
+  // An agent's own saved signature always wins; the agency signature fills in for agents who haven't written one.
+  if (shared && !personalText) {
     const text = resolveSharedSignature(shared, preferences, sender, result.data.user).trim();
     if (!text) throw new WorkspaceError('Complete your signature details before sending.', 409);
     return { ...sender, signature: text, signatureRows: shared.rows };
   }
-  if (shared && preferences.use_personal && (typeof signature !== 'string' || !signature.trim())) {
-    throw new WorkspaceError('Save a personal signature or switch to the agency signature.', 409);
-  }
-  const personal = typeof signature === 'string' && signature.trim()
-    ? { ...sender, signature: signature.trim() }
+  const personal = personalText
+    ? { ...sender, signature: personalText }
     : sender;
   return { ...personal, ...await signatureFormatting(db, userId) };
 }

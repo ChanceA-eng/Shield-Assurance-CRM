@@ -51,8 +51,8 @@ export default function SettingsWorkspace({ team, emailRequests, restricted = fa
   const tab = visibleTabs.some(([id]) => id === requestedTab) ? requestedTab : visibleTabs[0]?.[0] ?? 'team';
   const requestedSection = params.get('section');
   const section: AutomationSection = requestedSection === 'sequences' || requestedSection === 'sender'
-    || requestedSection === 'runs' || requestedSection === 'templates' ? requestedSection
-      : params.get('tab') === 'outreach' ? 'sender' : params.get('tab') === 'operations' ? 'runs' : 'rules';
+    || requestedSection === 'templates' ? requestedSection
+      : params.get('tab') === 'outreach' ? 'sender' : 'rules';
   const destinations = useRef<Partial<Record<SettingsTab, string>>>({});
 
   const select = (next: SettingsTab): void => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OUTREACH_SENDER, documentFromText, type EmailRow } from '@crm/shared';
 import type { User } from '@supabase/supabase-js';
-import { defaultSignaturePreferences, resolveSharedSignature, validateSharedSignature } from './shared-signature';
+import { defaultSignaturePreferences, resolveAgencySignature, resolveSharedSignature, validateSharedSignature } from './shared-signature';
 
 const row: EmailRow = { id: 'row', background: '#ffffff', columns: [[{
   id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left',
@@ -17,6 +17,11 @@ describe('shared agency signature', () => {
       .toBe('Jordan\nAdvisor\nagent@example.test');
     expect(resolveSharedSignature(shared, defaultSignaturePreferences, sender, user)).toBe('Taylor\nAgent\nagent@example.test');
     expect(shared.body).toContain('{{agent_name}}');
+  });
+  it('signs unassigned messages as the agency without agent details', () => {
+    const shared = { ...validateSharedSignature('{{agent_name}}\n{{agent_role}}\n{{agency_name}}\n{{agent_phone}}\n{{agent_email}}', [row]), revision: 1 };
+    const sender = { ...DEFAULT_OUTREACH_SENDER, name: 'Taylor', role: 'Agent', agency: 'Shield Assurance Team' };
+    expect(resolveAgencySignature(shared, sender, 'support@example.test')).toBe('Shield Assurance Team\nShield Assurance Team\nsupport@example.test');
   });
   it('rejects invalid or misplaced tags', () => {
     expect(() => validateSharedSignature('{{contact_name}}', [row])).toThrow('available agent');

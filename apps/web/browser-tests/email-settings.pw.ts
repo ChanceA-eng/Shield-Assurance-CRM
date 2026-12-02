@@ -16,11 +16,11 @@ ownerTest('sender settings show a stable heading during loading and offer retry 
       return route.fulfill({ status: 503, json: { message: 'Sender settings unavailable.' } });
     }
     return route.fulfill({ json: { settings: { approval_mode: true, daily_send_cap: 20, send_window_start: 8,
-      send_window_end: 17, timezone: 'America/Phoenix', sender_profile: { ...DEFAULT_OUTREACH_SENDER, name: 'Sample Producer' } },
+      send_window_end: 17, timezone: 'America/Phoenix', sender_profile: { ...DEFAULT_OUTREACH_SENDER, agency: 'Sample Agency' } },
       revision: 1, sender_options: {} } });
   });
   await page.goto('/settings?tab=automation&section=sender');
-  await expect(page.getByRole('heading', { name: 'Agency sender profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agency details' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load outreach settings' })).toHaveCount(0);
   await expect.poll(() => reads).toBeGreaterThan(0);
   release();
@@ -28,7 +28,7 @@ ownerTest('sender settings show a stable heading during loading and offer retry 
   const failedReads = reads;
   fail = false;
   await page.getByRole('button', { name: 'Retry loading outreach settings' }).click();
-  await expect(page.getByLabel('Producer name')).toHaveValue('Sample Producer');
+  await expect(page.getByLabel('Agency name')).toHaveValue('Sample Agency');
   expect(reads).toBeGreaterThan(failedReads);
 });
 
@@ -339,16 +339,16 @@ ownerTest('automation drafts survive visiting another Settings tab without refet
   void settingsOwner;
   const serverNavigations: string[] = [];
   await page.goto('/settings?tab=automation&section=sender');
-  await expect(page.getByLabel('Producer name', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Agency name', { exact: true })).toBeVisible();
   const reads = data.requests.filter((request) => request === 'GET /api/settings/outreach').length;
-  await page.getByLabel('Producer name', { exact: true }).fill('Unfinished sender draft');
+  await page.getByLabel('Agency name', { exact: true }).fill('Unfinished sender draft');
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/settings' && request.headers().rsc === '1') serverNavigations.push(request.url());
   });
   await page.getByRole('tab', { name: 'Marketing permission', exact: true }).click();
   await page.getByRole('tab', { name: 'Automation & Outreach', exact: true }).click();
   await expect(page).toHaveURL(/section=sender/);
-  await expect(page.getByLabel('Producer name', { exact: true })).toHaveValue('Unfinished sender draft');
+  await expect(page.getByLabel('Agency name', { exact: true })).toHaveValue('Unfinished sender draft');
   expect(data.requests.filter((request) => request === 'GET /api/settings/outreach')).toHaveLength(reads);
   expect(serverNavigations).toEqual([]);
 });

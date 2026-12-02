@@ -12,7 +12,7 @@ vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn() }));
 const user = '10000000-0000-4000-8000-000000000001';
 let claimed: boolean;
-let claimedScopeMode: 'shared_sync' | 'send_only';
+let claimedScopeMode: 'shared_sync' | 'send_only' | 'private_read';
 let calls: Array<{ name: string; method: string; url: URL; body: Record<string, unknown> | null }>;
 let tokenSpy: MockInstance<OAuth2Client['getToken']>;
 beforeEach(() => {
@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.stubEnv('GOOGLE_CLIENT_ID', 'qa-client'); vi.stubEnv('GOOGLE_CLIENT_SECRET', 'qa-placeholder');
   vi.stubEnv('GMAIL_OAUTH_REDIRECT_URI', 'https://crm.example.invalid/api/gmail/callback');
   vi.stubEnv('GMAIL_TOKEN_KEY_VERSION', 'v1'); vi.stubEnv('GMAIL_TOKEN_KEYS', JSON.stringify({ v1: Buffer.alloc(32, 7).toString('base64') }));
-  vi.mocked(getApiSession).mockResolvedValue({ user: { id: user, app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '2026-10-31T12:00:00Z' }, error: null });
+  vi.mocked(getApiSession).mockResolvedValue({ user: { id: user, app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '2026-10-31T12:00:00Z' }, error: null, teamAccess: { mode: 'legacy' } });
   tokenSpy = vi.spyOn(OAuth2Client.prototype, 'getToken').mockImplementation(async () => ({ tokens: {
     access_token: 'qa-access', refresh_token: 'qa-refresh', scope: GMAIL_SCOPES.join(' '), expiry_date: Date.now() + 3600000,
   }, res: null }));
@@ -69,6 +69,30 @@ it('requests only send and verified identity scopes for the send-only mailbox', 
   expect(requestedScopes).not.toContain('https://www.googleapis.com/auth/gmail.readonly');
   expect(calls.find((call) => call.name === 'gmail_oauth_states' && call.method === 'POST')?.body)
     .toMatchObject({ scope_mode: 'send_only' });
+});
+it('requires explicit private-read consent and stores the private scope separately', async () => {
+  const body = { mode: 'private_read', accept_private_gmail: false };
+  expect((await connect(new NextRequest('https://crm.example.invalid/api/gmail/connect', { method: 'POST', body: JSON.stringify(body) }))).status).toBe(400);
+  const response = await connect(new NextRequest('https://crm.example.invalid/api/gmail/connect', { method: 'POST', body: JSON.stringify({ ...body, accept_private_gmail: true }) }));
+  expect(response.status).toBe(200);
+  expect(calls.find((call) => call.name === 'gmail_oauth_states' && call.method === 'POST')?.body).toMatchObject({ scope_mode: 'private_read' });
+  const { url } = await response.json() as { url: string };
+  expect(new URL(url).searchParams.get('scope')?.split(' ')).toEqual(expect.arrayContaining(GMAIL_SCOPES));
+});
+it('denies shared sync to restricted users without shared-sync permission, including at callback', async () => {
+  vi.mocked(getApiSession).mockResolvedValue({ user: { id: user, app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '' },
+    error: null, teamAccess: { mode: 'restricted', grants: { 'messages.send': 'assigned' } } });
+  expect((await connect(new NextRequest('https://crm.example.invalid/api/gmail/connect', {
+    method: 'POST', body: JSON.stringify({ accept_shared_crm_sync: true }),
+  }))).status).toBe(403);
+  expect((await callback(request())).status).toBe(403);
+  expect(tokenSpy).not.toHaveBeenCalled();
+});
+it('connects private-read Gmail without enabling shared sync', async () => {
+  claimedScopeMode = 'private_read';
+  expect((await callback(request())).status).toBe(307);
+  expect(calls.find((call) => call.name === 'connect_private_gmail')?.body).toMatchObject({ p_user: user, p_email: 'agent@example.invalid' });
+  expect(calls.some((call) => call.name === 'connect_agent_gmail')).toBe(false);
 });
 it('consumes browser/user-bound state once and stores only encrypted tokens under the verified mailbox identity', async () => {
   expect((await callback(request())).status).toBe(307);

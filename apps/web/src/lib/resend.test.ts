@@ -281,14 +281,43 @@ describe('marketing permission and unsubscribe', () => {
   });
 });
 
-function signedEvent(type: string, timestamp = new Date()): NextRequest {
-  const raw = JSON.stringify({ type, created_at: new Date().toISOString(), data: { email_id: providerId, tags: { crm_attempt: id } } });
+function signedEvent(type: string, timestamp = new Date(), data: Record<string, unknown> = {}): NextRequest {
+  const raw = JSON.stringify({ type, created_at: new Date().toISOString(), data: { email_id: providerId, tags: { crm_attempt: id }, ...data } });
   return new NextRequest('https://crm.example.invalid/api/email/resend', {
     method: 'POST', body: raw,
     headers: { 'svix-id': 'msg_test', 'svix-timestamp': String(Math.floor(timestamp.getTime() / 1000)), 'svix-signature': new Webhook(secret).sign('msg_test', timestamp, raw) },
   });
 }
 describe('Resend feedback', () => {
+  it('accepts new mail from an unknown sender delivered to an opted-in domain', async () => {
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', secret); vi.stubEnv('RESEND_API_KEY', 'test');
+    vi.stubEnv('RESEND_INBOUND_ADDRESS', 'replies@updates.example.invalid');
+    vi.stubEnv('RESEND_INBOUND_DOMAIN', 'updates.example.invalid');
+    respond = () => json({ from: 'unknown@example.invalid', to: ['someone@other.invalid'], text: 'New inquiry', subject: 'Hello' });
+    vi.mocked(resolveInboundSender).mockResolvedValue({ clientId: null, leadId: null, name: null });
+    vi.mocked(ingestInboundMessage).mockResolvedValue({ id, client_id: null, channel: 'email', direction: 'inbound', subject: 'Hello', sent_at: new Date().toISOString() });
+    const response = await eventHandler(signedEvent('email.received', new Date(), { received_for: ['new@updates.example.invalid'] }));
+    expect(await response.json()).toEqual({ ok: true });
+    expect(ingestInboundMessage).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ body: 'New inquiry', sender: { clientId: null, leadId: null, name: null } }));
+  });
+  it('keeps exact-address behavior by default and rejects unrelated domains when domain receiving is enabled', async () => {
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', secret); vi.stubEnv('RESEND_API_KEY', 'test');
+    vi.stubEnv('RESEND_INBOUND_ADDRESS', 'replies@updates.example.invalid');
+    respond = () => json({ from: 'sender@example.invalid', to: ['other@updates.example.invalid'], text: 'Hello' });
+    expect(await (await eventHandler(signedEvent('email.received'))).json()).toEqual({ ignored: true });
+    vi.stubEnv('RESEND_INBOUND_DOMAIN', 'updates.example.invalid');
+    expect(await (await eventHandler(signedEvent('email.received', new Date(), { received_for: ['a@sub.updates.example.invalid'] }))).json()).toEqual({ ignored: true });
+    expect(await (await eventHandler(signedEvent('email.received', new Date(), { received_for: ['a@notupdates.example.invalid'] }))).json()).toEqual({ ignored: true });
+    expect(ingestInboundMessage).not.toHaveBeenCalled();
+  });
+  it('reports an invalid receiving domain instead of ignoring mail', async () => {
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', secret); vi.stubEnv('RESEND_API_KEY', 'test');
+    vi.stubEnv('RESEND_INBOUND_ADDRESS', 'replies@example.invalid');
+    vi.stubEnv('RESEND_INBOUND_DOMAIN', '@example.invalid');
+    respond = () => json({ from: 'sender@example.invalid', to: ['replies@example.invalid'], text: 'Hello' });
+    expect((await eventHandler(signedEvent('email.received'))).status).toBe(503);
+    expect(ingestInboundMessage).not.toHaveBeenCalled();
+  });
   it('verifies a setup reply only through a signed receiving event and does not create contact activity', async () => {
     vi.stubEnv('RESEND_WEBHOOK_SECRET', secret); vi.stubEnv('RESEND_API_KEY', 'test');
     vi.stubEnv('RESEND_INBOUND_ADDRESS', 'inbox@example.resend.app');

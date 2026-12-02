@@ -62,22 +62,21 @@ it('uses the saved personal signature when sending through personal Gmail', asyn
   const plain = /Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--/.exec(mime)?.[1];
   expect(Buffer.from(plain ?? '', 'base64').toString()).toContain('My updated signature');
 });
-it('sends the shared design with the agent details, unless a personal override is selected', async () => {
+it('sends the agent signature when saved, otherwise the shared design with the agent details', async () => {
   const body: EmailRow['columns'][number][number] = { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 12, border: 0, radius: 0, align: 'left' };
   sharedSignature = { body: '{{agent_name}}\n{{agent_role}}\n{{agency_name}}', revision: 1,
     rows: [{ id: 'signature', background: '#ffffff', columns: [[body, { ...body, id: 'logo', type: 'image', url: 'https://example.test/logo.png' }]] }] };
   signaturePreferences = { use_personal: false, display_name: 'Morgan Agent', job_title: 'Advisor' };
-  signature = 'Old personal signature';
+  signature = '';
   await sendAgentEmail(db, user, input, options);
   const attempt = calls.find((call) => call.name === 'agent_email_attempts' && call.method === 'POST');
   expect(attempt?.body?.body).toContain('Morgan Agent\nAdvisor');
-  expect(attempt?.body?.body).not.toContain('Old personal signature');
   const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
   const mime = Buffer.from(sent.raw, 'base64url').toString();
   const html = mime.split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
   expect(Buffer.from(html, 'base64').toString()).toContain('https://example.test/logo.png');
 
-  signaturePreferences = { ...signaturePreferences, use_personal: true };
+  signature = 'Old personal signature';
   await sendAgentEmail(db, user, input, { ...options, attemptId: '10000000-0000-4000-8000-000000000005' });
   expect(calls.filter((call) => call.name === 'agent_email_attempts' && call.method === 'POST').at(-1)?.body?.body)
     .toContain('Old personal signature');

@@ -39,6 +39,21 @@ export default function SalesTemplateSettings({ showChooser = false }: { showCho
     setSelected(template); setBaseline(JSON.stringify(template)); setError(''); setNotice('');
     setChannel('email'); setSending(false); setTagTarget('email_body'); selections.current = {};
   };
+  const save = async (): Promise<boolean> => {
+    if (!selected || busy || uploading || !canManage) return false;
+    const errors = salesTemplateErrors(selected);
+    if (errors.length) { setError(errors.join(' ')); return false; }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const saved = await workspaceFetch<SalesTemplate>('/api/sales-templates', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(selected) });
+      setSelected(saved); setBaseline(JSON.stringify(saved)); await load(); setNotice(`Saved in CRM - version ${saved.revision}.`);
+      return true;
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Template could not be saved.');
+      return false;
+    } finally { setBusy(false); }
+  };
   const rememberSelection = (target: TagTarget, element: HTMLInputElement | HTMLTextAreaElement): void => {
     if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); focusFrame.current = null; }
     setTagTarget(target);
@@ -123,7 +138,7 @@ export default function SalesTemplateSettings({ showChooser = false }: { showCho
               event.currentTarget.closest('details')?.removeAttribute('open');
             }}>Duplicate</button></div></details> : null}
             {channel === 'email' && !sending ? <button type="button" className="crm-button" disabled={busy || uploading}
-              onClick={() => setSending(true)}>Send</button> : null}
+              onClick={() => { void (dirty ? save() : Promise.resolve(true)).then((ok) => { if (ok) setSending(true); }); }}>Send</button> : null}
             {canManage && !sending ? <button type="submit" form="sales-template-editor" aria-label="Save template" disabled={busy || uploading} className="crm-button crm-button-primary">{busy ? 'Saving...' : 'Save'}</button> : null}
             <button type="button" className="crm-button" disabled={busy || uploading || sendBusy} onClick={() => choose(null)} aria-label="Close template editor" title="Close template editor"><X size={16} /></button>
           </div>
@@ -132,15 +147,7 @@ export default function SalesTemplateSettings({ showChooser = false }: { showCho
         {notice ? <p role="status" className="border-b border-cui-border px-4 py-2 text-sm text-green-800">{notice}</p> : null}
         {sending ? <TemplateSendPanel template={selected} saved={rows.find((item) => item.id === selected.id)} onClose={() => setSending(false)} onBusy={setSendBusy} /> : <form onSubmit={(event) => {
         event.preventDefault();
-        if (busy || uploading || !canManage) return;
-        const errors = salesTemplateErrors(selected);
-        if (errors.length) { setError(errors.join(' ')); return; }
-        setBusy(true); setError(''); setNotice('');
-        void workspaceFetch<SalesTemplate>('/api/sales-templates', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(selected) }).then(async (saved) => {
-          setSelected(saved); setBaseline(JSON.stringify(saved)); await load(); setNotice(`Saved in CRM - version ${saved.revision}.`);
-        }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Template could not be saved.'))
-          .finally(() => setBusy(false));
+        void save();
       }} id="sales-template-editor" className="flex min-h-0 flex-1 flex-col">
         {channel === 'email' ? <TemplateCanvasEditor key={selected.id} template={selected} channelControl={channelControl}
           disabled={busy || uploading || !canManage} onUpload={setUploading}

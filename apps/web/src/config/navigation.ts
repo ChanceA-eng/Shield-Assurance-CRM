@@ -78,11 +78,9 @@ export const navigationCategories: NavCategory[] = [
         title: 'Channels',
         items: [
           { label: 'Inbox', href: '/communication' },
-          { label: 'Reviewed Gmail Emails', href: '/communication/reviewed-email' },
           { label: 'Outreach Sequences', href: '/outreach' },
           { label: 'Campaigns', href: '/outreach/campaigns' },
           { label: 'Social Marketing', href: '/communication/social' },
-          { label: 'Content Studio', href: '/templates' },
           { label: 'Calendar', href: '/scheduler' },
         ],
       },

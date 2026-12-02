@@ -52,6 +52,18 @@ export async function readSignaturePreferences(db: SupabaseClient, userId: strin
   return data ?? defaultSignaturePreferences;
 }
 
+const signatureTag = /\{\{\s*(agent_name|agent_role|agency_name|agent_email|agent_phone)\s*\}\}/g;
+
+// Messages without an assigned agent are signed by the agency, so agent tags become the agency name or reply address and empty lines are dropped.
+export function resolveAgencySignature(shared: SharedSignature, sender: OutreachSender, replyTo: string): string {
+  const fields: Record<string, string> = {
+    agent_name: sender.agency, agent_role: '', agency_name: sender.agency, agent_email: replyTo.trim(), agent_phone: '',
+  };
+  return shared.body.split('\n').map((line) => ({ line, tags: [...line.matchAll(signatureTag)] }))
+    .map(({ line, tags }) => ({ text: line.replace(signatureTag, (_, field: string) => fields[field] ?? ''), tags: tags.length }))
+    .filter(({ text, tags }) => text.trim() || !tags).map(({ text }) => text).join('\n').trim();
+}
+
 export function resolveSharedSignature(shared: SharedSignature, preferences: SignaturePreferences, sender: OutreachSender, user: User): string {
   const fields: Record<string, string> = {
     agent_name: preferences.display_name.trim() || sender.name,

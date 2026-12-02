@@ -7,6 +7,7 @@ import { activeAgencyMember } from '../../../../lib/agency-membership';
 import { assertGmailEnabled, googleOAuthClient, GMAIL_SCOPES, GMAIL_SEND_ONLY_SCOPES, oauthStateHash, sealGmailSecret } from '../../../../lib/gmail-provider';
 import { workspaceApiError, workspaceBody, databaseError } from '../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../lib/record-scope';
+import { permitsTeamRequest } from '../../../../lib/team-request-access';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -17,15 +18,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     assertGmailEnabled();
     await activeAgencyMember(db, session.user.id);
     const body = await workspaceBody(request);
-    if (body.mode !== undefined && body.mode !== 'send_only' && body.mode !== 'shared_sync') {
+    if (body.mode !== undefined && body.mode !== 'send_only' && body.mode !== 'shared_sync' && body.mode !== 'private_read') {
       throw new WorkspaceError('Choose a supported Gmail connection mode.', 400);
     }
-    const scopeMode = body.mode === 'send_only' ? 'send_only' : 'shared_sync';
+    const scopeMode = body.mode === 'send_only' ? 'send_only' : body.mode === 'private_read' ? 'private_read' : 'shared_sync';
+    if (scopeMode === 'shared_sync' && (!session.teamAccess || !permitsTeamRequest(session.teamAccess, '/api/gmail/sync', 'POST'))) {
+      throw new WorkspaceError('You do not have access to shared Gmail sync.', 403);
+    }
     if (scopeMode === 'send_only' && body.accept_send_only !== true) {
       throw new WorkspaceError('Confirm Gmail will only send messages initiated by you; the CRM will not read or sync your mailbox.', 400);
     }
     if (scopeMode === 'shared_sync' && body.accept_shared_crm_sync !== true) {
       throw new WorkspaceError('Explicitly approve mailbox access and agency sharing of contact-matching threads.', 400);
+    }
+    if (scopeMode === 'private_read' && body.accept_private_gmail !== true) {
+      throw new WorkspaceError('Approve private Gmail read and send access before connecting.', 400);
     }
     const client = googleOAuthClient();
     const state = randomBytes(32).toString('base64url');

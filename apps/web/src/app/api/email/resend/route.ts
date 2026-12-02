@@ -53,8 +53,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (!body.trim() || body.length > 2000000) throw new WorkspaceError('The reply is empty or too large. Review it in your mailbox; it has not been processed.', 422);
       const inbound = process.env.RESEND_INBOUND_ADDRESS?.trim().toLowerCase();
       if (!inbound) throw new WorkspaceError('The Resend receiving address is not configured.', 503);
-      const recipients = [...mail.to, ...(Array.isArray(mail.received_for) ? mail.received_for : [])];
-      if (!recipients.some((address: unknown) => typeof address === 'string' && address.toLowerCase() === inbound)) {
+      const domain = process.env.RESEND_INBOUND_DOMAIN?.trim().toLowerCase();
+      if (domain && !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(domain)) {
+        throw new WorkspaceError('The Resend receiving domain is invalid. Check RESEND_INBOUND_DOMAIN.', 503);
+      }
+      const delivered = Array.isArray(data.received_for) && data.received_for.length ? data.received_for
+        : Array.isArray(mail.received_for) && mail.received_for.length ? mail.received_for : mail.to;
+      if (!delivered.some((address: unknown) => {
+        if (typeof address !== 'string') return false;
+        const normalized = address.trim().toLowerCase();
+        return normalized === inbound || Boolean(domain && /^[^\s@<>]+@[^\s@<>]+$/.test(normalized) && normalized.endsWith(`@${domain}`));
+      })) {
         return NextResponse.json({ ignored: true });
       }
       const from = mail.from.match(/<([^>]+)>/)?.[1] ?? mail.from;

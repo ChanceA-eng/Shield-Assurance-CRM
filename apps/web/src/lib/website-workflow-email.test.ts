@@ -7,6 +7,7 @@ import { resolveOutboundEmailRecipient } from './message-delivery';
 import { listSalesTemplates } from './sales-templates';
 import { readSharedSignature } from './shared-signature';
 import { sendWebsiteWorkflowEmail } from './website-workflow-email';
+import { getAgentEmailSender } from './agent-email-sender';
 
 vi.mock('@crm/shared/resend', () => ({
   resendConfiguration: () => ({ from: 'agency@example.invalid', replyTo: 'reply@example.invalid' }),
@@ -14,11 +15,12 @@ vi.mock('@crm/shared/resend', () => ({
 }));
 vi.mock('./marketing-profile', () => ({ getOutreachSender: vi.fn() }));
 vi.mock('./message-delivery', () => ({ resolveOutboundEmailRecipient: vi.fn() }));
+vi.mock('./agent-email-sender', () => ({ getAgentEmailSender: vi.fn() }));
 vi.mock('./sales-templates', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sales-templates')>();
   return { ...actual, listSalesTemplates: vi.fn() };
 });
-vi.mock('./shared-signature', () => ({ readSharedSignature: vi.fn() }));
+vi.mock('./shared-signature', async (importOriginal) => ({ ...await importOriginal<typeof import('./shared-signature')>(), readSharedSignature: vi.fn() }));
 
 const id = 'e9c01a31-1e57-4a26-b3d4-65e5a7b1f88a';
 const template: SalesTemplate = {
@@ -32,11 +34,12 @@ const job = { id, leadId: id, email: 'person@example.invalid', template: 'follow
 let leadEmail: string;
 let logFails: boolean;
 let logged: unknown;
+let assignedAgent: string | null;
 const db = () => createClient('https://db.example.invalid', 'test-key', {
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input, init) => {
     const path = new URL(String(input)).pathname;
-    if (path.endsWith('/leads')) return Response.json({ id, full_name: 'Test Lead', email: leadEmail, business: null, account_id: null, archived_at: null });
+    if (path.endsWith('/leads')) return Response.json({ id, full_name: 'Test Lead', email: leadEmail, business: null, account_id: null, archived_at: null, agent_user_id: assignedAgent });
     if (path.endsWith('/marketing_email_consents')) return Response.json({ email: job.email });
     if (path.endsWith('/communication_log')) {
       logged = JSON.parse(String(init?.body));
@@ -46,7 +49,7 @@ const db = () => createClient('https://db.example.invalid', 'test-key', {
   } },
 });
 beforeEach(() => {
-  vi.clearAllMocks(); leadEmail = job.email; logFails = false; logged = null;
+  vi.clearAllMocks(); leadEmail = job.email; logFails = false; logged = null; assignedAgent = null;
   vi.stubEnv('CRM_WEB_ORIGIN', 'https://crm.example.invalid');
   vi.stubEnv('EMAIL_POSTAL_ADDRESS', '123 Example Street');
   vi.stubEnv('EMAIL_UNSUBSCRIBE_SECRET', 'a'.repeat(32));
@@ -73,6 +76,17 @@ describe('website workflow email', () => {
     await expect(sendWebsiteWorkflowEmail(db(), { ...job, template: 'follow_up:2' })).rejects.toThrow('changed');
     leadEmail = 'different@example.invalid';
     await expect(sendWebsiteWorkflowEmail(db(), job)).rejects.toThrow('no longer matches');
+    expect(sendResendEmail).not.toHaveBeenCalled();
+  });
+  it('uses the assigned agent signature and stops if that signature cannot be loaded', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'true');
+    assignedAgent = id;
+    vi.mocked(getAgentEmailSender).mockResolvedValue({ ...DEFAULT_OUTREACH_SENDER, name: 'Assigned Agent', signature: 'Agent signature' });
+    await sendWebsiteWorkflowEmail(db(), job);
+    expect(vi.mocked(sendResendEmail).mock.calls[0]![0].body).toContain('Agent signature');
+    vi.mocked(sendResendEmail).mockClear();
+    vi.mocked(getAgentEmailSender).mockRejectedValue(new Error('Signature unavailable'));
+    await expect(sendWebsiteWorkflowEmail(db(), job)).rejects.toThrow('Signature unavailable');
     expect(sendResendEmail).not.toHaveBeenCalled();
   });
   it('does not send when record or unsubscribe restrictions block the recipient', async () => {

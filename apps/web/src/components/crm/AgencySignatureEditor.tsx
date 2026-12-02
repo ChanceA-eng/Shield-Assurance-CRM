@@ -9,7 +9,7 @@ import { initialEmailRows } from './EmailBlockWorkspace';
 import TemplateCanvasEditor from './TemplateCanvasEditor';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 
-const tags = [['agent_name', 'Name'], ['agent_role', 'Role'], ['agency_name', 'Agency'], ['agent_email', 'Email'], ['agent_phone', 'Phone']] as const;
+const tags = [['agency_name', 'Agency name'], ['agent_email', 'Reply email']] as const;
 
 export default function AgencySignatureEditor(): JSX.Element {
   const [template, setTemplate] = useState<SalesTemplate | null>(null);
@@ -28,7 +28,7 @@ export default function AgencySignatureEditor(): JSX.Element {
     const signature = data.signature;
     const value: SalesTemplate = {
       id: 'agency-signature', name: '', category: 'First contact', subject: '', sms_body: '',
-      email_body: signature?.body ?? '{{agent_name}}\n{{agent_role}}\n{{agency_name}}',
+      email_body: signature?.body ?? '{{agency_name}}',
       email_design: { ...DEFAULT_EMAIL_DESIGN, rows: signature?.rows ?? initialEmailRows() },
       revision: 0, archived: false, builtin: false,
     };
