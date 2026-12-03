@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Copy, LayoutGrid, SlidersHorizontal, Share2, GripVertical, Image, Plus, Minus, Monitor, MoreHorizontal, MousePointer2, PenLine, Redo2, Smartphone, Space, Trash2, Type, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, FileText, LayoutGrid, SlidersHorizontal, Share2, GripVertical, Image, Plus, Minus, Monitor, MoreHorizontal, MousePointer2, PenLine, Redo2, Smartphone, Space, Trash2, Type, Undo2 } from 'lucide-react';
 import { DEFAULT_EMAIL_DESIGN, SOCIAL_NETWORKS, documentFromText, emailBlockPadding, emailDocumentHtml, hasSignatureRow, renderSalesTemplate, type EmailBlock, type EmailDesign, type EmailDocument, type EmailRow, type SalesTemplate, type SocialLink, type SocialNetwork } from '@crm/shared';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { replaceSignatureFields, signatureRowsFields, type SignatureFields } from '../../lib/signature-fields';
@@ -10,7 +10,6 @@ import { emailDesignRows } from './EmailDesignEditor';
 import EmailDesignPreview from './EmailDesignPreview';
 import EmailImageUpload from './EmailImageUpload';
 import EmailTextEditor from './EmailTextEditor';
-import FileDropZone from '../ui/FileDropZone';
 
 type BlockType = Exclude<EmailBlock['type'], 'body'>;
 type FixedBlock = 'brand' | 'heading' | 'image' | 'button' | 'body';
@@ -492,8 +491,10 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
       {block.type === 'button' ? <div className="w-full space-y-1 p-1">
         <input aria-label="Button text" className="crm-input" maxLength={100} placeholder="Button text" value={block.text ?? ''} onChange={(event) => changeBlock({ text: event.target.value })} />
         <input aria-label="Button link" className="crm-input" maxLength={2000} placeholder="Link (https://, mailto:, tel:)" value={block.href ?? ''} onChange={(event) => changeBlock({ href: event.target.value })} />
-        {signatureWorkspace ? <FileDropZone label="Upload PDF" accept="application/pdf,.pdf" disabled={disabled} resetAfterSelection
-          onFiles={(files) => { void uploadPdf(files[0]).then((href) => { if (href) changeBlock({ href }); }); }} /> : null}
+        {signatureWorkspace ? <label className="block text-xs">Upload PDF
+          <input aria-label="Upload PDF" className="crm-input mt-1" type="file" accept="application/pdf,.pdf" disabled={disabled}
+            onChange={(event) => { const input = event.currentTarget; void uploadPdf(input.files?.[0]).then((href) => { if (href) changeBlock({ href }); input.value = ''; }); }} />
+        </label> : null}
       </div> : null}
       {block.type === 'divider' ? <label className="flex items-center gap-1 p-1 text-xs">Line color
         <input type="color" aria-label="Line color" value={block.color} onChange={(event) => changeBlock({ color: event.target.value })} /></label> : null}
@@ -660,8 +661,11 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
                 onClick={() => addBlock(type)} className="relative flex min-h-20 cursor-grab flex-col items-center justify-center gap-2 rounded border border-cui-border text-sm hover:bg-cui-light">
                 <GripVertical size={14} className="absolute left-1 top-1 text-cui-muted" aria-hidden="true" />
                 <Icon size={20} aria-hidden="true" />{label}</button>)}
-              {signatureWorkspace ? <FileDropZone label="Add PDF" accept="application/pdf,.pdf" disabled={disabled} resetAfterSelection
-                onFiles={(files) => void addPdfButton(files[0])} /> : null}</div>
+              {signatureWorkspace ? <label className={`relative flex min-h-20 flex-col items-center justify-center gap-2 rounded border border-cui-border text-sm hover:bg-cui-light ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
+                <FileText size={20} aria-hidden="true" />Add PDF
+                <input aria-label="Add PDF" className="sr-only" type="file" accept="application/pdf,.pdf" disabled={disabled}
+                  onChange={(event) => { const input = event.currentTarget; void addPdfButton(input.files?.[0]).then(() => { input.value = ''; }); }} />
+              </label> : null}</div>
             <h3 className="text-sm font-semibold">Layout</h3>
             <div className="grid grid-cols-3 gap-2">{[1, 2, 3].map((count) =>
               <button key={count} type="button" draggable={!disabled} disabled={rows.length >= 30} aria-label={`${count} ${count === 1 ? 'column' : 'columns'}`}
