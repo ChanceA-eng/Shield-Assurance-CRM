@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { TEAM_PERMISSIONS, teamScopeIncludes, type TeamAccess, type TeamPermission, type TeamScope } from '@crm/shared';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import { TEAM_PROFILE_PERMISSIONS } from '../../lib/team-profile-permissions';
+import { formatArizonaDateTime } from '../../lib/arizona-time';
 import type { TeamMember, TeamPreset, TeamSettingsData } from '../../lib/team-settings';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody } from '../ui/Card';
@@ -35,9 +36,7 @@ function activityLabel(action: string): string {
 }
 function formatActivityDate(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? 'Date unavailable'
-    : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : formatArizonaDateTime(value);
 }
 const permissionKeys = Object.keys(TEAM_PERMISSIONS) as TeamPermission[];
 const permissionGroups = [...new Set(permissionKeys.map((key) => TEAM_PERMISSIONS[key].group))];

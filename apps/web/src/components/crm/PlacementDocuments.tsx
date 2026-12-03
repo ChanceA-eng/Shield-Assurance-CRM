@@ -1,4 +1,5 @@
 'use client';
+import FileDropZone from '../ui/FileDropZone';
 
 import { useEffect, useRef, useState } from 'react';
 import { uploadAccountDocument, downloadAccountDocument, type AccountDocumentView } from '../../lib/account-document-client';
@@ -14,7 +15,7 @@ export function PlacementDocumentPicker({ accountId, value, onChange, onBusyChan
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const file = useRef<File | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => { onBusyChange?.(uploading); return () => onBusyChange?.(false); }, [uploading, onBusyChange]);
@@ -29,14 +30,14 @@ export function PlacementDocumentPicker({ accountId, value, onChange, onBusyChan
   }, [accountId, refresh]);
   const upload = async (): Promise<void> => {
     if (uploading) return;
-    if (!file.current) { setError('Select a file before uploading.'); return; }
+    if (!file) { setError('Select a file before uploading.'); return; }
     setUploading(true); setError('');
-    const result = await uploadAccountDocument(accountId, file.current);
+    const result = await uploadAccountDocument(accountId, file);
     if (!active.current) return;
     if (!result.ok) setError(result.message);
     else {
       setDocuments((previous) => [result.document, ...previous.filter((item) => item.id !== result.document.id)]);
-      onChange(result.document.id); file.current = null;
+      onChange(result.document.id); setFile(null);
     }
     setUploading(false);
   };
@@ -49,10 +50,8 @@ export function PlacementDocumentPicker({ accountId, value, onChange, onBusyChan
       </select>
     </label>
     {loading ? <p role="status" className="text-xs text-cui-muted">Loading uploaded documents...</p> : null}
-    <label className="block text-xs">Upload a new document
-      <input aria-label="Upload placement document" type="file" disabled={uploading}
-        onChange={(event) => { file.current = event.target.files?.[0] ?? null; }} className="block w-full text-xs" />
-    </label>
+    <FileDropZone label="Upload placement document" disabled={uploading} resetAfterSelection selectedNames={file ? [file.name] : []}
+      onFiles={(files) => setFile(files[0] ?? null)} />
     <button type="button" disabled={uploading} onClick={() => void upload()} className="text-xs font-semibold text-cui-primary disabled:opacity-50">
       {uploading ? 'Uploading document...' : 'Upload selected file'}
     </button>

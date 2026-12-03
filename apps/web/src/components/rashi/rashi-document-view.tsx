@@ -1,4 +1,5 @@
 ﻿'use client';
+import FileDropZone from '../ui/FileDropZone';
 
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -383,22 +384,8 @@ export default function RashiDocumentView({ documentId }: { documentId: string }
             ) : (
               <div className="flex h-full flex-col items-center justify-center p-6 text-center text-sm text-cui-muted">
                 <p className="font-medium text-cui-text">No source file is attached.</p>
-                <label className="mt-2 cursor-pointer text-xs font-semibold text-cui-primary-strong hover:underline">
-                  {attachingFile ? 'Attaching file...' : 'Attach PDF source'}
-                  <input
-                    type="file"
-                    accept=".pdf"
-                    className="hidden"
-                    disabled={attachingFile}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file) {
-                        void handleAttachFile(file);
-                      }
-                      event.currentTarget.value = '';
-                    }}
-                  />
-                </label>
+                <FileDropZone className="mt-2 w-full max-w-sm" label={attachingFile ? 'Attaching file' : 'Attach PDF source'} accept=".pdf"
+                  disabled={attachingFile} resetAfterSelection onFiles={(files) => { if (files[0]) void handleAttachFile(files[0]); }} />
                 {document.status === 'FAILED' ? (
                   <p className="mt-2 text-xs text-cui-danger">{document.errorMessage ?? 'Processing failed. Update the source file, then try again.'}</p>
                 ) : null}

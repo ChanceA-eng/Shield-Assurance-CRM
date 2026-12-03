@@ -49,14 +49,200 @@ test('claims retain their filter while loading and recover from a failed request
 ownerTest('client-side account navigation does not schedule state updates during router insertion effects', async ({ page, data, settingsOwner }) => {
   void settingsOwner;
   const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto('/clients');
   await page.locator(`main a[href="/clients/${data.account.id}"]`).click();
-  await expect(page).toHaveURL(new RegExp(`/clients/${data.account.id}`));
+  await expect(page, `Navigation console errors: ${consoleErrors.join('\n')}; page errors: ${pageErrors.join('\n')}`)
+    .toHaveURL(new RegExp(`/clients/${data.account.id}`), { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
   expect(consoleErrors).not.toContain('useInsertionEffect must not schedule updates.');
+  expect(pageErrors).toEqual([]);
+});
+
+ownerTest('populated account actions and section tabs remain usable at desktop and 320px on revisit', async ({ page, data, settingsOwner }, testInfo) => {
+  void settingsOwner;
+  const pageErrors: string[] = [];
+  const actions = ['Record policy', 'Intake requests', 'Add note', 'Add reminder', 'Add asset', 'Communication'];
+  const main = page.locator('#crm-main');
+  const fixtureTimestamp = '2026-12-01T10:00:00.000Z';
+  data.policies.push({
+    id: 'a12294f6-7130-40e6-a419-0d33dd767001',
+    client_id: data.account.id,
+    insured_name: data.account.full_name,
+    carrier: 'Harbor Test Mutual',
+    line_of_business: 'Commercial Auto',
+    premium: 2450,
+    policy_number: 'POL-ACCT-2027',
+    effective_date: '2026-01-01',
+    renewal_date: '2027-01-01',
+    expiration_date: '2027-01-01',
+    status: 'active',
+    billing_type: 'direct',
+    created_at: fixtureTimestamp,
+  });
+  data.notes.push({
+    id: 'a12294f6-7130-40e6-a419-0d33dd767002',
+    lead_id: null,
+    client_id: data.account.id,
+    content: 'Pinned service note for mobile review.',
+    note_type: 'service',
+    pinned: true,
+    author_name: 'Verification agent',
+    updated_by: null,
+    created_at: fixtureTimestamp,
+    updated_at: fixtureTimestamp,
+  });
+  data.tasks.push({
+    id: 'a12294f6-7130-40e6-a419-0d33dd767003',
+    subject: 'Leo Example: Confirm renewal terms',
+    description: 'Review the carrier renewal terms.',
+    due_date: '2026-12-12T18:00:00.000Z',
+    status: 'open',
+    priority: 'high',
+    kind: 'task',
+    related_type: 'client',
+    related_id: data.account.id,
+    related_name: data.account.full_name,
+    account_id: data.account.id,
+    note_id: null,
+    completed_at: null,
+    created_at: fixtureTimestamp,
+    updated_at: fixtureTimestamp,
+  });
+  data.assets.push({
+    id: 'a12294f6-7130-40e6-a419-0d33dd767004',
+    client_id: data.account.id,
+    lead_id: null,
+    title: 'Existing fleet vehicle',
+    asset_type: 'vehicle',
+    value: null,
+    metadata: {
+      details: { year: '2024', make: 'Ford', model: 'Transit', vin: 'QA-ACCOUNT-VEHICLE' },
+      source: 'agent_verified',
+      source_reference: 'Synthetic account fixture',
+    },
+    archived_at: null,
+    created_at: fixtureTimestamp,
+    updated_at: fixtureTimestamp,
+    created_by: 'Verification agent',
+    updated_by: null,
+  });
+  let questionnaireWrites = 0;
+  await page.route('**/api/policy-change-requests?*', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/questionnaires?*', async (route) => {
+    if (route.request().method() !== 'GET') {
+      questionnaireWrites++;
+      return route.fulfill({ status: 405, json: { message: 'Unexpected questionnaire write.' } });
+    }
+    const action = new URL(route.request().url()).searchParams.get('action');
+    return route.fulfill({ json: action === 'context' ? { name: data.account.full_name, email: data.account.email } : [] });
+  });
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 320, height: 844 }] as const) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto(`/clients/${data.account.id}`);
+    await expect(page.getByRole('heading', { name: data.account.full_name, exact: true })).toBeVisible();
+    await expect(main.getByText('Harbor Test Mutual · Commercial Auto', { exact: true })).toBeVisible();
+    await expect(main.getByText('POL-ACCT-2027', { exact: false })).toBeVisible();
+    await expect(main.getByText('Pinned service note for mobile review.', { exact: true })).toBeVisible();
+    await expect(main.getByRole('button', { name: /Confirm renewal terms/ })).toBeVisible();
+    for (const name of actions) {
+      await expect(main.getByRole('button', { name, exact: true })).toBeVisible();
+      await expect(main.getByRole('button', { name, exact: true })).toBeEnabled();
+    }
+    await expect(main.locator('[data-tab]')).toHaveCount(7);
+    const overview = main.getByRole('button', { name: 'Overview', exact: true });
+    await expect(overview).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`account-detail-${viewport.name}.png`), fullPage: true });
+
+    if (viewport.width === 320) {
+      const noteContent = 'Mobile account detail regression note';
+      await main.getByRole('button', { name: 'Add note', exact: true }).click();
+      const noteInput = main.getByRole('textbox', { name: 'Note', exact: true });
+      await expect(noteInput).toBeVisible();
+      await noteInput.fill(noteContent);
+      const saveNote = main.getByRole('button', { name: 'Save note', exact: true });
+      await expect(saveNote).toBeEnabled();
+      await saveNote.scrollIntoViewIfNeeded();
+      await saveNote.click();
+      await expect(main.getByRole('status')).toContainText('Note saved to this account history.');
+      expect(data.notes.some((note) => note.client_id === data.account.id && note.content === noteContent)).toBe(true);
+
+      const intake = main.getByRole('button', { name: 'Intake requests', exact: true });
+      await intake.click();
+      const intakeDialog = page.getByRole('dialog', { name: 'Intake requests', exact: true });
+      await expect(intakeDialog).toBeVisible();
+      const intakeBounds = await intakeDialog.boundingBox();
+      if (!intakeBounds) throw new Error('Intake dialog did not have visible bounds.');
+      expect(intakeBounds.x).toBeGreaterThanOrEqual(0);
+      expect(intakeBounds.x + intakeBounds.width).toBeLessThanOrEqual(viewport.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await intakeDialog.getByRole('button', { name: 'Close intake requests', exact: true }).click();
+      await expect(intakeDialog).toBeHidden();
+      await expect(intake).toBeFocused();
+
+      const assetName = 'Mobile account asset';
+      await main.getByRole('button', { name: 'Add asset', exact: true }).click();
+      await main.getByRole('textbox', { name: 'Name / label', exact: true }).fill(assetName);
+      const saveAsset = main.getByRole('button', { name: 'Save asset', exact: true });
+      await expect(saveAsset).toBeEnabled();
+      await saveAsset.scrollIntoViewIfNeeded();
+      await saveAsset.click();
+      await expect(main.getByRole('heading', { name: assetName, exact: true })).toBeVisible();
+      expect(data.assets.some((asset) => asset.client_id === data.account.id && asset.title === assetName)).toBe(true);
+    }
+
+    const policies = main.getByRole('button', { name: 'Policies', exact: true });
+    await policies.focus();
+    await page.keyboard.press('Enter');
+    await expect(policies).toHaveAttribute('aria-pressed', 'true');
+    const policyDetails = main.locator('article').filter({ hasText: 'POL-ACCT-2027' });
+    await expect(policyDetails).toHaveCount(1);
+    await expect(policyDetails).toContainText('Harbor Test Mutual');
+    if (viewport.width === 320) {
+      await page.screenshot({ path: testInfo.outputPath('account-detail-populated-policies-mobile.png'), fullPage: true });
+    }
+    await page.reload();
+    await expect(page.getByRole('heading', { name: data.account.full_name, exact: true })).toBeVisible();
+    await expect(overview).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+
+  expect(questionnaireWrites).toBe(0);
+  expect(pageErrors).toEqual([]);
+});
+
+ownerTest('mobile Account detail exposes a failed load and recovers on explicit retry', async ({ page, data, settingsOwner }, testInfo) => {
+  void settingsOwner;
+  await page.setViewportSize({ width: 320, height: 844 });
+  let coreRequests = 0;
+  await page.route(`**/api/clients/${data.account.id}/workspace?*`, async (route) => {
+    if (new URL(route.request().url()).searchParams.get('mode') !== 'core') return route.fallback();
+    coreRequests++;
+    if (coreRequests === 1) {
+      return route.fulfill({ status: 503, json: { message: 'Temporary account workspace failure.' } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto(`/clients/${data.account.id}`);
+  const alert = page.getByRole('alert').filter({ hasText: 'Temporary account workspace failure.' });
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Account unavailable', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('account-detail-retry-error.png'), fullPage: true });
+
+  await alert.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByRole('heading', { name: data.account.full_name, exact: true })).toBeVisible();
+  expect(coreRequests).toBe(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('account-detail-retry-recovered.png'), fullPage: true });
 });
 
 ownerTest('lead editing opens a popup, retains failed edits and saves without duplicate header controls', async ({ page, data, settingsOwner }) => {
@@ -119,18 +305,27 @@ ownerTest('lead editing opens a popup, retains failed edits and saves without du
 
 ownerTest('lead profile remains scrollable and composer controls are not covered by Rashi', async ({ page, settingsOwner }) => {
   void settingsOwner;
-  await page.goto(`/leads?lead=${leadId}`);
+  test.setTimeout(120_000);
+  await page.goto(`/leads?lead=${leadId}`, { waitUntil: 'domcontentloaded' });
+  await page.addStyleTag({ content: 'nextjs-portal { display: none; }' });
   const profile = page.getByRole('complementary', { name: 'Lead profile' });
   for (const viewport of [{ width: 489, height: 426 }, { width: 390, height: 844 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(viewport);
     await profile.getByRole('button', { name: 'Conversation', exact: true }).click();
     const draft = profile.getByRole('button', { name: 'Send', exact: true });
     await draft.scrollIntoViewIfNeeded();
-    expect(await draft.evaluate((element) => {
+    const hit = await draft.evaluate((element) => {
       const rect = element.getBoundingClientRect();
-      return rect.top >= 0 && rect.bottom <= window.innerHeight
-        && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-    })).toBe(true);
+      const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      const blocker = target instanceof HTMLElement ? target.closest('button') : null;
+      return {
+        clickable: rect.top >= 0 && rect.bottom <= window.innerHeight && (target === element || element.contains(target)),
+        target: target instanceof HTMLElement ? { tag: target.tagName, text: target.innerText, className: target.className } : null,
+        blocker: blocker ? { text: blocker.innerText, className: blocker.className } : null,
+        button: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      };
+    });
+    expect(hit.clickable, `${viewport.width}x${viewport.height} Send hit target: ${JSON.stringify(hit)}`).toBe(true);
     expect(await profile.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await profile.getByRole('button', { name: 'Overview', exact: true }).click();
     await profile.evaluate((element) => element.scrollTo(0, element.scrollHeight));

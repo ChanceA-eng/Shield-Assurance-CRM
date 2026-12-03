@@ -1,4 +1,5 @@
 'use client';
+import FileDropZone from '../ui/FileDropZone';
 
 import { useEffect, useRef, useState } from 'react';
 import type { OpportunityMarket, RecordTarget } from '@crm/shared';
@@ -147,8 +148,8 @@ export default function WorkersCompPanel({ target, businessName = '', address = 
               const kind = event.target.value as WcEvidence['kind'];
               setDraft((current) => ({ ...current, kind, fields: {}, pages: {} })); setProgress('');
             }}>{Object.entries(WC_KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <label className="block text-xs">Read a document (optional)<input className="mt-1 block w-full" type="file" accept="application/pdf,image/png,image/jpeg,image/webp"
-            disabled={busy || Boolean(job.current)} onChange={(event) => { const file = event.target.files?.[0]; if (file) void readFile(file); event.target.value = ''; }} /></label>
+          <FileDropZone label="Read a document (optional)" accept="application/pdf,image/png,image/jpeg,image/webp"
+            disabled={busy || Boolean(job.current)} onFiles={(files) => { if (files[0]) void readFile(files[0]); }} resetAfterSelection />
           {progress ? <p role="status" className="text-xs">{progress}</p> : null}
           {sourceUrl ? <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-cui-primary underline">View source on this device</a> : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

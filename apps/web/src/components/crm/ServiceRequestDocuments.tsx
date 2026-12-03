@@ -1,4 +1,5 @@
 'use client';
+import FileDropZone from '../ui/FileDropZone';
 
 import { useCallback, useEffect, useState } from 'react';
 import { downloadAccountDocument, uploadAccountDocument, type AccountDocumentView } from '../../lib/account-document-client';
@@ -122,11 +123,8 @@ export default function ServiceRequestDocuments({ accountId, requestId }: {
         {saving ? 'Saving...' : 'Link document'}
       </button>
     </div>
-    <label className="mt-2 block text-xs text-cui-muted">Upload a new account document
-      <input type="file" aria-label="Upload service request document" disabled={saving}
-        onChange={(event) => { void upload(event.target.files?.[0]); event.currentTarget.value = ''; }}
-        className="mt-1 block w-full text-xs" />
-    </label>
+    <FileDropZone className="mt-2" label="Upload service request document" disabled={saving}
+      onFiles={(files) => { void upload(files[0]); }} resetAfterSelection />
     {error ? <p role="alert" className="mt-2 text-xs text-cui-danger">{error}
       <button type="button" onClick={() => void load()} className="ml-2 underline">Retry</button>
     </p> : null}

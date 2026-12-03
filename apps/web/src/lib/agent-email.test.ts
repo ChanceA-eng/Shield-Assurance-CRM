@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
 import { agentMime, sendAgentEmail } from './agent-email';
+import { getAgentSignatureTemplate } from './agent-email-sender';
 import { gmailRequest, getOwnGmailConnection } from './gmail-provider';
 import { agencyEnabled, agentSender } from './agency-membership';
 import { getOutreachSender } from './marketing-profile';
@@ -33,7 +34,7 @@ beforeEach(() => {
       const parsed = new URL(String(url));
       const call: Call = { name: parsed.pathname.split('/').pop() ?? '', method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : null, url: parsed };
       calls.push(call);
-      if (parsed.pathname.includes('/auth/v1/admin/users/')) return Response.json({ id: user, aud: 'authenticated', created_at: '2026-01-01', app_metadata: {}, user_metadata: { signature } });
+      if (parsed.pathname.includes('/auth/v1/admin/users/')) return Response.json({ id: user, aud: 'authenticated', created_at: '2026-01-01', email: 'taylor@example.invalid', app_metadata: {}, user_metadata: { signature, contact_phone: '555-0101' } });
       if (call.name === 'agency_email_signature') return Response.json(sharedSignature);
       if (call.name === 'email_signature_preferences') return Response.json(signaturePreferences);
       return respond(call);
@@ -62,22 +63,22 @@ it('uses the saved personal signature when sending through personal Gmail', asyn
   const plain = /Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--/.exec(mime)?.[1];
   expect(Buffer.from(plain ?? '', 'base64').toString()).toContain('My updated signature');
 });
-it('sends the shared design with the agent details, unless a personal override is selected', async () => {
+it('sends the agent signature when saved, otherwise the shared design with the agent details', async () => {
   const body: EmailRow['columns'][number][number] = { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 12, border: 0, radius: 0, align: 'left' };
   sharedSignature = { body: '{{agent_name}}\n{{agent_role}}\n{{agency_name}}', revision: 1,
     rows: [{ id: 'signature', background: '#ffffff', columns: [[body, { ...body, id: 'logo', type: 'image', url: 'https://example.test/logo.png' }]] }] };
   signaturePreferences = { use_personal: false, display_name: 'Morgan Agent', job_title: 'Advisor' };
-  signature = 'Old personal signature';
+  signature = '';
   await sendAgentEmail(db, user, input, options);
   const attempt = calls.find((call) => call.name === 'agent_email_attempts' && call.method === 'POST');
-  expect(attempt?.body?.body).toContain('Morgan Agent\nAdvisor');
-  expect(attempt?.body?.body).not.toContain('Old personal signature');
+  expect(attempt?.body?.body).toContain('Taylor\n');
+  expect(attempt?.body?.body).not.toContain('Morgan Agent');
   const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
   const mime = Buffer.from(sent.raw, 'base64url').toString();
   const html = mime.split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
   expect(Buffer.from(html, 'base64').toString()).toContain('https://example.test/logo.png');
 
-  signaturePreferences = { ...signaturePreferences, use_personal: true };
+  signature = 'Old personal signature';
   await sendAgentEmail(db, user, input, { ...options, attemptId: '10000000-0000-4000-8000-000000000005' });
   expect(calls.filter((call) => call.name === 'agent_email_attempts' && call.method === 'POST').at(-1)?.body?.body)
     .toContain('Old personal signature');
@@ -97,11 +98,66 @@ it('does not append the sender signature when the template contains an inserted 
   const html = Buffer.from(sent.raw, 'base64url').toString().split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
   expect(Buffer.from(html, 'base64').toString()).toContain('Edited signature');
 });
+it('resolves inserted signature tags using the actual agent without changing the saved design', async () => {
+  const body: EmailRow['columns'][number][number] = { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 12, border: 0, radius: 0, align: 'left' };
+  const rows: EmailRow[] = [
+    { id: 'main', background: '#ffffff', columns: [[body]] },
+    { id: 'signature', background: '#ffffff', signature: true,
+      columns: [[{ ...body, id: 'copy', type: 'text', document: documentFromText('{{agent_name}} {{agent_email}}') }]] },
+  ];
+  await sendAgentEmail(db, user, input, { ...options, salesTemplate: { id: 'template', revision: 1,
+    email_design: { ...DEFAULT_EMAIL_DESIGN, rows } } });
+  const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
+  const html = Buffer.from(sent.raw, 'base64url').toString().split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
+  expect(Buffer.from(html, 'base64').toString()).toContain('Taylor taylor@example.invalid');
+  expect(JSON.stringify(rows)).toContain('{{agent_name}}');
+});
+it('uses approved signature fields when sending an approved Gmail snapshot', async () => {
+  const body: EmailRow['columns'][number][number] = { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' };
+  const rows: EmailRow[] = [
+    { id: 'main', background: '#ffffff', columns: [[body]] },
+    { id: 'signature', background: '#ffffff', signature: true,
+      columns: [[{ ...body, id: 'copy', type: 'text', document: documentFromText('{{agent_name}}') }]] },
+  ];
+  await sendAgentEmail(db, user, input, { ...options,
+    signatureFields: { agent_name: 'Approved Agent', agent_role: '', agency_name: 'Agency', agent_email: '', agent_phone: '' },
+    salesTemplate: { id: 'template', revision: 1, email_design: { ...DEFAULT_EMAIL_DESIGN, rows } } });
+  const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
+  const html = Buffer.from(sent.raw, 'base64url').toString().split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
+  expect(Buffer.from(html, 'base64').toString()).toContain('Approved Agent');
+});
 it('blocks unresolved signature details before claiming or sending', async () => {
-  signature = 'Regards, {{agent_name}}';
+  signature = 'Regards, {{unknown}}';
   await expect(sendAgentEmail(db, user, input, options)).rejects.toThrow('layout and signature');
   expect(calls.some((call) => call.name === 'agent_email_attempts' && call.method === 'POST')).toBe(false);
   expect(gmailRequest).not.toHaveBeenCalled();
+});
+it('resolves personal signature tags in both formatted blocks and the sent message', async () => {
+  const body: EmailRow['columns'][number][number] = { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' };
+  signature = 'Regards, {{agent_name}}';
+  const signatureRows: EmailRow[] = [{ id: 'row', background: '#ffffff', columns: [[body,
+    { ...body, id: 'extra', type: 'text', document: { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: '{{agent_email}}', marks: [{ type: 'bold' }] },
+    ] }] } }]] }];
+  const original = respond;
+  respond = call => call.name === 'email_signature_designs'
+    ? Response.json({ document: documentFromText(signature), rows: signatureRows }) : original(call);
+  await sendAgentEmail(db, user, input, options);
+  const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
+  const mime = Buffer.from(sent.raw, 'base64url').toString();
+  const plain = /Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--/.exec(mime)?.[1];
+  const html = /Content-Type: text\/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--/.exec(mime)?.[1];
+  expect(Buffer.from(plain ?? '', 'base64').toString()).toContain('taylor@example.invalid');
+  expect(Buffer.from(html ?? '', 'base64').toString()).toContain('<strong>taylor@example.invalid</strong>');
+  expect(Buffer.from(html ?? '', 'base64').toString()).not.toContain('{{');
+  expect(signatureRows[0]!.columns[0]![1]!.document?.content?.[0]?.content?.[0]?.text).toBe('{{agent_email}}');
+});
+it('keeps personal signature tags when loading a reusable signature template', async () => {
+  signature = 'Regards, {{agent_name}}';
+  const document = documentFromText(signature);
+  const original = respond;
+  respond = call => call.name === 'email_signature_designs' ? Response.json({ document, rows: null }) : original(call);
+  expect(await getAgentSignatureTemplate(db, user)).toMatchObject({ signature, signatureDocument: document });
 });
 it('includes rich body and personal signature styles in Gmail and its durable formatting snapshot', async () => {
   const bodyDocument = documentFromText(input.body);

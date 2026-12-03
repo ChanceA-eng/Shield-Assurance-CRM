@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { sendOutboundEmail } from '../../../../lib/email-adapter';
 import { resolveOutboundEmailRecipient } from '../../../../lib/message-delivery';
-import { appendAgencySignature, appendPersonalSignature } from '../../../../lib/agency-signature';
+import { appendPersonalSignature } from '../../../../lib/agency-signature';
+import { getSystemSignatureFields, systemEmailSignature } from '../../../../lib/system-email-signature';
+import { getAgentEmailSender, getAgentSignatureFields } from '../../../../lib/agent-email-sender';
+import { isSignatureFields, signatureDesignFields, signatureDesignHasFields } from '../../../../lib/signature-fields';
 import { assertScheduledSendAccess, processAgentScheduled } from '../../../../lib/agent-scheduled';
 import { workspaceApiError, friendlyErrorMessage } from '../../../../lib/workspace-api';
 import { trackedAutomation } from '../../../../lib/automation-health';
@@ -16,7 +19,7 @@ interface ScheduledMessageRow {
   approved_recipient: string | null;
   gmail_connection_id: string | null;
   sales_template?: SalesTemplateSnapshot | null;
-  approved_sender?: ({ signature?: string } & EmailFormatting) | null;
+  approved_sender?: ({ signature?: string; signatureFields?: unknown } & EmailFormatting) | null;
   body_document?: EmailDocument | null;
   send_at: string;
   channel: 'email' | 'sms';
@@ -74,6 +77,27 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
 
   let sent = 0;
   let failed = 0;
+  const signedMessage = async (message: ScheduledMessageRow): Promise<{ body: string } & EmailFormatting> => {
+    if (hasSignatureRow(message.sales_template?.email_design?.rows)) return { body: message.body };
+    if (message.approved_sender && !message.approved_sender.signature?.trim()) {
+      throw new Error('The approved signature is missing. Review and recreate this scheduled message.');
+    }
+    const sender = message.approved_sender ? message.approved_sender
+      : message.agent_user_id ? await getAgentEmailSender(supabase, message.agent_user_id) : null;
+    if (sender?.signature) return { body: appendPersonalSignature(message.body, sender.signature),
+      signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows };
+    return systemEmailSignature(supabase, message.body);
+  };
+  const resolvedDesign = async (message: ScheduledMessageRow) => {
+    const design = message.sales_template?.email_design;
+    if (!signatureDesignHasFields(design)) return design;
+    if (message.approved_sender) {
+      if (!isSignatureFields(message.approved_sender.signatureFields)) throw new Error('Signature details were not approved. Review and recreate this scheduled message.');
+      return signatureDesignFields(design, message.approved_sender.signatureFields);
+    }
+    return signatureDesignFields(design, message.agent_user_id
+      ? await getAgentSignatureFields(supabase, message.agent_user_id) : await getSystemSignatureFields(supabase));
+  };
 
   for (const message of dueMessages) {
     const claim = await supabase.from('scheduled_messages').update({ status: 'processing' })
@@ -81,6 +105,7 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
     if (claim.error) return NextResponse.json({ message: friendlyErrorMessage(claim.error) }, { status: 500 });
     if (!claim.data) continue;
     let deliveryError: string | null = null;
+    let deliveredBody = message.body;
 
     const contactEmail = Boolean(message.lead_id || (!message.client_id && message.approved_recipient));
     if (contactEmail) {
@@ -94,15 +119,14 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
         if (message.agent_user_id || message.automation_type?.trim().toLowerCase() === 'manual') {
           await assertScheduledSendAccess(supabase, message.agent_user_id ?? null, message.lead_id ?? null, message.client_id ?? null);
         }
+        const signed = await signedMessage(message);
+        deliveredBody = signed.body;
         await sendOutboundEmail({
           to: target.recipient.to,
           subject: message.subject?.trim() || 'Message from Shield Assurance',
-          body: hasSignatureRow(message.sales_template?.email_design?.rows) ? message.body
-            : message.approved_sender?.signature ? appendPersonalSignature(message.body, message.approved_sender.signature) : appendAgencySignature(message.body, 'personal'),
+          ...signed,
           bodyDocument: parseEmailDocument(message.body_document),
-          signatureDocument: hasSignatureRow(message.sales_template?.email_design?.rows) ? undefined : message.approved_sender?.signatureDocument,
-          signatureRows: hasSignatureRow(message.sales_template?.email_design?.rows) ? undefined : message.approved_sender?.signatureRows,
-          emailDesign: message.sales_template?.email_design,
+          emailDesign: await resolvedDesign(message),
           requestId: `scheduled:${message.id}`,
           leadId: message.lead_id ?? undefined,
         });
@@ -138,9 +162,6 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
       const preferred = (client?.preferred_channel ?? '').trim().toLowerCase();
       const emailAllowed = Boolean(client?.email_consent) || preferred === 'email' || preferred === 'both';
       const recipientEmail = (client?.email ?? '').trim().toLowerCase();
-      const signatureStyle = message.automation_type?.trim().toLowerCase() === 'manual' ? 'personal' : 'system';
-      const signatureInDesign = hasSignatureRow(message.sales_template?.email_design?.rows);
-      const signedBody = signatureInDesign ? message.body : message.approved_sender?.signature ? appendPersonalSignature(message.body, message.approved_sender.signature) : appendAgencySignature(message.body, signatureStyle);
 
       if (!emailAllowed) {
         deliveryError = 'Client has not consented to email.';
@@ -155,14 +176,14 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
           if (message.agent_user_id || message.automation_type?.trim().toLowerCase() === 'manual') {
             await assertScheduledSendAccess(supabase, message.agent_user_id ?? null, message.lead_id ?? null, message.client_id ?? null);
           }
+          const signed = await signedMessage(message);
+          deliveredBody = signed.body;
           await sendOutboundEmail({
             to: recipientEmail,
             bodyDocument: parseEmailDocument(message.body_document),
-            signatureDocument: signatureInDesign ? undefined : message.approved_sender?.signatureDocument,
-            signatureRows: signatureInDesign ? undefined : message.approved_sender?.signatureRows,
+            ...signed,
             subject: message.subject?.trim() || 'Message from Shield Assurance',
-            body: signedBody,
-            emailDesign: message.sales_template?.email_design,
+            emailDesign: await resolvedDesign(message),
             requestId: `scheduled:${message.id}`,
             clientId: message.client_id ?? undefined,
           });
@@ -195,13 +216,7 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
               channel: message.channel,
               direction: 'outbound',
               subject: message.subject?.trim() || null,
-              body:
-                message.channel === 'email'
-                  ? appendAgencySignature(
-                      message.body,
-                      message.automation_type?.trim().toLowerCase() === 'manual' ? 'personal' : 'system',
-                    )
-                  : message.body,
+              body: deliveredBody,
               automation_type: message.automation_type,
               sent_at: sentAt,
               metadata: { provider: 'resend', delivery_status: 'accepted_by_provider', scheduled_message_id: message.id,

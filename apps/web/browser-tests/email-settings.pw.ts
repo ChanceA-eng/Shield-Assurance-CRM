@@ -1,9 +1,148 @@
 import { test, ownerTest, managerTest, expect } from './workspace-fixtures';
 import { BUILT_IN_AUTOMATION_DEFAULTS, DEFAULT_OPPORTUNITY_SETTINGS, DEFAULT_OUTREACH_SENDER } from '@crm/shared';
+import type { TeamAccess } from '@crm/shared';
+import type { TeamMember, TeamSettingsData } from '../src/lib/team-settings';
 
 const owner = { user_id: 'cf98e001-b31a-4fbc-9eba-31ac9215d439', email: 'owner@example.invalid', role: 'owner', active: true,
   role_title: null, team_name: null, direct_grants: null, setup_state: null, access_version: 1, invitation_id: null };
 const teamResponse = (members: object[]) => ({ owner: true, managerGrants: null, members, presets: [], invitationIssue: null, activity: [] });
+
+ownerTest('dragging a signature block across columns moves it without inserting its ID', async ({ page, settingsOwner }) => {
+  void settingsOwner;
+  const style = { color: '#263238', background: '#ffffff', padding: 12, border: 0, radius: 0, align: 'left' as const };
+  const signature = { body: 'Agency', revision: 1, rows: [{ id: 'row', background: '#ffffff', columns: [[
+    { ...style, id: 'body', type: 'body' },
+    { ...style, id: 'image', type: 'image', url: 'https://example.invalid/logo.png', alt: 'Logo' },
+  ], [{
+    ...style, id: 'text', type: 'text', document: { type: 'doc', content: [{ type: 'paragraph',
+      content: [{ type: 'text', text: 'Signature details' }] }] },
+  }]] }] };
+  await page.route('**/api/settings/agency-signature', (route) => route.fulfill({ json: { signature } }));
+  await page.route('**/api/settings/outreach', (route) => route.fulfill({ json: {
+    settings: { approval_mode: true, daily_send_cap: 20, send_window_start: 8, send_window_end: 17,
+      timezone: 'America/Phoenix', sender_profile: DEFAULT_OUTREACH_SENDER }, revision: 1, sender_options: {},
+  } }));
+  await page.route('https://example.invalid/logo.png', (route) => route.fulfill({ status: 200, contentType: 'image/png',
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL1WQAAAABJRU5ErkJggg==', 'base64') }));
+  await page.goto('/settings?tab=automation&section=sender');
+  const canvas = page.getByLabel('Editable email canvas');
+  const textBlock = canvas.getByRole('group', { name: 'text', exact: true });
+  await textBlock.click();
+  const editor = textBlock.getByRole('textbox', { name: 'Text', exact: true });
+  await editor.click();
+  await canvas.getByLabel('Drag text').dragTo(editor);
+  await expect(editor).toHaveText('Signature details');
+  const secondColumn = await canvas.getByLabel('Row 1 column 2').boundingBox();
+  if (!secondColumn) throw new Error('Second signature column is not visible.');
+  await canvas.getByLabel('Drag image').dragTo(canvas.getByLabel('Row 1 column 2'), {
+    targetPosition: { x: secondColumn.width * 0.75, y: Math.max(1, secondColumn.height - 4) },
+  });
+  await expect(canvas.getByLabel('Row 1 column 1').getByRole('img', { name: 'Logo' })).toHaveCount(0);
+  await expect(canvas.getByLabel('Row 1 column 2').getByRole('img', { name: 'Logo' })).toBeVisible();
+  await expect(canvas.getByText('Signature details')).toBeVisible();
+  await expect(canvas).not.toContainText('block:');
+  await textBlock.focus();
+  await expect(editor).toBeVisible();
+  await page.evaluate(() => {
+    const source = document.createElement('div');
+    source.id = 'external-text-drag'; source.draggable = true; source.textContent = 'External text';
+    source.style.cssText = 'position:fixed;top:2px;left:2px;width:100px;height:24px;z-index:10000;background:white';
+    source.addEventListener('dragstart', (event) => event.dataTransfer?.setData('text/plain', 'External text'));
+    document.body.appendChild(source);
+  });
+  await page.locator('#external-text-drag').dragTo(editor);
+  await expect(editor).toContainText('External text');
+});
+
+ownerTest('agency signature canvas edits, spaces and resolves formatted tags', async ({ page, settingsOwner }) => {
+  void settingsOwner;
+  const style = { color: '#263238', background: '#ffffff', padding: 12, border: 0, radius: 0, align: 'left' as const };
+  let signature = { body: 'Agency name', revision: 1, rows: [{ id: 'row', background: '#ffffff', columns: [[
+    { ...style, id: 'body', type: 'body', height: 100 },
+    { ...style, id: 'divider', type: 'divider' },
+    { ...style, id: 'text', type: 'text', document: { type: 'doc', content: [{ type: 'paragraph',
+      content: [{ type: 'text', text: 'Contact: ' }] }] } },
+  ]] }] };
+  await page.route('**/api/settings/agency-signature', async (route) => {
+    if (route.request().method() === 'PUT') signature = { ...route.request().postDataJSON(), revision: signature.revision + 1 };
+    await route.fulfill({ json: { signature } });
+  });
+  await page.route('**/api/settings/outreach', (route) => route.fulfill({ json: {
+    settings: { approval_mode: true, daily_send_cap: 20, send_window_start: 8, send_window_end: 17,
+      timezone: 'America/Phoenix', sender_profile: DEFAULT_OUTREACH_SENDER }, revision: 1, sender_options: {},
+  } }));
+  await page.goto('/settings?tab=automation&section=sender');
+  const canvas = page.getByLabel('Editable email canvas');
+  const divider = canvas.getByRole('group', { name: 'divider', exact: true });
+  await divider.click();
+  await expect(page.getByRole('toolbar', { name: 'Item tools' })).toHaveCount(0);
+  const before = (await divider.locator('hr').boundingBox())!;
+  const handle = (await divider.getByLabel('Drag to move up or down').boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - 100, { steps: 6 });
+  await page.mouse.up();
+  const after = (await divider.locator('hr').boundingBox())!;
+  expect(before.y - after.y).toBeGreaterThanOrEqual(70);
+  await divider.focus(); await divider.press('Control+z');
+  expect(Math.abs((await divider.locator('hr').boundingBox())!.y - before.y)).toBeLessThan(2);
+  await divider.focus(); await divider.press('Control+Shift+z');
+  await canvas.getByRole('group', { name: 'text', exact: true }).click();
+  const text = canvas.getByRole('textbox', { name: 'Text', exact: true });
+  const formatting = page.getByRole('toolbar', { name: 'Text formatting' });
+  await expect(formatting).toBeVisible();
+  await text.click(); await text.press('Control+a');
+  await formatting.getByRole('button', { name: 'Bold' }).click();
+  await expect(text.locator('strong')).toHaveText('Contact: ');
+  await text.press('End');
+  await page.getByRole('button', { name: 'Reply email', exact: true }).click();
+  await expect(text).toContainText('Contact: {{agent_email}}');
+  await page.getByRole('button', { name: 'Save signature' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Agency signature saved.' })).toBeVisible();
+  await page.reload();
+  await expect(canvas.getByText('Contact: {{agent_email}}')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.frameLocator('iframe[title="Email design preview"]').getByText('Contact: agent@example.com')).toBeVisible();
+});
+
+ownerTest('signature canvas keeps content on the left and selected controls at the top', async ({ page, settingsOwner }) => {
+  void settingsOwner;
+  const signature = { body: 'Agency', revision: 1, rows: [{ id: 'row', background: '#ffffff', columns: [[
+    { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' },
+  ]] }] };
+  await page.route('**/api/settings/agency-signature', (route) => route.fulfill({ json: { signature } }));
+  await page.route('**/api/settings/outreach', (route) => route.fulfill({ json: {
+    settings: { approval_mode: true, daily_send_cap: 20, send_window_start: 8, send_window_end: 17,
+      timezone: 'America/Phoenix', sender_profile: DEFAULT_OUTREACH_SENDER }, revision: 1, sender_options: {},
+  } }));
+  await page.goto('/settings?tab=automation&section=sender');
+  const canvas = page.getByLabel('Editable email canvas');
+  const palette = page.getByRole('complementary', { name: 'Email builder tools' });
+  await expect(palette.getByRole('button', { name: 'Divider', exact: true })).toBeVisible();
+  await palette.getByRole('button', { name: '2 columns' }).click();
+  await expect(canvas.getByLabel('Row 2 column 2')).toBeVisible();
+  const rowTools = canvas.getByRole('toolbar', { name: 'Row tools' });
+  await rowTools.getByRole('button', { name: 'Add column' }).click();
+  await expect(canvas.getByLabel('Row 2 column 3')).toBeVisible();
+  await expect(rowTools.getByRole('button', { name: 'Add column' })).toBeDisabled();
+  await palette.getByRole('button', { name: 'Divider', exact: true }).click();
+  await expect(canvas.getByLabel('Row 2 column 3').getByRole('group', { name: 'divider' })).toBeVisible();
+  await canvas.getByLabel('Row 2 column 3').getByRole('group', { name: 'divider' }).click();
+  const blockTools = canvas.getByRole('toolbar', { name: 'divider tools' });
+  await blockTools.getByTitle('Settings').click();
+  await expect(blockTools.getByLabel('Line color')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(blockTools.getByLabel('Line color')).not.toBeVisible();
+  await canvas.getByLabel('Row 2 column 1').getByRole('button', { name: 'Drop content here' }).click();
+  await expect(canvas.getByRole('toolbar', { name: 'divider tools' })).toHaveCount(0);
+  await canvas.getByRole('toolbar', { name: 'Row tools' }).getByLabel('Row style').click();
+  await expect(canvas.getByLabel('Selected column')).toHaveValue(/:0$/);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.getByRole('button', { name: 'Show tools' }).click();
+  await expect(palette.getByRole('button', { name: 'Text', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Show canvas' }).click();
+  await expect(canvas).toBeVisible();
+});
 
 ownerTest('sender settings show a stable heading during loading and offer retry after failure', async ({ page, settingsOwner }) => {
   void settingsOwner;
@@ -16,11 +155,11 @@ ownerTest('sender settings show a stable heading during loading and offer retry 
       return route.fulfill({ status: 503, json: { message: 'Sender settings unavailable.' } });
     }
     return route.fulfill({ json: { settings: { approval_mode: true, daily_send_cap: 20, send_window_start: 8,
-      send_window_end: 17, timezone: 'America/Phoenix', sender_profile: { ...DEFAULT_OUTREACH_SENDER, name: 'Sample Producer' } },
+      send_window_end: 17, timezone: 'America/Phoenix', sender_profile: { ...DEFAULT_OUTREACH_SENDER, agency: 'Sample Agency' } },
       revision: 1, sender_options: {} } });
   });
   await page.goto('/settings?tab=automation&section=sender');
-  await expect(page.getByRole('heading', { name: 'Agency sender profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agency details' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load outreach settings' })).toHaveCount(0);
   await expect.poll(() => reads).toBeGreaterThan(0);
   release();
@@ -28,7 +167,7 @@ ownerTest('sender settings show a stable heading during loading and offer retry 
   const failedReads = reads;
   fail = false;
   await page.getByRole('button', { name: 'Retry loading outreach settings' }).click();
-  await expect(page.getByLabel('Producer name')).toHaveValue('Sample Producer');
+  await expect(page.getByLabel('Agency name')).toHaveValue('Sample Agency');
   expect(reads).toBeGreaterThan(failedReads);
 });
 
@@ -192,7 +331,7 @@ ownerTest('Team keeps member access, security and documents in one profile', asy
   await expect(profile).toHaveCount(0);
 });
 
-managerTest('member profile opens immediately and retries a failed contact lookup', async ({ page }) => {
+managerTest('member profile opens immediately and retries a failed contact lookup', async ({ page }, testInfo) => {
   const memberId = 'cf98e001-b31a-4fbc-9eba-31ac9215d440';
   const member = { ...owner, user_id: memberId, email: 'member@example.invalid', role: 'agent', team_name: 'Sample Member',
     role_title: 'Producer', direct_grants: { 'leads.view': 'assigned' }, setup_state: 'accepted', is_test_account: false };
@@ -217,11 +356,14 @@ managerTest('member profile opens immediately and retries a failed contact looku
     }
     return route.fulfill({ json: teamResponse([owner, member, other]) });
   });
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.goto('/settings?tab=team');
   await page.getByRole('button', { name: 'Reload team' }).click();
   await page.getByRole('listitem').filter({ hasText: member.email }).getByRole('button', { name: 'Profile' }).click();
   const profile = page.getByRole('dialog', { name: 'Member profile' });
   await expect(profile).toBeVisible();
+  expect(await profile.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(profile.getByRole('button', { name: 'Save profile' })).toBeDisabled();
   release();
   await expect(profile.getByRole('alert')).toContainText('Contact details unavailable.');
@@ -229,6 +371,14 @@ managerTest('member profile opens immediately and retries a failed contact looku
   await profile.getByRole('button', { name: 'Retry profile' }).click();
   await expect(profile.getByLabel('Phone')).toHaveValue('520-555-0101');
   await expect(profile.getByRole('button', { name: 'Save profile' })).toBeEnabled();
+  await expect(profile.getByRole('button', { name: 'Save profile' })).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('team-manager-member-profile-mobile-320.png') });
+  await profile.getByRole('button', { name: 'Activity', exact: true }).click();
+  await expect(profile.getByRole('region', { name: 'Member activity' })).toContainText('No matching events');
+  expect(await profile.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('team-manager-member-activity-mobile-320.png') });
+  await profile.getByRole('button', { name: 'Profile', exact: true }).click();
   await profile.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('listitem').filter({ hasText: member.email }).getByRole('button', { name: 'Profile' }).click();
   await expect.poll(() => reads).toBe(3);
@@ -239,6 +389,119 @@ managerTest('member profile opens immediately and retries a failed contact looku
   releaseLate();
   await lateResponse;
   await expect(profile.getByLabel('Phone')).toHaveValue('520-555-0202');
+});
+
+managerTest('Team manager ceilings block out-of-scope member edits and contact reads', async ({ page }, testInfo) => {
+  const ceiling: TeamAccess = { 'team.manage': 'agency', 'leads.view': 'assigned' };
+  const allowedMember: TeamMember = {
+    user_id: 'cf98e001-b31a-4fbc-9eba-31ac9215d442',
+    email: 'assigned-member@example.invalid',
+    role: 'agent',
+    active: true,
+    team_name: 'Assigned Member',
+    role_title: 'Producer',
+    direct_grants: { 'leads.view': 'assigned' },
+    setup_state: 'accepted',
+    access_version: 1,
+    invitation_id: null,
+    is_test_account: false,
+  };
+  const outOfScopeMember: TeamMember = {
+    ...allowedMember,
+    user_id: 'cf98e001-b31a-4fbc-9eba-31ac9215d443',
+    email: 'out-of-scope@example.invalid',
+    team_name: 'Out of scope member',
+    direct_grants: { 'policies.view': 'agency' },
+  };
+  const manager: TeamMember = {
+    user_id: 'cf98e001-b31a-4fbc-9eba-31ac9215d444',
+    email: 'manager@example.invalid',
+    role: 'agent',
+    active: true,
+    team_name: 'Limited manager',
+    role_title: 'Team Manager',
+    direct_grants: ceiling,
+    setup_state: 'accepted',
+    access_version: 1,
+    invitation_id: null,
+    is_test_account: false,
+  };
+  const ownerMember: TeamMember = {
+    user_id: owner.user_id,
+    email: owner.email,
+    role: 'owner',
+    active: true,
+    role_title: null,
+    team_name: null,
+    direct_grants: null,
+    setup_state: null,
+    access_version: 1,
+    invitation_id: null,
+    is_test_account: false,
+  };
+  const team: TeamSettingsData = {
+    owner: false,
+    managerGrants: ceiling,
+    members: [ownerMember, manager, allowedMember, outOfScopeMember],
+    presets: [],
+    invitationIssue: null,
+    activity: [],
+  };
+  const contactReads: string[] = [];
+  const commands: unknown[] = [];
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.route('**/api/agency**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== '/api/agency') return route.fallback();
+    const memberId = url.searchParams.get('profile');
+    if (memberId) {
+      contactReads.push(memberId);
+      if (memberId !== allowedMember.user_id) {
+        return route.fulfill({ status: 403, json: { message: 'Contact details are outside manager authority.' } });
+      }
+      return route.fulfill({ json: { name: allowedMember.team_name, phone: '520-555-0142', address: '', version: 1 } });
+    }
+    if (route.request().method() !== 'GET') {
+      commands.push(route.request().postDataJSON());
+      return route.fulfill({ status: 405, json: { message: 'Unexpected Team mutation.' } });
+    }
+    return route.fulfill({ json: team });
+  });
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/settings?tab=team');
+  await page.getByRole('button', { name: 'Reload team', exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  const allowedRow = page.getByRole('listitem').filter({ hasText: allowedMember.email });
+  await allowedRow.getByRole('button', { name: 'Profile', exact: true }).click();
+  const profile = page.getByRole('dialog', { name: 'Member profile', exact: true });
+  await expect(profile.getByLabel('Name', { exact: true })).toHaveValue('Assigned Member');
+  await profile.getByRole('button', { name: 'Access', exact: true }).click();
+  await profile.getByRole('button', { name: 'Edit access', exact: true }).click();
+  await expect(profile.getByRole('checkbox', { name: 'View leads', exact: true })).toBeChecked();
+  await expect(profile.getByRole('checkbox', { name: 'View policies and service work', exact: true })).toBeDisabled();
+  await expect(profile.getByRole('combobox', { name: 'View leads scope', exact: true })).toHaveCount(0);
+  expect(await profile.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await profile.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('team-manager-ceiling-permissions-mobile-320.png') });
+  const saveAccess = profile.getByRole('button', { name: 'Save access', exact: true });
+  await saveAccess.scrollIntoViewIfNeeded();
+  await expect(saveAccess).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('team-manager-ceiling-save-mobile-320.png') });
+  page.once('dialog', (dialog) => void dialog.accept());
+  await profile.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(profile.getByRole('button', { name: 'Edit access', exact: true })).toBeVisible();
+  await profile.getByRole('button', { name: 'Close', exact: true }).click();
+
+  const excludedRow = page.getByRole('listitem').filter({ hasText: outOfScopeMember.email });
+  await expect(excludedRow.getByRole('button', { name: 'Profile', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('team-manager-ceiling-roster-mobile-320.png') });
+  await expect.poll(() => contactReads).toEqual([allowedMember.user_id]);
+  expect(commands).toEqual([]);
+  expect(pageErrors).toEqual([]);
 });
 
 managerTest('integration cards distinguish an unavailable status check from configuration details', async ({ page }) => {
@@ -339,16 +602,16 @@ ownerTest('automation drafts survive visiting another Settings tab without refet
   void settingsOwner;
   const serverNavigations: string[] = [];
   await page.goto('/settings?tab=automation&section=sender');
-  await expect(page.getByLabel('Producer name', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Agency name', { exact: true })).toBeVisible();
   const reads = data.requests.filter((request) => request === 'GET /api/settings/outreach').length;
-  await page.getByLabel('Producer name', { exact: true }).fill('Unfinished sender draft');
+  await page.getByLabel('Agency name', { exact: true }).fill('Unfinished sender draft');
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/settings' && request.headers().rsc === '1') serverNavigations.push(request.url());
   });
   await page.getByRole('tab', { name: 'Marketing permission', exact: true }).click();
   await page.getByRole('tab', { name: 'Automation & Outreach', exact: true }).click();
   await expect(page).toHaveURL(/section=sender/);
-  await expect(page.getByLabel('Producer name', { exact: true })).toHaveValue('Unfinished sender draft');
+  await expect(page.getByLabel('Agency name', { exact: true })).toHaveValue('Unfinished sender draft');
   expect(data.requests.filter((request) => request === 'GET /api/settings/outreach')).toHaveLength(reads);
   expect(serverNavigations).toEqual([]);
 });
@@ -406,7 +669,7 @@ ownerTest('integrations keep working controls and show actionable setup details 
   await expect(page.getByText(/Configure GMAIL_PUBSUB_TOPIC/)).toBeHidden();
   await page.getByText('Administrator setup', { exact: true }).click();
   await expect(page.getByText(/Configure GMAIL_PUBSUB_TOPIC/)).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Manage Gmail', exact: true })).toHaveAttribute('href', '/account?tab=signature');
+  await expect(page.getByRole('link', { name: 'Manage Gmail', exact: true })).toHaveAttribute('href', '/account?tab=integrations');
   await page.getByRole('link', { name: 'Manage email', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Email', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: 'Send test & verify replies', exact: true })).toBeVisible();
@@ -465,8 +728,8 @@ managerTest('settings and account tabs share the visual system and remain keyboa
   await accountTab.focus();
   await page.keyboard.press('ArrowRight');
   expect(clientErrors, clientErrors.join('\n')).toEqual([]);
-  await expect(page.getByRole('tab', { name: 'Security', exact: true })).toBeFocused();
-  await expect(page.getByRole('tab', { name: 'Security', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Signature', exact: true })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Signature', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('navigation', { name: 'Main navigation', exact: true })).not.toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

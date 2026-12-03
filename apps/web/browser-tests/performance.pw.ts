@@ -1,7 +1,7 @@
 import { test as base, expect } from '@playwright/test';
-import { test, managerTest } from './workspace-fixtures';
+import { managerTest, ownerTest } from './workspace-fixtures';
 
-test('initial lead load uses one shell request and one pipeline read without duplicate badge calls', async ({ page, data }) => {
+ownerTest('initial lead load uses one shell request and one pipeline read without duplicate badge calls', async ({ page, data }) => {
   const startedAt = performance.now();
   await page.goto('/leads');
   await expect(page.getByRole('heading', { name: 'Leads', exact: true })).toBeVisible();
@@ -64,7 +64,7 @@ managerTest('dashboard renders metrics while the renewals request is still pendi
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
   await expect(page.getByText('$125K', { exact: true })).toBeVisible();
-  await expect(page.getByText('Loading renewals...', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Loading renewals' })).toBeAttached();
   const navigationTiming = await page.evaluate(() => {
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     return {
@@ -81,7 +81,7 @@ managerTest('dashboard renders metrics while the renewals request is still pendi
   await expect(page.locator('.recharts-surface')).toBeVisible();
 });
 
-test('account overview does not load full communication or hidden tabs until requested', async ({ page, data }) => {
+ownerTest('account overview does not load full communication or hidden tabs until requested', async ({ page, data }) => {
   let releaseNotes: (() => void) | undefined;
   const notesPending = new Promise<void>((resolve) => { releaseNotes = resolve; });
   await page.route('**/api/interactions?**', async (route) => {
@@ -105,9 +105,9 @@ test('account overview does not load full communication or hidden tabs until req
   await page.getByRole('main').getByRole('button', { name: 'Communication', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Loading complete conversation' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Client conversation' }).getByRole('heading', { name: data.account.full_name, exact: true })).toBeVisible();
-  await page.getByText('Message options', { exact: true }).click();
+  await page.getByRole('button', { name: 'Conversation summary', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Summarize Chat', exact: true })).toBeDisabled();
-  await page.getByText('Message options', { exact: true }).click();
+  await page.keyboard.press('Escape');
   await page.getByText('More', { exact: true }).click();
   await page.getByRole('button', { name: 'Risk review', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Extract risk profile', exact: true })).toBeDisabled();

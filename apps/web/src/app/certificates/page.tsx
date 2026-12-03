@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import SectionLayout from '../../components/crm/SectionLayout';
+import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 
 interface Certificate {
   id: string;
@@ -83,6 +85,28 @@ export default function CertificatesPage(): JSX.Element {
     description: '',
     requested_for: '',
   });
+  const certificateEditBaseline = useRef<string | null>(null);
+  const newCertificateTrigger = useRef<HTMLButtonElement | null>(null);
+  const editCertificateTrigger = useRef<HTMLButtonElement | null>(null);
+  const editCertificateId = useRef<string | null>(null);
+  const { confirmDiscard: confirmNewCertificateDiscard, markSaved: markNewCertificateSaved } =
+    useUnsavedChanges(showNewCertificate && Object.values(newCertificate).some(Boolean));
+  const { confirmDiscard: confirmCertificateEditDiscard, markSaved: markCertificateEditSaved } =
+    useUnsavedChanges(Boolean(editingCertificate) && JSON.stringify(editingCertificate) !== certificateEditBaseline.current);
+  const closeNewCertificate = (): void => {
+    if (isCreating || !confirmNewCertificateDiscard()) return;
+    setShowNewCertificate(false);
+    setNewCertificate({ policy_id: '', client_id: '', certificate_holder: '', description: '', requested_for: '' });
+    setError(null);
+    markNewCertificateSaved();
+  };
+  const closeCertificateEditor = (): void => {
+    if (isSavingEdit || !confirmCertificateEditDiscard()) return;
+    setEditingCertificate(null);
+    certificateEditBaseline.current = null;
+    setError(null);
+    markCertificateEditSaved();
+  };
 
   const fetchCertificates = async (): Promise<void> => {
     const version = ++loadVersion.current;
@@ -109,13 +133,14 @@ export default function CertificatesPage(): JSX.Element {
 
   const fetchAccountDocuments = async (accountId: string): Promise<void> => {
     setAccountDocuments([]);
-    const res = await fetch(`/api/clients/${accountId}/files`, { cache: 'no-store' });
-    if (!res.ok) {
+    try {
+      const res = await fetch(`/api/clients/${accountId}/files`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Account documents could not be loaded.');
+      const data = (await res.json()) as AccountDocumentOption[];
+      setAccountDocuments(data.filter((file) => file.status === 'stored' && file.source_kind === 'stored' && file.download_url));
+    } catch {
       setError('Account documents could not be loaded. Upload the certificate in Documents, then retry.');
-      return;
     }
-    const data = (await res.json()) as AccountDocumentOption[];
-    setAccountDocuments(data.filter((file) => file.status === 'stored' && file.source_kind === 'stored' && file.download_url));
   };
 
   useEffect(() => {
@@ -129,6 +154,7 @@ export default function CertificatesPage(): JSX.Element {
     setIsCreating(true);
     setError(null);
 
+    try {
     const res = await fetch('/api/certificates', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -140,12 +166,10 @@ export default function CertificatesPage(): JSX.Element {
         message?: string;
       };
       setError(payload.message ?? 'Certificate could not be created. Please try again.');
-      setIsCreating(false);
       return;
     }
 
     setShowNewCertificate(false);
-    setIsCreating(false);
     setNewCertificate({
       policy_id: '',
       client_id: '',
@@ -153,7 +177,13 @@ export default function CertificatesPage(): JSX.Element {
       description: '',
       requested_for: '',
     });
+    markNewCertificateSaved();
     await fetchCertificates();
+    } catch {
+      setError('Certificate creation could not be confirmed. Check the list before trying again.');
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const handleUpdateCertificate = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
@@ -162,6 +192,7 @@ export default function CertificatesPage(): JSX.Element {
     setIsSavingEdit(true);
     setError(null);
 
+    try {
     const res = await fetch('/api/certificates', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -184,13 +215,18 @@ export default function CertificatesPage(): JSX.Element {
     if (!res.ok) {
       const payload = (await res.json().catch(() => ({ message: 'Certificate could not be updated. Please try again.' }))) as { message?: string };
       setError(payload.message ?? 'Certificate could not be updated. Please try again.');
-      setIsSavingEdit(false);
       return;
     }
 
-    setIsSavingEdit(false);
-    setEditingCertificate(null);
+    certificateEditBaseline.current = null;
+    markCertificateEditSaved();
     await fetchCertificates();
+    setEditingCertificate(null);
+    } catch {
+      setError('Certificate update could not be confirmed. Check the list before trying again.');
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   const handleRemoveCertificate = async (id: string): Promise<void> => {
@@ -218,7 +254,8 @@ export default function CertificatesPage(): JSX.Element {
         <p className="text-sm text-cui-muted">Request, review, issue and report certificate delivery.</p>
         <button
           type="button"
-          onClick={() => setShowNewCertificate(true)}
+          ref={newCertificateTrigger}
+          onClick={() => { setError(null); setShowNewCertificate(true); }}
           className="rounded-lg border border-cui-primary-hover bg-cui-primary-strong px-3 py-2 text-sm font-semibold text-white hover:bg-cui-primary-hover"
         >
           + Request Certificate
@@ -226,12 +263,13 @@ export default function CertificatesPage(): JSX.Element {
       </div>
       <p className="mb-3 text-xs text-cui-muted">Upload the certificate to account Documents before issuing it.</p>
 
-      {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
+      {error && !showNewCertificate && !editingCertificate ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
       {loadError ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
         {loadError} <button type="button" className="underline" onClick={() => void fetchCertificates()}>Retry</button>
       </div> : null}
 
-        <div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
+        {certificates.length > 0 ? <p className="mb-2 text-xs text-cui-muted sm:hidden">Swipe horizontally to see certificate details and actions.</p> : null}
+        <div role="region" aria-label="Certificates table; scroll horizontally for details and actions" tabIndex={0} className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary">
             <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
@@ -258,8 +296,13 @@ export default function CertificatesPage(): JSX.Element {
                     <td className="px-3 py-2 text-xs">
                       <button
                         type="button"
+                        ref={(element) => { if (editCertificateId.current === certificate.id) editCertificateTrigger.current = element; }}
                         className="mr-2 font-semibold text-cui-primary-strong hover:underline"
-                        onClick={() => {
+                        onClick={(event) => {
+                          setError(null);
+                          editCertificateId.current = certificate.id;
+                          editCertificateTrigger.current = event.currentTarget;
+                          certificateEditBaseline.current = JSON.stringify(certificate);
                           setEditingCertificate(certificate);
                           void fetchAccountDocuments(certificate.client_id);
                         }}
@@ -308,47 +351,57 @@ export default function CertificatesPage(): JSX.Element {
         </div>
 
       {showNewCertificate ? (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-cui-border bg-white p-4 shadow-xl">
-            <h2 className="mb-3 text-lg font-bold text-cui-text">Request Certificate</h2>
-
+        <Dialog.Root open={showNewCertificate} onOpenChange={(open) => { if (!open) closeNewCertificate(); }}>
+          <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-30 bg-black/40" />
+          <Dialog.Content aria-describedby={undefined} onCloseAutoFocus={(event) => { if (newCertificateTrigger.current?.isConnected) { event.preventDefault(); newCertificateTrigger.current.focus(); } }} className="fixed left-1/2 top-1/2 z-40 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-cui-border bg-white p-4 shadow-xl">
+            <Dialog.Title className="mb-3 text-lg font-bold text-cui-text">Request Certificate</Dialog.Title>
+            {error ? <div role="alert" className="mb-2 text-sm text-rose-700">{error}</div> : null}
             <form onSubmit={handleCreateCertificate} className="space-y-2">
-              <select
-                required
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={newCertificate.policy_id}
-                onChange={(e) => {
-                  const selected = policies.find((policy) => policy.id === e.target.value);
-                  setNewCertificate((prev) => ({
-                    ...prev,
-                    policy_id: e.target.value,
-                    client_id: selected?.client_id ?? '',
-                  }));
-                }}
-              >
-                <option value="">Select Policy</option>
-                {policies.map((policy) => (
-                  <option key={policy.id} value={policy.id}>
-                    {policy.insured_name} - {policy.carrier}
-                  </option>
-                ))}
-              </select>
+              <fieldset disabled={isCreating} className="space-y-2">
+              <label className="block text-xs text-cui-muted">
+                Policy
+                <select
+                  required
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={newCertificate.policy_id}
+                  onChange={(e) => {
+                    const selected = policies.find((policy) => policy.id === e.target.value);
+                    setNewCertificate((prev) => ({
+                      ...prev,
+                      policy_id: e.target.value,
+                      client_id: selected?.client_id ?? '',
+                    }));
+                  }}
+                >
+                  <option value="">Select Policy</option>
+                  {policies.map((policy) => (
+                    <option key={policy.id} value={policy.id}>
+                      {policy.insured_name} - {policy.carrier}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-              <input
-                required
-                type="text"
-                placeholder="Certificate Holder"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={newCertificate.certificate_holder}
-                onChange={(e) => setNewCertificate((prev) => ({ ...prev, certificate_holder: e.target.value }))}
-              />
+              <label className="block text-xs text-cui-muted">
+                Certificate holder
+                <input
+                  required
+                  type="text"
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={newCertificate.certificate_holder}
+                  onChange={(e) => setNewCertificate((prev) => ({ ...prev, certificate_holder: e.target.value }))}
+                />
+              </label>
 
-              <textarea
-                placeholder="Description"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={newCertificate.description}
-                onChange={(e) => setNewCertificate((prev) => ({ ...prev, description: e.target.value }))}
-              />
+              <label className="block text-xs text-cui-muted">
+                Description
+                <textarea
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={newCertificate.description}
+                  onChange={(e) => setNewCertificate((prev) => ({ ...prev, description: e.target.value }))}
+                />
+              </label>
 
               <label className="block text-xs text-cui-muted">
                 Date needed (optional)
@@ -370,75 +423,96 @@ export default function CertificatesPage(): JSX.Element {
 
               <button
                 type="button"
-                onClick={() => setShowNewCertificate(false)}
+                onClick={closeNewCertificate}
                 className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border"
               >
                 Cancel
               </button>
+              </fieldset>
             </form>
-          </div>
-        </div>
+          </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       ) : null}
 
       {editingCertificate ? (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-cui-border bg-white p-4 shadow-xl">
-            <h2 className="mb-3 text-lg font-bold text-cui-text">Edit Certificate</h2>
-
+        <Dialog.Root open onOpenChange={(open) => { if (!open) closeCertificateEditor(); }}>
+          <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-30 bg-black/40" />
+          <Dialog.Content aria-describedby={undefined} onCloseAutoFocus={(event) => {
+            const target = editCertificateTrigger.current?.isConnected ? editCertificateTrigger.current : newCertificateTrigger.current;
+            if (target?.isConnected) { event.preventDefault(); target.focus(); }
+          }} className="fixed left-1/2 top-1/2 z-40 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-cui-border bg-white p-4 shadow-xl">
+            <Dialog.Title className="mb-3 text-lg font-bold text-cui-text">Edit Certificate</Dialog.Title>
+            {error ? <div role="alert" className="mb-2 text-sm text-rose-700">{error}</div> : null}
             <form onSubmit={handleUpdateCertificate} className="space-y-2">
-              <select
-                required
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingCertificate.policy_id}
-                onChange={(e) =>
-                  setEditingCertificate((prev) => {
-                    if (!prev) return prev;
-                    const selected = policies.find((policy) => policy.id === e.target.value);
-                    return { ...prev, policy_id: e.target.value, client_id: selected?.client_id ?? prev.client_id };
-                  })
-                }
-              >
-                {policies.map((policy) => (
-                  <option key={policy.id} value={policy.id}>
-                    {policy.insured_name} - {policy.carrier}
-                  </option>
-                ))}
-              </select>
-              <input
-                required
-                type="text"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingCertificate.certificate_holder}
-                onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, certificate_holder: e.target.value } : prev))}
-              />
-              <textarea
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingCertificate.description || ''}
-                onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
-              />
-              <input
-                type="date"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                aria-label="Date needed"
-                value={editingCertificate.requested_for ?? ''}
-                onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, requested_for: e.target.value || null } : prev))}
-              />
-              <select
-                aria-label="Certificate status"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingCertificate.status}
-                onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, status: e.target.value } : prev))}
-              >
-                {!['requested', 'in_review', 'issued', 'delivery_reported', 'declined', 'cancelled'].includes(editingCertificate.status)
-                  ? <option value={editingCertificate.status}>{statusLabel(editingCertificate.status)} (legacy)</option>
-                  : null}
-                <option value="requested">Requested</option>
-                <option value="in_review">In review</option>
-                <option value="issued">Issued</option>
-                <option value="delivery_reported">Delivery reported</option>
-                <option value="declined">Declined</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
+              <fieldset disabled={isSavingEdit} className="space-y-2">
+              <label className="block text-xs text-cui-muted">
+                Policy
+                <select
+                  required
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={editingCertificate.policy_id}
+                  onChange={(e) =>
+                    setEditingCertificate((prev) => {
+                      if (!prev) return prev;
+                      const selected = policies.find((policy) => policy.id === e.target.value);
+                      return { ...prev, policy_id: e.target.value, client_id: selected?.client_id ?? prev.client_id };
+                    })
+                  }
+                >
+                  {policies.map((policy) => (
+                    <option key={policy.id} value={policy.id}>
+                      {policy.insured_name} - {policy.carrier}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs text-cui-muted">
+                Certificate holder
+                <input
+                  required
+                  type="text"
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={editingCertificate.certificate_holder}
+                  onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, certificate_holder: e.target.value } : prev))}
+                />
+              </label>
+              <label className="block text-xs text-cui-muted">
+                Description
+                <textarea
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={editingCertificate.description || ''}
+                  onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, description: e.target.value } : prev))}
+                />
+              </label>
+              <label className="block text-xs text-cui-muted">
+                Date needed
+                <input
+                  type="date"
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={editingCertificate.requested_for ?? ''}
+                  onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, requested_for: e.target.value || null } : prev))}
+                />
+              </label>
+              <label className="block text-xs text-cui-muted">
+                Certificate status
+                <select
+                  className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                  value={editingCertificate.status}
+                  onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, status: e.target.value } : prev))}
+                >
+                  {!['requested', 'in_review', 'issued', 'delivery_reported', 'declined', 'cancelled'].includes(editingCertificate.status)
+                    ? <option value={editingCertificate.status}>{statusLabel(editingCertificate.status)} (legacy)</option>
+                    : null}
+                  <option value="requested">Requested</option>
+                  <option value="in_review">In review</option>
+                  <option value="issued">Issued</option>
+                  <option value="delivery_reported">Delivery reported</option>
+                  <option value="declined">Declined</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </label>
               {['issued', 'delivery_reported'].includes(editingCertificate.status) ? (
                 <>
                   <label className="block text-xs text-cui-muted">
@@ -483,13 +557,14 @@ export default function CertificatesPage(): JSX.Element {
                       <option value="other">Other</option>
                     </select>
                   </label>
-                  <input
-                    aria-label="Delivery reference (optional)"
-                    placeholder="Delivery reference (optional)"
-                    className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                    value={editingCertificate.delivery_reference ?? ''}
-                    onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, delivery_reference: e.target.value } : prev))}
-                  />
+                  <label className="block text-xs text-cui-muted">
+                    Delivery reference (optional)
+                    <input
+                      className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
+                      value={editingCertificate.delivery_reference ?? ''}
+                      onChange={(e) => setEditingCertificate((prev) => (prev ? { ...prev, delivery_reference: e.target.value } : prev))}
+                    />
+                  </label>
                 </>
               ) : null}
               <button
@@ -502,14 +577,16 @@ export default function CertificatesPage(): JSX.Element {
 
               <button
                 type="button"
-                onClick={() => setEditingCertificate(null)}
+                onClick={closeCertificateEditor}
                 className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border"
               >
                 Cancel
               </button>
+              </fieldset>
             </form>
-          </div>
-        </div>
+          </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       ) : null}
     </SectionLayout>
   );

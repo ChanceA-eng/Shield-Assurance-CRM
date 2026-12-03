@@ -3,13 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { hasSignatureRow, hasUnresolvedSalesFields } from '@crm/shared';
 import { messageDocument } from '../../../lib/email-formatting';
 import { templateSnapshot } from '../../../lib/sales-templates';
-import { getAgentEmailSender } from '../../../lib/agent-email-sender';
+import { getAgentEmailSender, getAgentSignatureFields } from '../../../lib/agent-email-sender';
+import { signatureDesignFields, signatureDesignHasFields } from '../../../lib/signature-fields';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
 import { apiActorName, getApiSession } from '../../../lib/api-auth';
 import { sendOutboundEmail } from '../../../lib/email-adapter';
 import { ResendSendError } from '@crm/shared/resend';
-import { appendAgencySignature, appendPersonalSignature } from '../../../lib/agency-signature';
+import { appendPersonalSignature } from '../../../lib/agency-signature';
+import { getSystemSignatureFields, systemEmailSignature } from '../../../lib/system-email-signature';
 import { handleInboundReply } from '../../../lib/outreach-engine';
 import { agencyEnabled } from '../../../lib/agency-membership';
 import { sendAgentEmail } from '../../../lib/agent-email';
@@ -309,9 +311,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     try { manualSender = await getAgentEmailSender(supabase, session.user.id); }
     catch (error) { return workspaceApiError(error, 'communication/sender'); }
   }
-  const messageBody = useGmail ? `${body}${linksBlock}` : signatureInDesign ? `${body}${linksBlock}` : automationType.toLowerCase() === 'manual'
-    ? appendPersonalSignature(`${body}${linksBlock}`, manualSender?.signature)
-    : appendAgencySignature(`${body}${linksBlock}`, 'system');
+  let systemSignature: Awaited<ReturnType<typeof systemEmailSignature>> | undefined;
+  if (!useGmail && !signatureInDesign && automationType.toLowerCase() !== 'manual') {
+    try { systemSignature = await systemEmailSignature(supabase, `${body}${linksBlock}`); }
+    catch (error) { return workspaceApiError(error, 'communication/sender'); }
+  }
+  const messageBody = useGmail || signatureInDesign ? `${body}${linksBlock}` : manualSender
+    ? appendPersonalSignature(`${body}${linksBlock}`, manualSender.signature)
+    : systemSignature!.body;
 
   const recheckSendAccess = async (): Promise<void> => {
     const current = await resolveOutboundEmailRecipient(supabase, outboundTarget);
@@ -344,11 +351,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const requestId = payload.request_id ?? randomUUID();
   let provider: string;
   try {
-    const formatting = manualSender ? { signatureDocument: manualSender.signatureDocument, signatureRows: manualSender.signatureRows } : {};
+    const formatting = manualSender ? { signatureDocument: manualSender.signatureDocument, signatureRows: manualSender.signatureRows }
+      : systemSignature ? { signatureRows: systemSignature.signatureRows } : {};
     await recheckSendAccess();
+    const design = signatureDesignHasFields(provenance?.email_design)
+      ? signatureDesignFields(provenance?.email_design, automationType.toLowerCase() === 'manual'
+        ? await getAgentSignatureFields(supabase, session.user.id) : await getSystemSignatureFields(supabase))
+      : provenance?.email_design;
     provider = await sendOutboundEmail({ to: recipient.to, subject, body: messageBody, attachments,
       bodyDocument, ...formatting,
-      ...(provenance?.email_design ? { emailDesign: provenance.email_design } : {}),
+      ...(design ? { emailDesign: design } : {}),
       requestId, leadId: recipient.leadId ?? undefined, clientId: recipient.clientId ?? undefined });
   } catch (error) {
     if (error instanceof WorkspaceError) return workspaceApiError(error, 'communication/send-access');

@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import SectionLayout from '../../components/crm/SectionLayout';
 import { isRenewalReviewStatus } from '../../lib/renewal-review';
+import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 
 type RenewalWindow = '30' | '60' | '90' | 'overdue';
 type RenewalReviewStatus = 'in_review' | 'remarketing' | 'retained' | 'renewed' | 'non_renewed' | 'cancelled';
@@ -107,14 +109,29 @@ export default function RenewalsPage(): JSX.Element {
     overdue: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadVersion = useRef(0);
   const [reviewForm, setReviewForm] = useState<ReviewFormState | null>(null);
+  const [reviewDirty, setReviewDirty] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewOptionsFailed, setReviewOptionsFailed] = useState(false);
+  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
   const [policyOptions, setPolicyOptions] = useState<PolicyOption[]>([]);
   const [agencyMembers, setAgencyMembers] = useState<AgencyMember[]>([]);
   const [historyPolicyId, setHistoryPolicyId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const reviewTrigger = useRef<HTMLButtonElement | null>(null);
+  const reviewPolicyId = useRef<string | null>(null);
+  const windowTrigger = useRef<HTMLButtonElement | null>(null);
+  const { confirmDiscard, markSaved } = useUnsavedChanges(Boolean(reviewForm) && reviewDirty);
+  const closeReview = (): void => {
+    if (!isSaving && confirmDiscard()) {
+      setReviewForm(null);
+      setReviewDirty(false);
+      setReviewError(null);
+      setReviewOptionsFailed(false);
+    }
+  };
 
   const fetchRenewals = async (window: RenewalWindow): Promise<void> => {
     const version = ++loadVersion.current;
@@ -143,6 +160,37 @@ export default function RenewalsPage(): JSX.Element {
     return () => { loadVersion.current++; };
   }, [selectedWindow]);
 
+  const loadReviewOptions = async (policy: RenewalPolicy): Promise<void> => {
+    setIsLoadingOptions(true);
+    setReviewError(null);
+    setReviewOptionsFailed(false);
+    try {
+      const [policyResponse, assignmentResponse] = await Promise.all([
+        fetch(`/api/policies?account_id=${policy.client_id}`, { cache: 'no-store' }),
+        fetch(`/api/agency/assignment?record_type=client&record_id=${policy.client_id}`, { cache: 'no-store' }),
+      ]);
+      if (!policyResponse.ok) {
+        setReviewError('Account policies could not be loaded. Retry to load renewal options.');
+        setReviewOptionsFailed(true);
+        return;
+      }
+      const policyData = (await policyResponse.json()) as PolicyOption[];
+      if (!assignmentResponse.ok) {
+        setReviewError('Renewal owners could not be loaded. Retry to load owner options.');
+        setReviewOptionsFailed(true);
+        return;
+      }
+      const assignmentData = (await assignmentResponse.json()) as { members?: AgencyMember[] } | null;
+      setPolicyOptions(policyData.filter((item) => item.prior_policy_id === policy.id));
+      setAgencyMembers((assignmentData?.members ?? []).filter((member) => member.active));
+    } catch {
+      setReviewError('Renewal options could not be loaded. Check your connection and retry.');
+      setReviewOptionsFailed(true);
+    } finally {
+      setIsLoadingOptions(false);
+    }
+  };
+
   const openReview = async (policy: RenewalPolicy): Promise<void> => {
     const review = policy.review;
     setReviewForm({
@@ -155,30 +203,16 @@ export default function RenewalsPage(): JSX.Element {
       followUpDate: review?.follow_up_date ?? '',
       nextPolicyId: review?.next_policy_id ?? '',
     });
-    setError(null);
-    const [policyResponse, assignmentResponse] = await Promise.all([
-      fetch(`/api/policies?account_id=${policy.client_id}`, { cache: 'no-store' }),
-      fetch(`/api/agency/assignment?record_type=client&record_id=${policy.client_id}`, { cache: 'no-store' }),
-    ]);
-    if (!policyResponse.ok) {
-      setError('Account policies could not be loaded. Refresh and retry.');
-      return;
-    }
-    const policyData = (await policyResponse.json()) as PolicyOption[];
-    setPolicyOptions(policyData.filter((item) => item.prior_policy_id === policy.id));
-    if (!assignmentResponse.ok) {
-      setError('Renewal owners could not be loaded. Refresh and retry.');
-      return;
-    }
-    const assignmentData = (await assignmentResponse.json()) as { members?: AgencyMember[] } | null;
-    setAgencyMembers((assignmentData?.members ?? []).filter((member) => member.active));
+    setReviewDirty(false);
+    await loadReviewOptions(policy);
   };
 
   const saveReview = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (!reviewForm) return;
     setIsSaving(true);
-    setError(null);
+    setReviewError(null);
+    setReviewOptionsFailed(false);
     const isNew = reviewForm.reviewId === null;
     const payload = {
       ...(isNew
@@ -190,6 +224,7 @@ export default function RenewalsPage(): JSX.Element {
       follow_up_date: reviewForm.followUpDate || null,
       next_policy_id: reviewForm.status === 'renewed' ? reviewForm.nextPolicyId || null : null,
     };
+    try {
     const res = await fetch('/api/renewals/reviews', {
       method: isNew ? 'POST' : 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -197,13 +232,18 @@ export default function RenewalsPage(): JSX.Element {
     });
     if (!res.ok) {
       const response = (await res.json().catch(() => ({ message: 'Renewal review could not be saved.' }))) as { message?: string };
-      setError(response.message ?? 'Renewal review could not be saved.');
-      setIsSaving(false);
+      setReviewError(response.message ?? 'Renewal review could not be saved.');
       return;
     }
-    setIsSaving(false);
-    setReviewForm(null);
+    markSaved();
+    setReviewDirty(false);
     await fetchRenewals(selectedWindow);
+    setReviewForm(null);
+    } catch {
+      setReviewError('Renewal review could not be confirmed. Retry this form.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -215,6 +255,7 @@ export default function RenewalsPage(): JSX.Element {
             <button
               key={window.value}
               type="button"
+              ref={selectedWindow === window.value ? windowTrigger : undefined}
               onClick={() => setSelectedWindow(window.value)}
               className={`rounded border px-3 py-2 text-sm font-semibold ${
                 selectedWindow === window.value
@@ -229,12 +270,12 @@ export default function RenewalsPage(): JSX.Element {
       </div>
 
       <p className="mb-3 text-xs text-cui-muted">Link the issued next term when marking a policy renewed.</p>
-      {error ? <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div> : null}
       {loadError ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
         {loadError} <button type="button" className="underline" onClick={() => void fetchRenewals(selectedWindow)}>Retry</button>
       </div> : null}
 
-        <div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
+      {renewals.length > 0 ? <p className="mb-2 text-xs text-cui-muted sm:hidden">Swipe horizontally to see more renewal details and actions.</p> : null}
+        <div role="region" aria-label="Renewals table; scroll horizontally for details and actions" tabIndex={0} className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary">
             <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
@@ -262,7 +303,13 @@ export default function RenewalsPage(): JSX.Element {
                         <a className="mr-3 font-semibold text-cui-primary-strong hover:underline" href={`/clients/${policy.client_id}?tab=policies`}>
                           Account
                         </a>
-                        <button type="button" className="mr-3 font-semibold text-cui-primary-strong hover:underline" onClick={() => void openReview(policy)}>
+                        <button type="button" className="mr-3 font-semibold text-cui-primary-strong hover:underline" ref={(element) => {
+                          if (reviewPolicyId.current === policy.id) reviewTrigger.current = element;
+                        }} onClick={(event) => {
+                          reviewPolicyId.current = policy.id;
+                          reviewTrigger.current = event.currentTarget;
+                          void openReview(policy);
+                        }}>
                           {policy.review ? 'Update review' : 'Start review'}
                         </button>
                         {policy.review ? (
@@ -299,14 +346,28 @@ export default function RenewalsPage(): JSX.Element {
         </div>
 
       {reviewForm ? (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-cui-border bg-white p-4 shadow-xl">
-            <h2 className="mb-1 text-lg font-bold text-cui-text">Renewal review</h2>
+        <Dialog.Root open onOpenChange={(open) => { if (!open) closeReview(); }}>
+          <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-30 bg-black/40" />
+          <Dialog.Content aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 z-40 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-cui-border bg-white p-4 shadow-xl"
+            onCloseAutoFocus={(event) => {
+              const target = reviewTrigger.current?.isConnected ? reviewTrigger.current : windowTrigger.current;
+              if (target?.isConnected) { event.preventDefault(); target.focus(); }
+            }}>
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <Dialog.Title className="text-lg font-bold text-cui-text">Renewal review</Dialog.Title>
+              <button type="button" aria-label="Close renewal review" disabled={isSaving} onClick={closeReview} className="rounded px-2 py-1 text-cui-muted hover:bg-cui-light disabled:opacity-60">×</button>
+            </div>
             <p className="mb-3 text-xs text-cui-muted">{reviewForm.policy.insured_name} - {reviewForm.policy.renewal_on}</p>
-            <form onSubmit={saveReview} className="space-y-3">
+            {isLoadingOptions ? <p role="status" className="mb-2 text-sm text-cui-muted">Loading renewal options...</p> : null}
+            {reviewError ? <div role="alert" className="mb-2 text-sm text-rose-700">{reviewError} {reviewOptionsFailed ? <button type="button" className="underline" disabled={isLoadingOptions || isSaving} onClick={() => void loadReviewOptions(reviewForm.policy)}>Retry options</button> : null}</div> : null}
+            <form onChangeCapture={() => setReviewDirty(true)} onSubmit={saveReview} className="space-y-3">
+              <fieldset disabled={isSaving} className="space-y-3">
               <label className="block text-xs text-cui-muted">
                 Outcome
                 <select
+                  disabled={isLoadingOptions}
                   required
                   className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                   value={reviewForm.status}
@@ -321,6 +382,7 @@ export default function RenewalsPage(): JSX.Element {
               <label className="block text-xs text-cui-muted">
                 Owner
                 <select
+                  disabled={isLoadingOptions}
                   className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                   value={reviewForm.assignedTo}
                   onChange={(event) => setReviewForm((previous) => previous ? { ...previous, assignedTo: event.target.value } : previous)}
@@ -336,7 +398,7 @@ export default function RenewalsPage(): JSX.Element {
                 <label className="block text-xs text-cui-muted">
                   Linked issued next term
                   <select
-                    required
+                    required disabled={isLoadingOptions}
                     className="mt-1 w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                     value={reviewForm.nextPolicyId}
                     onChange={(event) => setReviewForm((previous) => previous ? { ...previous, nextPolicyId: event.target.value } : previous)}
@@ -365,23 +427,26 @@ export default function RenewalsPage(): JSX.Element {
                   onChange={(event) => setReviewForm((previous) => previous ? { ...previous, notes: event.target.value } : previous)}
                 />
               </label>
+              </fieldset>
               <button
                 type="submit"
-                disabled={isSaving}
+                disabled={isSaving || isLoadingOptions}
                 className="w-full rounded-lg bg-cui-primary-strong px-3 py-2 text-sm font-semibold text-white hover:bg-cui-primary-hover disabled:opacity-60"
               >
                 {isSaving ? 'Saving review...' : 'Save review'}
               </button>
               <button
                 type="button"
-                onClick={() => setReviewForm(null)}
+                disabled={isSaving}
+                onClick={closeReview}
                 className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border"
               >
                 Cancel
               </button>
             </form>
-          </div>
-        </div>
+          </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       ) : null}
     </SectionLayout>
   );

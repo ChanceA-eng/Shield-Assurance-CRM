@@ -101,7 +101,7 @@ export default function IntegrationStatusWorkspace(): JSX.Element {
                 </span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
-              {integration.id === 'gmail' ? <Link href="/account?tab=signature" className="crm-button mt-3">Manage Gmail</Link> : null}
+              {integration.id === 'gmail' ? <Link href="/account?tab=integrations" className="crm-button mt-3">Manage Gmail</Link> : null}
               {integration.id === 'resend' ? <a href="/settings?tab=email" className="crm-button mt-3">Manage email</a> : null}
               {integration.id === 'openai' && integration.state !== 'missing' ? <Link href="/communication" className="crm-button mt-3">Open conversations</Link> : null}
               </div>

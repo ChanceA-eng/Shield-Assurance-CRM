@@ -7,10 +7,22 @@ export interface EmailTextNode {
   content?: EmailTextNode[];
 }
 export interface EmailDocument extends EmailTextNode { type: 'doc' }
+export const SOCIAL_NETWORKS = {
+  facebook: { label: 'Facebook', mark: 'f', color: '#1877f2' },
+  instagram: { label: 'Instagram', mark: 'IG', color: '#e4405f' },
+  linkedin: { label: 'LinkedIn', mark: 'in', color: '#0a66c2' },
+  x: { label: 'X', mark: 'X', color: '#111111' },
+  youtube: { label: 'YouTube', mark: 'YT', color: '#d62d20' },
+  tiktok: { label: 'TikTok', mark: 'TT', color: '#25252b' },
+  website: { label: 'Website', mark: 'www', color: '#087ca1' },
+} as const;
+export type SocialNetwork = keyof typeof SOCIAL_NETWORKS;
+export interface SocialLink { network: SocialNetwork; href: string }
 export interface EmailBlock {
   id: string;
-  type: 'text' | 'body' | 'image' | 'button' | 'divider' | 'spacer';
+  type: 'text' | 'body' | 'image' | 'button' | 'social' | 'divider' | 'spacer';
   document?: EmailDocument;
+  links?: SocialLink[];
   url?: string;
   href?: string;
   text?: string;
@@ -21,10 +33,34 @@ export interface EmailBlock {
   border: number;
   radius: number;
   align: 'left' | 'center' | 'right';
+  /** Percent of the column width, 1-100. Omitted means full width. */
+  width?: number;
+  /** Minimum height in pixels. */
+  height?: number;
+  /** Height of spacer content in pixels. Omitted preserves the original 16px spacer. */
+  spacerHeight?: number;
+  /** Diameter of social icons in pixels, 14-48. Omitted means 28. */
+  iconSize?: number;
+  /** Space above the item in pixels, -40 to 200. Negative pulls the item up. */
+  space?: number;
+  /** Per-side padding overrides in pixels, 0-60. Missing sides use `padding`. */
+  padTop?: number;
+  padRight?: number;
+  padBottom?: number;
+  padLeft?: number;
+}
+export function emailBlockPadding(block: Pick<EmailBlock, 'padding' | 'padTop' | 'padRight' | 'padBottom' | 'padLeft'>): [number, number, number, number] {
+  return [block.padTop ?? block.padding, block.padRight ?? block.padding, block.padBottom ?? block.padding, block.padLeft ?? block.padding];
 }
 export interface EmailRow {
   id: string;
   columns: EmailBlock[][];
+  /** Percent width of each column; sums to 100. Omitted means equal columns. */
+  widths?: number[];
+  /** Space between columns in pixels, 0-40. */
+  gap?: number;
+  /** Vertical alignment of columns. Omitted means top. */
+  valign?: 'top' | 'middle' | 'bottom';
   background: string;
   /** Marks rows inserted from the sender's signature so sending does not append it a second time. */
   signature?: true;
@@ -123,9 +159,9 @@ export function emailDocumentText(doc: EmailDocument): string {
   };
   return visit(doc).trimEnd();
 }
-export function emailDocumentHtml(value: EmailDocument): string {
+export function emailDocumentHtml(value: EmailDocument, compact = false): string {
   const doc = parseEmailDocument(value)!;
-  const visit = (node: EmailTextNode): string => {
+  const visit = (node: EmailTextNode, last = false): string => {
     if (node.type === 'text') {
       let text = emailEscape(node.text ?? '');
       for (const mark of node.marks ?? []) {
@@ -144,32 +180,42 @@ export function emailDocumentHtml(value: EmailDocument): string {
     }
     if (node.type === 'hardBreak') return '<br>';
     if (node.type === 'horizontalRule') return '<hr style="border:0;border-top:1px solid #d8dfe5">';
-    const children = node.content?.map(visit).join('') ?? '';
+    const children = node.content?.map((child, index) => visit(child, compact && node.type === 'doc' && index === node.content!.length - 1)).join('') ?? '';
     if (node.type === 'doc') return children;
-    if (node.type === 'heading') return `<h${node.attrs?.level ?? 2} style="margin:0 0 12px;text-align:${node.attrs?.textAlign ?? 'left'}">${children}</h${node.attrs?.level ?? 2}>`;
-    if (node.type === 'paragraph') return `<p style="margin:0 0 10px;line-height:1.6;text-align:${node.attrs?.textAlign ?? 'left'}">${children || '<br>'}</p>`;
+    if (node.type === 'heading') return `<h${node.attrs?.level ?? 2} style="margin:0 0 ${last ? 0 : 12}px;text-align:${node.attrs?.textAlign ?? 'left'}">${children}</h${node.attrs?.level ?? 2}>`;
+    if (node.type === 'paragraph') return `<p style="margin:0 0 ${last ? 0 : 10}px;line-height:1.6;text-align:${node.attrs?.textAlign ?? 'left'}">${children || '<br>'}</p>`;
     const tag = ({ bulletList: 'ul', orderedList: 'ol', listItem: 'li', blockquote: 'blockquote' })[node.type];
     return tag ? `<${tag}>${children}</${tag}>` : children;
   };
   return visit(doc);
 }
 
-export function parseEmailRows(value: unknown): EmailRow[] | undefined {
+export function parseEmailRows(value: unknown, options?: { allowMissingBody?: boolean }): EmailRow[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value) || value.length < 1 || value.length > 30 || JSON.stringify(value).length > 100000) throw new Error('Use 1–30 rows and a design under 100 KB.');
   const ids = new Set<string>();
   const id = (v: unknown): boolean => typeof v === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(v) && !ids.has(v) && !!ids.add(v);
   let bodies = 0;
   for (const row of value) {
-    if (!record(row) || !allowed(row, ['id', 'columns', 'background', 'signature']) || (row.signature !== undefined && row.signature !== true) || !id(row.id) || !emailColor(row.background)
+    if (!record(row) || !allowed(row, ['id', 'columns', 'widths', 'gap', 'valign', 'background', 'signature']) || (row.signature !== undefined && row.signature !== true) || !id(row.id) || !emailColor(row.background)
       || !Array.isArray(row.columns) || row.columns.length < 1 || row.columns.length > 3) throw new Error('Choose a valid row with 1–3 columns.');
+    if (row.gap !== undefined && !range(row.gap, 0, 40)) throw new Error('Choose a valid column gap.');
+    if (row.valign !== undefined && !['top', 'middle', 'bottom'].includes(String(row.valign))) throw new Error('Choose a valid column alignment.');
+    if (row.widths !== undefined && (!Array.isArray(row.widths) || row.widths.length !== row.columns.length
+      || row.widths.some((width: unknown) => !range(width, 10, 90)) || row.widths.reduce((sum: number, width: number) => sum + width, 0) !== 100)) throw new Error('Choose valid column widths.');
     for (const column of row.columns) {
       if (!Array.isArray(column) || column.length > 15) throw new Error('Use up to 15 blocks per column.');
       for (const block of column) {
-        if (!record(block) || !allowed(block, ['id', 'type', 'document', 'url', 'href', 'text', 'alt', 'color', 'background', 'padding', 'border', 'radius', 'align'])
-          || !id(block.id) || !['text', 'body', 'image', 'button', 'divider', 'spacer'].includes(String(block.type))
+        if (!record(block) || !allowed(block, ['id', 'type', 'document', 'links', 'url', 'href', 'text', 'alt', 'color', 'background', 'padding', 'border', 'radius', 'align', 'width', 'height', 'spacerHeight', 'iconSize', 'space', 'padTop', 'padRight', 'padBottom', 'padLeft'])
+          || !id(block.id) || !['text', 'body', 'image', 'button', 'social', 'divider', 'spacer'].includes(String(block.type))
           || !emailColor(block.color) || !emailColor(block.background) || !range(block.padding, 0, 60)
           || !range(block.border, 0, 8) || !range(block.radius, 0, 40) || !['left', 'center', 'right'].includes(String(block.align))) throw new Error('This design contains an invalid block or style.');
+        if (block.width !== undefined && !range(block.width, 1, 100)) throw new Error('Choose a valid item width.');
+        if (block.height !== undefined && !range(block.height, 0, 600)) throw new Error('Choose a valid item height.');
+        if (block.spacerHeight !== undefined && (block.type !== 'spacer' || !range(block.spacerHeight, 0, 600))) throw new Error('Choose a valid spacer height.');
+        if (block.iconSize !== undefined && (block.type !== 'social' || !range(block.iconSize, 14, 48))) throw new Error('Choose a valid icon size.');
+        if (block.space !== undefined && !range(block.space, -40, 200)) throw new Error('Choose a valid item spacing.');
+        for (const side of ['padTop', 'padRight', 'padBottom', 'padLeft']) if (block[side] !== undefined && !range(block[side], 0, 60)) throw new Error('Choose valid item padding.');
         if (block.type === 'body') bodies++;
         if (block.type !== 'text' && block.document !== undefined) throw new Error('Only text blocks can contain formatted text.');
         if (block.href !== undefined && typeof block.href !== 'string') throw new Error('Enter a valid block destination.');
@@ -177,17 +223,32 @@ export function parseEmailRows(value: unknown): EmailRow[] | undefined {
         if (block.type === 'text' && !parseEmailDocument(block.document)) throw new Error('Add text to the block.');
         if (block.type === 'image' && (!https(block.url) || (block.alt !== undefined && (typeof block.alt !== 'string' || block.alt.length > 200)))) throw new Error('Upload an image to add it to the email.');
         if (block.href && !emailLink(block.href)) throw new Error('Enter a valid HTTPS, email, or telephone link.');
+        if (block.type !== 'social' && block.links !== undefined) throw new Error('Only social icon items can contain links.');
+        if (block.type === 'social' && (!Array.isArray(block.links) || block.links.length < 1 || block.links.length > 8
+          || block.links.some((link: unknown) => !record(link) || !allowed(link, ['network', 'href']) || !(String(link.network) in SOCIAL_NETWORKS) || typeof link.href !== 'string' || (link.href !== '' && !emailLink(link.href))))) {
+          throw new Error('Add at least one social icon; links must be valid HTTPS, email, or telephone links.');
+        }
         if (block.type === 'button' && (!emailLink(block.href) || typeof block.text !== 'string' || !block.text.trim() || block.text.length > 100)) throw new Error('Add a button label and destination.');
       }
     }
   }
-  if (bodies === 0) throw new Error('Add a Text item for the message before saving.');
+  if (bodies === 0 && !options?.allowMissingBody) throw new Error('Add a Text item for the message before saving.');
   if (bodies > 1) throw new Error('Keep exactly one message body block so each email includes its personalized message.');
   return (value as EmailRow[]).map((row) => ({
-    id: row.id, background: row.background, ...(row.signature ? { signature: true as const } : {}), columns: row.columns.map((column) => column.map((block) => ({
+    id: row.id, background: row.background, ...(row.widths ? { widths: row.widths } : {}), ...(row.gap ? { gap: row.gap } : {}), ...(row.valign && row.valign !== 'top' ? { valign: row.valign } : {}), ...(row.signature ? { signature: true as const } : {}), columns: row.columns.map((column) => column.map((block) => ({
       id: block.id, type: block.type, color: block.color, background: block.background,
       padding: block.padding, border: block.border, radius: block.radius, align: block.align,
+      ...(block.padTop !== undefined ? { padTop: block.padTop } : {}),
+      ...(block.padRight !== undefined ? { padRight: block.padRight } : {}),
+      ...(block.padBottom !== undefined ? { padBottom: block.padBottom } : {}),
+      ...(block.padLeft !== undefined ? { padLeft: block.padLeft } : {}),
+      ...(block.width !== undefined ? { width: block.width } : {}),
+      ...(block.height !== undefined ? { height: block.height } : {}),
+      ...(block.spacerHeight !== undefined ? { spacerHeight: block.spacerHeight } : {}),
+      ...(block.iconSize !== undefined ? { iconSize: block.iconSize } : {}),
+      ...(block.space !== undefined ? { space: block.space } : {}),
       ...(block.document ? { document: parseEmailDocument(block.document) } : {}),
+      ...(block.links ? { links: block.links.map((link) => ({ network: link.network, href: link.href })) } : {}),
       ...(block.url !== undefined ? { url: block.url } : {}),
       ...(block.href !== undefined ? { href: block.href } : {}),
       ...(block.text !== undefined ? { text: block.text } : {}),
@@ -198,19 +259,35 @@ export function parseEmailRows(value: unknown): EmailRow[] | undefined {
 
 export function emailRowsHtml(rows: EmailRow[], bodyHtml: string): string {
   return rows.map((row) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${row.background};table-layout:fixed"><tr>${
-    row.columns.map((column) => `<td valign="top" width="${100 / row.columns.length}%" style="word-break:break-word">${
+    row.columns.map((column, columnIndex) => `<td valign="${row.valign ?? 'top'}" width="${row.widths?.[columnIndex] ?? 100 / row.columns.length}%" style="word-break:break-word${row.gap && columnIndex < row.columns.length - 1 ? `;padding-right:${row.gap}px` : ''}">${
       column.map((block) => {
         let content = '';
         if (block.type === 'body') content = bodyHtml;
-        if (block.type === 'text' && block.document) content = emailDocumentHtml(block.document);
+        if (block.type === 'text' && block.document) content = emailDocumentHtml(block.document, true);
         if (block.type === 'button') content = `<a href="${emailEscape(block.href!)}" style="display:inline-block;padding:12px 20px;color:${block.color};background:${block.background};border-radius:${block.radius}px;text-decoration:none;font-weight:bold">${emailEscape(block.text!)}</a>`;
         if (block.type === 'image') {
-          content = `<img src="${emailEscape(block.url!)}" alt="${emailEscape(block.alt ?? '')}" width="${Math.floor(600 / row.columns.length)}" style="display:block;width:100%;height:auto;border:0;border-radius:${block.radius}px">`;
+          content = `<img src="${emailEscape(block.url!)}" alt="${emailEscape(block.alt ?? '')}" width="${Math.floor(600 * (row.widths?.[columnIndex] ?? 100 / row.columns.length) / 100 * (block.width ?? 100) / 100)}" style="display:block;width:100%;height:auto;border:0;border-radius:${block.radius}px">`;
           if (block.href) content = `<a href="${emailEscape(block.href)}">${content}</a>`;
         }
-        if (block.type === 'divider') content = `<hr style="border:0;border-top:1px solid ${block.color}">`;
-        if (block.type === 'spacer') content = '<div style="height:16px;line-height:16px">&nbsp;</div>';
-        return `<div style="padding:${block.padding}px;text-align:${block.align};color:${block.color};background:${block.background};border:${block.border}px solid ${block.color};border-radius:${block.radius}px">${content}</div>`;
+        if (block.type === 'social') content = (block.links ?? []).map((link) => {
+          const size = block.iconSize ?? 28;
+          const style = `display:inline-block;min-width:${size}px;height:${size}px;line-height:${size}px;padding:0 ${Math.round(size / 7)}px;margin:0 ${Math.max(2, Math.round(size / 5))}px ${Math.max(2, Math.round(size / 7))}px 0;border-radius:${size / 2}px;background:${SOCIAL_NETWORKS[link.network].color};color:#ffffff;font:bold ${Math.max(8, Math.round(size * 0.43))}px Arial,Helvetica,sans-serif;text-align:center;text-decoration:none`;
+          return link.href ? `<a href="${emailEscape(link.href)}" title="${SOCIAL_NETWORKS[link.network].label}" style="${style}">${SOCIAL_NETWORKS[link.network].mark}</a>`
+            : `<span title="${SOCIAL_NETWORKS[link.network].label}" style="${style}">${SOCIAL_NETWORKS[link.network].mark}</span>`;
+        }).join('');
+        if (block.type === 'divider') content = `<hr style="margin:0;border:0;border-top:1px solid ${block.color}">`;
+        if (block.type === 'spacer') {
+          const height = block.spacerHeight ?? 16;
+          content = height ? `<div style="height:${height}px;line-height:${height}px;font-size:1px">&nbsp;</div>` : '';
+        }
+        const [pt, pr, pb, pl] = emailBlockPadding(block);
+        const width = block.width && block.width < 100 ? block.width : 100;
+        const space = block.space ?? 0;
+        const spacer = space > 0 ? `<div style="height:${space}px;line-height:${space}px;font-size:1px">&nbsp;</div>` : '';
+        const pull = space < 0 ? `margin-top:${space}px;` : '';
+        const place = block.align === 'center' ? 'margin-left:auto;margin-right:auto;' : block.align === 'right' ? 'margin-left:auto;' : '';
+        const height = block.height ? Math.max(0, block.height - pt - pb - block.border * 2) : 0;
+        return `${spacer}<table role="presentation" align="${block.align}" width="${width}%" cellpadding="0" cellspacing="0" style="width:${width}%;border-collapse:separate;${place}${pull}background:${block.background};border:${block.border}px solid ${block.color};border-radius:${block.radius}px"><tr><td valign="top"${height ? ` height="${height}"` : ''} style="${height ? `height:${height}px;` : ''}padding:${pt}px ${pr}px ${pb}px ${pl}px;text-align:${block.align};color:${block.color}">${content}</td></tr></table>`;
       }).join('')
     }</td>`).join('')
   }</tr></table>`).join('');
@@ -221,6 +298,7 @@ export function emailRowsText(rows: EmailRow[], body: string): string {
     if (block.type === 'text' && block.document) return emailDocumentText(block.document);
     if (block.type === 'button') return `${block.text}: ${block.href}`;
     if (block.type === 'image') return block.href ? `${block.alt ? `${block.alt}: ` : ''}${block.href}` : block.alt ?? '';
+    if (block.type === 'social') return (block.links ?? []).filter((link) => link.href).map((link) => `${SOCIAL_NETWORKS[link.network].label}: ${link.href}`).join('\n');
     return '';
   }))).filter(Boolean).join('\n\n');
 }

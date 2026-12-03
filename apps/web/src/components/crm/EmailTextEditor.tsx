@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useState, type MutableRefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyleKit } from '@tiptap/extension-text-style';
 import TextAlign from '@tiptap/extension-text-align';
 import { documentFromText, EMAIL_FONTS, emailLink, parseEmailDocument, type EmailDocument } from '@crm/shared';
 
-export default function EmailTextEditor({ value, onChange, disabled = false, label = 'Formatted text', compact = false, insertTextRef }: {
+export default function EmailTextEditor({ value, onChange, disabled = false, label = 'Formatted text', compact = false, insertTextRef, inline = false, toolbarTarget }: {
   value?: EmailDocument; onChange: (value: EmailDocument) => void; disabled?: boolean; label?: string; compact?: boolean;
   insertTextRef?: MutableRefObject<((text: string) => void) | null>;
+  inline?: boolean; toolbarTarget?: HTMLElement | null;
 }): JSX.Element {
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -23,7 +25,7 @@ export default function EmailTextEditor({ value, onChange, disabled = false, lab
     content: value ?? documentFromText(''),
     editable: !disabled,
     editorProps: { attributes: { role: 'textbox', 'aria-label': label, 'aria-multiline': 'true',
-      class: `min-h-28 max-h-96 overflow-y-auto p-3 outline-none [&_p]:mb-2 [&_h1]:text-3xl [&_h2]:text-2xl [&_h3]:text-xl [&_ul]:list-disc [&_ol]:list-decimal [&_li]:ml-6 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:pl-3` } },
+      class: `${inline ? 'min-h-[1.6em] break-words [&_p]:mb-[10px] [&_p]:leading-[1.6] [&_p:last-child]:mb-0' : 'min-h-28 max-h-96 overflow-y-auto p-3 [&_p]:mb-2'} outline-none [&_h1]:text-3xl [&_h2]:text-2xl [&_h3]:text-xl [&_ul]:list-disc [&_ol]:list-decimal [&_li]:ml-6 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:pl-3` } },
     onUpdate: ({ editor }) => {
       const current = editor.getJSON() as EmailDocument;
       onChange(current);
@@ -42,8 +44,10 @@ export default function EmailTextEditor({ value, onChange, disabled = false, lab
     const doc = value ?? documentFromText('');
     if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(doc)) editor.commands.setContent(doc, { emitUpdate: false });
   }, [editor, value]);
-  return <div className="rounded border border-cui-border bg-cui-panel">
-    <div role="toolbar" aria-label={`${label} formatting`} className="flex flex-wrap items-center gap-1 border-b border-cui-border bg-cui-body p-2">
+  const tools = <>
+    <div role="toolbar" aria-label={`${label} formatting`} className={inline
+      ? 'flex min-w-0 flex-wrap items-center gap-1'
+      : 'flex flex-wrap items-center gap-1 border-b border-cui-border bg-cui-body p-2'}>
       {editor ? <>
         {([
           ['Bold', editor.isActive('bold'), () => editor.chain().focus().toggleBold().run()],
@@ -103,6 +107,10 @@ export default function EmailTextEditor({ value, onChange, disabled = false, lab
       <button type="button" className="crm-button" onClick={() => setLink(null)}>Cancel</button>
     </div> : null}
     {error ? <p role="alert" className="p-2 text-sm text-cui-danger">{error}</p> : null}
+  </>;
+  if (inline) return <>
+    {toolbarTarget ? createPortal(tools, toolbarTarget) : null}
     <EditorContent editor={editor} />
-  </div>;
+  </>;
+  return <div className="rounded border border-cui-border bg-cui-panel">{tools}<EditorContent editor={editor} /></div>;
 }

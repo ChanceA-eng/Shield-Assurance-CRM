@@ -9,6 +9,8 @@ import { GET, POST } from '../app/api/questionnaire/[token]/route';
 import { POST as STAFF } from '../app/api/questionnaires/route';
 import { prospectDb, prospectHash, requireProspectUploads } from './prospect-questionnaire-server';
 import { sendAgentEmail } from './agent-email';
+import { getAgentEmailSender } from './agent-email-sender';
+import { DEFAULT_OUTREACH_SENDER } from '@crm/shared';
 import { resolveIntakeInvitationRecipient } from './message-delivery';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn() }));
@@ -17,6 +19,7 @@ vi.mock('@crm/shared/resend', async (importOriginal) => ({
   ...await importOriginal<typeof import('@crm/shared/resend')>(), sendResendEmail: vi.fn(), resendConfiguration: () => ({}),
 }));
 vi.mock('./agent-email', () => ({ sendAgentEmail: vi.fn() }));
+vi.mock('./agent-email-sender', () => ({ getAgentEmailSender: vi.fn() }));
 vi.mock('./message-delivery', () => ({ resolveIntakeInvitationRecipient: vi.fn() }));
 const id = '039d0052-4587-4bb9-9f0b-d5b92407f58c', token = 'a'.repeat(43);
 const user: User = { id, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01' };
@@ -39,6 +42,7 @@ beforeEach(() => {
   vi.mocked(sendResendEmail).mockResolvedValue({ providerId: 'synthetic-email' });
   vi.mocked(resolveIntakeInvitationRecipient).mockResolvedValue({ ok: true, recipient: { to: 'saved@example.invalid', leadId: id, clientId: null } });
   vi.mocked(sendAgentEmail).mockResolvedValue({ id, provider: 'gmail', status: 'accepted_by_provider' });
+  vi.mocked(getAgentEmailSender).mockResolvedValue({ ...DEFAULT_OUTREACH_SENDER, signature: 'Agent signature' });
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'synthetic-key', {
     auth: { persistSession: false },
     global: { fetch: async (input, init) => {
@@ -132,6 +136,7 @@ it('sends an explicit invitation only to the scoped stored recipient with a stab
   expect((await STAFF(request({ ...invitation, email_provider: 'default' }))).status).toBe(200);
   expect(sendResendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: 'saved@example.invalid', requestId: id, purpose: 'service' }), expect.anything());
   const message = vi.mocked(sendResendEmail).mock.calls[0][0];
+  expect(message.body).toContain('Agent signature');
   expect(message.body).not.toContain('/secure-intake/');
   expect(message.emailDesign).toMatchObject({ button_url: `https://crm.example.invalid/secure-intake/${token}` });
   const html = renderEmailHtml(message.body, message.emailDesign);

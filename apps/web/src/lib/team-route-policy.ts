@@ -19,7 +19,7 @@ function routes(paths: readonly string[], methods: Methods): void {
 }
 
 routes(['/account'], { GET: handler('personal'), PATCH: handler('personal') });
-routes(['/account/signature-settings'], { GET: handler('personal'), PATCH: handler('personal') });
+routes(['/account/signature-settings', '/account/address'], { GET: handler('personal'), PATCH: handler('personal') });
 routes(['/settings/agency-signature'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
 routes(['/account/email', '/account/password'], { POST: handler('personal') });
 routes(['/agency'], { GET: handler('agency'), POST: handler('agency'), PUT: handler('agency'), PATCH: handler('agency') });
@@ -60,7 +60,9 @@ routes(['/email/consent'], { POST: permission('campaigns.send', false) });
 routes(['/events'], { GET: handler('calendar'), POST: handler('calendar'), PATCH: handler('calendar') });
 routes(['/events/[eventId]/confirmation', '/events/[eventId]/sync'], { POST: handler('calendar') });
 routes(['/gmail'], { GET: handler('personal'), DELETE: handler('personal') });
-routes(['/gmail/connect', '/gmail/sync'], { POST: { kind: 'permission', permissions: ['messages.view', 'integrations.manage'], recordScoped: true } });
+routes(['/gmail/private'], { GET: handler('personal'), POST: permission('messages.send') });
+routes(['/gmail/connect'], { POST: handler('personal') });
+routes(['/gmail/sync'], { POST: { kind: 'permission', permissions: ['messages.view', 'integrations.manage'], recordScoped: true } });
 routes(['/gmail/callback'], { GET: handler('personal') });
 routes(['/gmail/threads'], { GET: permission('messages.view'), POST: permission('messages.view') });
 routes(['/google-calendar', '/zoom'], { GET: handler('personal'), DELETE: handler('personal') });
@@ -136,7 +138,7 @@ routes(['/reports', '/reports/[reportSlug]'], { GET: handler('records') });
 routes(['/sales-sequences'], { GET: permission('campaigns.view', false), POST: permission('automation.manage', false), PATCH: permission('automation.manage', false) });
 routes(['/sales-templates'], { GET: handler('templates'), PATCH: handler('templates'), POST: handler('templates') });
 routes(['/sales-templates/banner'], { POST: handler('templates') });
-routes(['/account/signature-image'], { POST: handler('personal') });
+routes(['/account/signature-image', '/account/signature-document'], { POST: handler('personal') });
 routes(['/settings/account-email'], { GET: permission('team.manage', false), POST: permission('team.manage', false) });
 routes(['/settings/automation', '/settings/automation/scheduler'], { GET: permission('automation.view', false), PATCH: permission('automation.manage', false) });
 routes(['/settings/automation/rules', '/settings/automation/rules/backlog'], { GET: permission('automation.view', false), POST: permission('automation.manage', false) });

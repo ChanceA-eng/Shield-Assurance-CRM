@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import FileDropZone from '../ui/FileDropZone';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { emailImageCrop } from '../../lib/email-image-crop';
 
@@ -18,17 +19,16 @@ export default function EmailImageUpload({ onUploaded, endpoint = '/api/sales-te
   const cropRatio = ratio === 'original' ? (dimensions ? dimensions.width / dimensions.height : 1) : Number(ratio);
   const crop = dimensions ? emailImageCrop(dimensions.width, dimensions.height, cropRatio, zoom, x, y) : null;
   useEffect(() => () => { if (source) URL.revokeObjectURL(source); }, [source]);
+  const choose = (file: File | undefined): void => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 4 * 1024 * 1024) {
+      setError('Choose a JPEG or PNG up to 4 MB.'); return;
+    }
+    setSource(URL.createObjectURL(file)); setDimensions(null); setRatio('original'); setZoom(1); setX(50); setY(50); setError('');
+  };
   return <div className="space-y-2">
-    <label className="block text-xs font-semibold">{label}
-      <input type="file" accept="image/jpeg,image/png" disabled={busy} className="crm-input mt-1" onChange={(event) => {
-        const file = event.target.files?.[0]; event.target.value = '';
-        if (!file) return;
-        if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 4 * 1024 * 1024) {
-          setError('Choose a JPEG or PNG up to 4 MB.'); return;
-        }
-        setSource(URL.createObjectURL(file)); setDimensions(null); setRatio('original'); setZoom(1); setX(50); setY(50); setError('');
-      }} />
-    </label>
+    <FileDropZone label={label} accept="image/jpeg,image/png" hint="JPEG or PNG, up to 4 MB" disabled={busy}
+      resetAfterSelection onFiles={(files) => choose(files[0])} />
     <p className="text-xs text-cui-muted">Images are public to email recipients. Do not upload customer documents.</p>
     {source ? <div className="space-y-2 rounded border border-cui-border p-3" aria-label="Crop image">
       <div className="relative mx-auto max-h-64 max-w-full overflow-hidden bg-white"

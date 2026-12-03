@@ -624,8 +624,8 @@ export default function ModuleEditorPage(): JSX.Element {
             </div>
 
             <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-4">
-              <input className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" placeholder="Lesson title" value={lessonTitle} onChange={(event) => setLessonTitle(event.target.value)} />
-              <select className="rounded-md border border-cui-border px-3 py-2 text-sm" value={contentType} onChange={(event) => {
+              <input aria-label="New lesson title" className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" placeholder="Lesson title" value={lessonTitle} onChange={(event) => setLessonTitle(event.target.value)} />
+              <select aria-label="New lesson content type" className="rounded-md border border-cui-border px-3 py-2 text-sm" value={contentType} onChange={(event) => {
                 const value = event.target.value;
                 if (value === LearningContentType.TEXT || value === LearningContentType.INTERACTIVE || value === LearningContentType.VIDEO || value === LearningContentType.PDF) {
                   setContentType(value);
@@ -640,13 +640,13 @@ export default function ModuleEditorPage(): JSX.Element {
             </div>
 
             {(contentType === LearningContentType.VIDEO || contentType === LearningContentType.PDF) ? (
-              <input className="mt-2 w-full rounded-md border border-cui-border px-3 py-2 text-sm" placeholder="Media URL" value={contentUrl} onChange={(event) => setContentUrl(event.target.value)} />
+              <input aria-label="New lesson media URL" className="mt-2 w-full rounded-md border border-cui-border px-3 py-2 text-sm" placeholder="Media URL" value={contentUrl} onChange={(event) => setContentUrl(event.target.value)} />
             ) : null}
 
             {(contentType === LearningContentType.TEXT || contentType === LearningContentType.INTERACTIVE) ? (
               <>
                 <EditorToolbar onApply={(snippet) => setBody((current) => appendSnippet(current, snippet))} />
-                <textarea className="h-28 w-full rounded-md border border-cui-border px-3 py-2 text-sm" placeholder="Lesson body" value={body} onChange={(event) => setBody(event.target.value)} />
+                <textarea aria-label="New lesson body" className="h-28 w-full rounded-md border border-cui-border px-3 py-2 text-sm" placeholder="Lesson body" value={body} onChange={(event) => setBody(event.target.value)} />
               </>
             ) : null}
           </section>
@@ -654,17 +654,18 @@ export default function ModuleEditorPage(): JSX.Element {
           <section className="rounded-lg border border-cui-border bg-white p-4 shadow-sm">
             <h3 className="text-sm font-semibold text-cui-text">Quiz Builder (with answer explanations)</h3>
             <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
-              <select className="rounded-md border border-cui-border px-3 py-2 text-sm" value={quizLessonId} onChange={(event) => setQuizLessonId(event.target.value)}>
+              <select aria-label="Lesson for new knowledge check" className="rounded-md border border-cui-border px-3 py-2 text-sm" value={quizLessonId} onChange={(event) => setQuizLessonId(event.target.value)}>
                 <option value="">Select lesson</option>
                 {sortedLessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
               </select>
-              <input className="rounded-md border border-cui-border px-3 py-2 text-sm" value={quizQuestion} onChange={(event) => setQuizQuestion(event.target.value)} placeholder="Question" />
+              <input aria-label="New knowledge check question" className="rounded-md border border-cui-border px-3 py-2 text-sm" value={quizQuestion} onChange={(event) => setQuizQuestion(event.target.value)} placeholder="Question" />
             </div>
             <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
               {quizOptions.map((option, index) => (
                 <div key={`new-opt-${index}`} className="rounded-lg border border-cui-body p-2">
                   <input
                     className="w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                    aria-label={`New option ${index + 1}`}
                     value={option.text}
                     onChange={(event) => {
                       setQuizOptions((current) => {
@@ -677,6 +678,7 @@ export default function ModuleEditorPage(): JSX.Element {
                   />
                   <input
                     className="mt-1 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                    aria-label={`New option ${index + 1} explanation`}
                     value={option.explanation ?? ''}
                     onChange={(event) => {
                       setQuizOptions((current) => {
@@ -708,11 +710,11 @@ export default function ModuleEditorPage(): JSX.Element {
             </div>
 
             <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
-              <select className="rounded-md border border-cui-border px-3 py-2 text-sm" value={blockLessonId} onChange={(event) => setBlockLessonId(event.target.value)}>
+              <select aria-label="Lesson for new interactive block" className="rounded-md border border-cui-border px-3 py-2 text-sm" value={blockLessonId} onChange={(event) => setBlockLessonId(event.target.value)}>
                 <option value="">Select lesson</option>
                 {sortedLessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
               </select>
-              <select className="rounded-md border border-cui-border px-3 py-2 text-sm" value={blockType} onChange={(event) => {
+              <select aria-label="New interactive block type" className="rounded-md border border-cui-border px-3 py-2 text-sm" value={blockType} onChange={(event) => {
                 const value = event.target.value;
                 if (
                   value === LearningBlockType.TEXT || value === LearningBlockType.CODE || value === LearningBlockType.EXERCISE || value === LearningBlockType.SIMULATION || value === LearningBlockType.VIDEO || value === LearningBlockType.PDF || value === LearningBlockType.QUIZ
@@ -726,10 +728,10 @@ export default function ModuleEditorPage(): JSX.Element {
                 <option value={LearningBlockType.PDF}>PDF</option>
                 <option value={LearningBlockType.QUIZ}>Quiz Prompt</option>
               </select>
-              <input className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" value={blockTitle} onChange={(event) => setBlockTitle(event.target.value)} placeholder="Block title" />
+              <input aria-label="New block title" className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" value={blockTitle} onChange={(event) => setBlockTitle(event.target.value)} placeholder="Block title" />
               <EditorToolbar onApply={(snippet) => setBlockBody((current) => appendSnippet(current, snippet))} />
-              <textarea className="h-28 rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" value={blockBody} onChange={(event) => setBlockBody(event.target.value)} placeholder="Block body / instructions" />
-              <input className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" value={blockUrl} onChange={(event) => setBlockUrl(event.target.value)} placeholder="Optional media URL" />
+              <textarea aria-label="New block body or instructions" className="h-28 rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" value={blockBody} onChange={(event) => setBlockBody(event.target.value)} placeholder="Block body / instructions" />
+              <input aria-label="New block media URL" className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2" value={blockUrl} onChange={(event) => setBlockUrl(event.target.value)} placeholder="Optional media URL" />
             </div>
             <button type="button" onClick={() => { void runMutation(addBlock, 'Learning block created.'); }} className="mt-3 rounded-md border border-cui-primary-strong px-3 py-1 text-xs font-semibold text-cui-primary-strong hover:bg-[#eef5ff]">+ Add Block</button>
           </section>
@@ -753,8 +755,8 @@ export default function ModuleEditorPage(): JSX.Element {
 
                       <div className="rounded-lg border border-cui-body bg-white p-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <input value={lessonDraft.title} onChange={(event) => setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, title: event.target.value } }))} className="min-w-[16rem] flex-1 rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Lesson title" />
-                          <select value={lessonDraft.contentType} onChange={(event) => {
+                          <input aria-label={`Lesson title: ${lesson.title}`} value={lessonDraft.title} onChange={(event) => setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, title: event.target.value } }))} className="min-w-[16rem] flex-1 rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Lesson title" />
+                          <select aria-label={`Content type for ${lesson.title}`} value={lessonDraft.contentType} onChange={(event) => {
                             const value = event.target.value;
                             if (value === LearningContentType.TEXT || value === LearningContentType.INTERACTIVE || value === LearningContentType.VIDEO || value === LearningContentType.PDF) {
                               setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, contentType: value } }));
@@ -771,7 +773,7 @@ export default function ModuleEditorPage(): JSX.Element {
                         </div>
 
                         {(lessonDraft.contentType === LearningContentType.VIDEO || lessonDraft.contentType === LearningContentType.PDF) ? (
-                          <input value={lessonDraft.contentUrl} onChange={(event) => setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, contentUrl: event.target.value } }))} className="mt-2 w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Lesson media URL" />
+                          <input aria-label={`Media URL for ${lesson.title}`} value={lessonDraft.contentUrl} onChange={(event) => setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, contentUrl: event.target.value } }))} className="mt-2 w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Lesson media URL" />
                         ) : null}
 
                         {(lessonDraft.contentType === LearningContentType.TEXT || lessonDraft.contentType === LearningContentType.INTERACTIVE) ? (
@@ -791,6 +793,7 @@ export default function ModuleEditorPage(): JSX.Element {
                                         [lesson.id]: { ...structureDraft, readingTimeMinutes: Number(event.target.value) || 10 },
                                       }))}
                                       className="rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                      aria-label={`Reading time in minutes for ${lesson.title}`}
                                       placeholder="Reading time (minutes)"
                                     />
                                     <select
@@ -805,6 +808,7 @@ export default function ModuleEditorPage(): JSX.Element {
                                         }
                                       }}
                                       className="rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                      aria-label={`Difficulty for ${lesson.title}`}
                                     >
                                       <option value="Beginner">Beginner</option>
                                       <option value="Intermediate">Intermediate</option>
@@ -816,6 +820,7 @@ export default function ModuleEditorPage(): JSX.Element {
                                     value={structureDraft.introduction}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, introduction: event.target.value } }))}
                                     className="h-16 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Introduction for ${lesson.title}`}
                                     placeholder="Introduction"
                                   />
 
@@ -823,6 +828,7 @@ export default function ModuleEditorPage(): JSX.Element {
                                     value={structureDraft.objectives}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, objectives: event.target.value } }))}
                                     className="h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Learning objectives for ${lesson.title}`}
                                     placeholder="Learning objectives (one per line)"
                                   />
 
@@ -830,6 +836,7 @@ export default function ModuleEditorPage(): JSX.Element {
                                     value={structureDraft.lexicon}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, lexicon: event.target.value } }))}
                                     className="h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Lexicon for ${lesson.title}`}
                                     placeholder="Lexicon lines: Term: Definition"
                                   />
 
@@ -837,36 +844,42 @@ export default function ModuleEditorPage(): JSX.Element {
                                     value={structureDraft.deepDiveHeading}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, deepDiveHeading: event.target.value } }))}
                                     className="w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Technical deep dive heading for ${lesson.title}`}
                                     placeholder="Technical deep dive heading"
                                   />
                                   <input
                                     value={structureDraft.caseLawCitation}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, caseLawCitation: event.target.value } }))}
                                     className="w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Case law citation for ${lesson.title}`}
                                     placeholder="Case law citation"
                                   />
                                   <textarea
                                     value={structureDraft.coreDoctrine}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, coreDoctrine: event.target.value } }))}
                                     className="h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Core doctrine for ${lesson.title}`}
                                     placeholder="Core doctrine"
                                   />
                                   <textarea
                                     value={structureDraft.scenarios}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, scenarios: event.target.value } }))}
                                     className="h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Scenarios for ${lesson.title}`}
                                     placeholder="Scenario lines: Lane Name: Description"
                                   />
                                   <input
                                     value={structureDraft.strategyName}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, strategyName: event.target.value } }))}
                                     className="w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Field execution strategy name for ${lesson.title}`}
                                     placeholder="Field execution strategy name"
                                   />
                                   <textarea
                                     value={structureDraft.script}
                                     onChange={(event) => setLessonStructureDrafts((current) => ({ ...current, [lesson.id]: { ...structureDraft, script: event.target.value } }))}
                                     className="h-24 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                    aria-label={`Field execution script for ${lesson.title}`}
                                     placeholder="Field execution script"
                                   />
                                 </div>
@@ -874,7 +887,7 @@ export default function ModuleEditorPage(): JSX.Element {
                             })()}
 
                             <EditorToolbar onApply={(snippet) => setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, body: appendSnippet(lessonDraft.body, snippet) } }))} />
-                            <textarea value={lessonDraft.body} onChange={(event) => setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, body: event.target.value } }))} className="mt-1 h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Raw lesson body (legacy/plain text fallback)" />
+                            <textarea aria-label={`Raw lesson body for ${lesson.title}`} value={lessonDraft.body} onChange={(event) => setLessonDrafts((current) => ({ ...current, [lesson.id]: { ...lessonDraft, body: event.target.value } }))} className="mt-1 h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Raw lesson body (legacy/plain text fallback)" />
                           </div>
                         ) : null}
 
@@ -886,7 +899,7 @@ export default function ModuleEditorPage(): JSX.Element {
 
                               return (
                                 <div key={quiz.id} className="rounded-lg border border-cui-body p-2">
-                                  <input value={draft.question} onChange={(event) => setQuizDrafts((current) => ({ ...current, [quiz.id]: { ...draft, question: event.target.value } }))} className="w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Quiz question" />
+                                  <input aria-label={`Quiz question: ${quiz.question}`} value={draft.question} onChange={(event) => setQuizDrafts((current) => ({ ...current, [quiz.id]: { ...draft, question: event.target.value } }))} className="w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Quiz question" />
                                   <div className="mt-2 grid grid-cols-1 gap-1 md:grid-cols-2">
                                     {draft.options.map((option, index) => (
                                       <div key={`${quiz.id}-opt-${index}`} className="rounded-lg border border-cui-body p-1">
@@ -900,6 +913,7 @@ export default function ModuleEditorPage(): JSX.Element {
                                             });
                                           }}
                                           className="w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                          aria-label={`Option ${index + 1} for ${quiz.question}`}
                                           placeholder={`Option ${index + 1}`}
                                         />
                                         <input
@@ -912,6 +926,7 @@ export default function ModuleEditorPage(): JSX.Element {
                                             });
                                           }}
                                           className="mt-1 w-full rounded-lg border border-cui-border px-2 py-1 text-xs"
+                                          aria-label={`Explanation for option ${index + 1} in ${quiz.question}`}
                                           placeholder="Explanation"
                                         />
                                       </div>
@@ -948,8 +963,8 @@ export default function ModuleEditorPage(): JSX.Element {
                                       <SortableBlockItem key={block.id} blockId={block.id}>
                                         <div className="rounded-lg border border-cui-body p-2">
                                           <div className="grid grid-cols-1 gap-1 md:grid-cols-3">
-                                            <input value={draft.title} onChange={(event) => setBlockDrafts((current) => ({ ...current, [block.id]: { ...draft, title: event.target.value } }))} className="rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Block title" />
-                                            <select value={draft.type} onChange={(event) => {
+                                            <input aria-label={`Block title: ${block.title || 'Untitled block'}`} value={draft.title} onChange={(event) => setBlockDrafts((current) => ({ ...current, [block.id]: { ...draft, title: event.target.value } }))} className="rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Block title" />
+                                            <select aria-label={`Block type: ${block.title || 'Untitled block'}`} value={draft.type} onChange={(event) => {
                                               const value = event.target.value;
                                               if (
                                                 value === LearningBlockType.TEXT || value === LearningBlockType.CODE || value === LearningBlockType.EXERCISE || value === LearningBlockType.SIMULATION || value === LearningBlockType.VIDEO || value === LearningBlockType.PDF || value === LearningBlockType.QUIZ
@@ -965,10 +980,10 @@ export default function ModuleEditorPage(): JSX.Element {
                                               <option value={LearningBlockType.PDF}>PDF</option>
                                               <option value={LearningBlockType.QUIZ}>Quiz Prompt</option>
                                             </select>
-                                            <input value={draft.url} onChange={(event) => setBlockDrafts((current) => ({ ...current, [block.id]: { ...draft, url: event.target.value } }))} className="rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Optional URL" />
+                                            <input aria-label={`Block media URL: ${block.title || 'Untitled block'}`} value={draft.url} onChange={(event) => setBlockDrafts((current) => ({ ...current, [block.id]: { ...draft, url: event.target.value } }))} className="rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Optional URL" />
                                           </div>
                                           <EditorToolbar onApply={(snippet) => setBlockDrafts((current) => ({ ...current, [block.id]: { ...draft, body: appendSnippet(draft.body, snippet) } }))} />
-                                          <textarea value={draft.body} onChange={(event) => setBlockDrafts((current) => ({ ...current, [block.id]: { ...draft, body: event.target.value } }))} className="mt-1 h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Block body" />
+                                          <textarea aria-label={`Block body: ${block.title || 'Untitled block'}`} value={draft.body} onChange={(event) => setBlockDrafts((current) => ({ ...current, [block.id]: { ...draft, body: event.target.value } }))} className="mt-1 h-20 w-full rounded-lg border border-cui-border px-2 py-1 text-xs" placeholder="Block body" />
                                           <div className="mt-1 flex flex-wrap gap-1">
                                             <button type="button" onClick={() => { void runMutation(() => saveBlock(block.id), 'Learning block saved.'); }} className="rounded-lg border border-cui-primary-strong px-2 py-1 text-[11px] font-semibold text-cui-primary-strong hover:bg-[#eef5ff]">Save Block</button>
                                             <button type="button" onClick={() => { void runMutation(() => removeBlock(block.id), 'Learning block deleted.'); }} className="rounded-lg border border-[#a61b1b] px-2 py-1 text-[11px] font-semibold text-[#a61b1b] hover:bg-[#fff4f4]">Delete Block</button>

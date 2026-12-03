@@ -7,6 +7,35 @@ const user = { id: member, email: 'pending@example.invalid', aud: 'authenticated
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: member, exp: Math.floor(Date.now() / 1000) + 3600 })}.synthetic`;
 
+for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 320, height: 640 }] as const) {
+  test(`public account setup states remain usable on ${viewport.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.route('**/api/auth/confirm', (route) => route.fulfill({ status: 503, json: { message: 'This link could not be verified. Try again.' } }));
+
+    await page.goto('/auth/accept#member=invalid&challenge=invalid');
+    await expect(page.getByRole('alert').filter({ hasText: 'Invalid setup link' })).toBeVisible();
+    await expect(page).toHaveURL(/\/auth\/accept$/);
+    await page.screenshot({ path: testInfo.outputPath(`invitation-error-${viewport.name}.png`) });
+
+    await page.goto('/auth/confirm#type=recovery&token_hash=synthetic-proof');
+    const confirm = page.getByRole('button', { name: 'Confirm and continue' });
+    await confirm.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert').filter({ hasText: 'This link could not be verified.' })).toBeVisible();
+    await expect(confirm).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath(`confirmation-error-${viewport.name}.png`) });
+    await page.reload();
+    await expect(confirm).toBeEnabled();
+
+    await page.goto('/auth/recovery');
+    await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible();
+    await expect(page.getByLabel('New password', { exact: true })).toBeEnabled();
+    await expect(page.getByLabel('Confirm new password', { exact: true })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`recovery-${viewport.name}.png`) });
+  });
+}
+
 test('opens, reloads and completes a challenge invitation without exposing it in the URL', async ({ page }) => {
   const claims: unknown[] = [];
   const actions: unknown[] = [];

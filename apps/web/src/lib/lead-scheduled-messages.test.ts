@@ -8,7 +8,8 @@ import { getOwnGmailConnection } from './gmail-provider';
 import { processAgentScheduled } from './agent-scheduled';
 import { sendAgentEmail } from './agent-email';
 import { WorkspaceError } from './record-scope';
-import { DEFAULT_EMAIL_DESIGN, SALES_TEMPLATES, documentFromText, parseEmailDocument } from '@crm/shared';
+import { DEFAULT_EMAIL_DESIGN, DEFAULT_OUTREACH_SENDER, SALES_TEMPLATES, documentFromText, parseEmailDocument } from '@crm/shared';
+import { getOutreachSender } from './marketing-profile';
 import { GET as processScheduled } from '../app/api/messages/process-scheduled/route';
 import { sendOutboundEmail } from './email-adapter';
 import { POST as scheduleConversation, GET as readConversation, DELETE as cancelConversation } from '../app/api/communication/scheduled/route';
@@ -393,6 +394,72 @@ describe('lead scheduled email', () => {
       { headers: { authorization: 'Bearer test-secret' } }))).status).toBe(200);
     expect(dispatchCalls).toHaveLength(0);
     expect(sendOutboundEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the approved signature snapshot for a scheduled shared-provider email', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false'); vi.stubEnv('CRON_SECRET', 'test-secret');
+    stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', automation_type: 'manual',
+      agent_user_id: mailbox.user_id, approved_recipient: 'synthetic@example.test', body: 'Scheduled draft',
+      approved_sender: { signature: 'Approved signature' }, status: 'pending' };
+    const response = await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
+      { headers: { authorization: 'Bearer test-secret' } }));
+    expect(response.status).toBe(200);
+    expect(vi.mocked(sendOutboundEmail).mock.calls[0]![0].body).toContain('Approved signature');
+  });
+  it('uses the assigned agent when no sender snapshot exists', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false'); vi.stubEnv('CRON_SECRET', 'test-secret');
+    vi.mocked(getOutreachSender).mockResolvedValueOnce({ ...DEFAULT_OUTREACH_SENDER, signature: 'Assigned signature' });
+    stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', automation_type: 'manual',
+      agent_user_id: mailbox.user_id, approved_recipient: 'synthetic@example.test', body: 'Scheduled draft', status: 'pending' };
+    const response = await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
+      { headers: { authorization: 'Bearer test-secret' } }));
+    expect(response.status).toBe(200);
+    expect(vi.mocked(sendOutboundEmail).mock.calls[0]![0].body).toContain('Assigned signature');
+  });
+  it('does not replace a missing approved signature with the current sender', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false'); vi.stubEnv('CRON_SECRET', 'test-secret');
+    stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', automation_type: 'manual',
+      agent_user_id: mailbox.user_id, approved_recipient: 'synthetic@example.test', body: 'Scheduled draft',
+      approved_sender: { name: 'Approved sender' }, status: 'pending' };
+    const response = await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
+      { headers: { authorization: 'Bearer test-secret' } }));
+    expect(response.status).toBe(207);
+    expect(stored?.last_error).toContain('approved signature is missing');
+    expect(sendOutboundEmail).not.toHaveBeenCalled();
+  });
+  it('blocks older approved snapshots that lack fields needed by inserted signatures', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false'); vi.stubEnv('CRON_SECRET', 'test-secret');
+    const block = { id: 'body', type: 'body' as const, color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' as const };
+    stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', automation_type: 'manual',
+      agent_user_id: mailbox.user_id, approved_recipient: 'synthetic@example.test', body: 'Scheduled draft',
+      approved_sender: { signature: 'Approved' }, status: 'pending', sales_template: { id: 't', revision: 1,
+        email_design: { ...DEFAULT_EMAIL_DESIGN, rows: [
+          { id: 'main', background: '#ffffff', columns: [[block]] },
+          { id: 'signature', background: '#ffffff', signature: true,
+            columns: [[{ ...block, id: 'text', type: 'text', document: documentFromText('{{agent_name}}') }]] },
+        ] } } };
+    const response = await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
+      { headers: { authorization: 'Bearer test-secret' } }));
+    expect(response.status).toBe(207);
+    expect(stored?.last_error).toContain('not approved');
+    expect(sendOutboundEmail).not.toHaveBeenCalled();
+  });
+  it('resolves scheduled inserted signature tags using approved fields, not current profile details', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false'); vi.stubEnv('CRON_SECRET', 'test-secret');
+    const block = { id: 'body', type: 'body' as const, color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' as const };
+    stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', automation_type: 'manual',
+      agent_user_id: mailbox.user_id, approved_recipient: 'synthetic@example.test', body: 'Scheduled draft', status: 'pending',
+      approved_sender: { signature: 'Approved', signatureFields: { agent_name: 'Approved Agent', agent_role: '', agency_name: 'Agency',
+        agent_email: 'approved@example.test', agent_phone: '' } },
+      sales_template: { id: 't', revision: 1, email_design: { ...DEFAULT_EMAIL_DESIGN, rows: [
+        { id: 'main', background: '#ffffff', columns: [[block]] },
+        { id: 'signature', background: '#ffffff', signature: true,
+          columns: [[{ ...block, id: 'text', type: 'text', document: documentFromText('{{agent_name}} {{agent_email}}') }]] },
+      ] } } };
+    const response = await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
+      { headers: { authorization: 'Bearer test-secret' } }));
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(vi.mocked(sendOutboundEmail).mock.calls[0]![0].emailDesign)).toContain('Approved Agent approved@example.test');
   });
 
   it('defers a rate-limited Gmail schedule without creating another request', async () => {

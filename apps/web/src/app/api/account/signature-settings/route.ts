@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '../../../../lib/api-auth';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
-import { getAgentEmailSender } from '../../../../lib/agent-email-sender';
+import { getAgentEmailSender, getAgentSignatureFields, getAgentSignatureTemplate } from '../../../../lib/agent-email-sender';
 import { readSharedSignature, readSignaturePreferences } from '../../../../lib/shared-signature';
 import { databaseError, workspaceApiError, workspaceBody } from '../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../lib/record-scope';
@@ -12,15 +12,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const db = getSupabaseServerClient();
   if (!db) return NextResponse.json({ message: 'The CRM database is not connected.' }, { status: 503 });
   try {
+    if (request.nextUrl.searchParams.get('source') === 'fields') {
+      return NextResponse.json({ fields: await getAgentSignatureFields(db, session.user.id) }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+    if (request.nextUrl.searchParams.get('source') === 'template') {
+      return NextResponse.json(await getAgentSignatureTemplate(db, session.user.id), { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const [shared, preferences] = await Promise.all([
       readSharedSignature(db), readSignaturePreferences(db, session.user.id),
     ]);
-    if (shared && preferences.use_personal
-      && (typeof session.user.user_metadata.signature !== 'string' || !session.user.user_metadata.signature.trim())) {
-      return NextResponse.json({ sharedAvailable: true, preferences, signature: '',
-        fallbackName: typeof session.user.user_metadata.full_name === 'string' ? session.user.user_metadata.full_name : '',
-        fallbackRole: '', signatureError: 'Save a personal signature or switch to the agency signature.' },
-      { headers: { 'Cache-Control': 'private, no-store' } });
+    if (request.nextUrl.searchParams.get('source') === 'agency') {
+      return NextResponse.json({ sharedAvailable: Boolean(shared), preferences, fallbackName: '', fallbackRole: '', signature: shared?.body ?? '', signatureRows: shared?.rows },
+        { headers: { 'Cache-Control': 'private, no-store' } });
     }
     const sender = await getAgentEmailSender(db, session.user.id);
     return NextResponse.json({ sharedAvailable: Boolean(shared), preferences,

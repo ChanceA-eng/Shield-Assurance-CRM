@@ -264,16 +264,19 @@ export default function CourseEditorPage(): JSX.Element {
                 value={courseTitle}
                 onChange={(event) => setCourseTitle(event.target.value)}
                 className="rounded-md border border-cui-border px-3 py-2 text-sm"
+                aria-label="Course title"
                 placeholder="Course title"
               />
               <input
                 value={courseDescription}
                 onChange={(event) => setCourseDescription(event.target.value)}
                 className="rounded-md border border-cui-border px-3 py-2 text-sm md:col-span-2"
+                aria-label="Course description"
                 placeholder="Description"
               />
               <select
                 className="rounded-md border border-cui-border px-3 py-2 text-sm"
+                aria-label="Course level"
                 value={courseLevel}
                 onChange={(event) => {
                   const value = event.target.value;
@@ -314,6 +317,7 @@ export default function CourseEditorPage(): JSX.Element {
                   value={snapshotLabel}
                   onChange={(event) => setSnapshotLabel(event.target.value)}
                   className="min-w-[14rem] flex-1 rounded-lg border border-cui-border px-2 py-1 text-xs"
+                  aria-label="Snapshot label (optional)"
                   placeholder="Snapshot label (optional)"
                 />
                 <button
@@ -348,6 +352,7 @@ export default function CourseEditorPage(): JSX.Element {
                 className="min-w-[16rem] flex-1 rounded-md border border-cui-border px-3 py-2 text-sm"
                 value={moduleTitle}
                 onChange={(event) => setModuleTitle(event.target.value)}
+                aria-label="New module title"
                 placeholder="New module title"
               />
               <button
@@ -379,6 +384,7 @@ export default function CourseEditorPage(): JSX.Element {
                             }));
                           }}
                           className="min-w-[16rem] flex-1 rounded-lg border border-cui-border px-2 py-1 text-xs"
+                          aria-label={`Module title: ${module.title}`}
                           placeholder="Module title"
                         />
                         <button

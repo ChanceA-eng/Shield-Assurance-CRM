@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getOwnGmailConnection, gmailRequest } from './gmail-provider';
-import { getAgentEmailSender } from './agent-email-sender';
+import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
+import { signatureDesignFields, signatureDesignHasFields, type SignatureFields } from './signature-fields';
 import { WorkspaceError } from './record-scope';
 import { databaseError } from './workspace-api';
 import { isRecord, isUuid } from './workspace-validation';
@@ -50,14 +51,16 @@ export function agentMime(input: OutboundEmail, from: string, name: string, mess
 
 export async function sendAgentEmail(
   db: SupabaseClient, userId: string, input: OutboundEmail,
-  options: { attemptId: string; clientId: string | null; leadId: string | null; replyId?: string; salesTemplate?: SalesTemplateSnapshot },
+  options: { attemptId: string; clientId: string | null; leadId: string | null; replyId?: string; salesTemplate?: SalesTemplateSnapshot; signatureFields?: SignatureFields },
   beforeDispatch?: () => Promise<void>,
 ): Promise<{ id: string; provider: 'gmail'; status: string }> {
   if (!isUuid(options.attemptId)) throw new WorkspaceError('A stable send request ID is required. Refresh the composer before sending.', 400);
   const connection = await getOwnGmailConnection(db, userId);
   if (!connection || connection.status !== 'connected') throw new WorkspaceError('Connect your own Gmail mailbox before sending.', 409);
   const sender = await getAgentEmailSender(db, userId);
-  const design = parseEmailDesign(options.salesTemplate?.email_design ?? input.emailDesign);
+  const sourceDesign = parseEmailDesign(options.salesTemplate?.email_design ?? input.emailDesign);
+  const design = signatureDesignHasFields(sourceDesign)
+    ? signatureDesignFields(sourceDesign, options.signatureFields ?? await getAgentSignatureFields(db, userId)) : sourceDesign;
   const signatureInDesign = hasSignatureRow(design?.rows);
   const legacyBody = signatureInDesign || input.body.endsWith(sender.signature) || input.body.includes(`-- \n${sender.signature}`) ? input.body : `${input.body}\n\n-- \n${sender.signature}`;
   const body = ensureWebsiteLink(legacyBody);

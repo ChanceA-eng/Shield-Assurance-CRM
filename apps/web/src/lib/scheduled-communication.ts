@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
 import { activeAgencyMember, agencyEnabled } from './agency-membership';
-import { getAgentEmailSender } from './agent-email-sender';
+import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
+import { signatureDesignHasFields } from './signature-fields';
 import { getOwnGmailConnection } from './gmail-provider';
 import { resolveOutboundEmailRecipient, SMS_UNAVAILABLE } from './message-delivery';
 import { databaseError, workspaceApiError, workspaceBody } from './workspace-api';
@@ -113,6 +114,7 @@ export async function POST(request: NextRequest, context: ScheduleContext): Prom
     }
     if (Date.parse(values.send_at) <= Date.now()) throw new WorkspaceError('Choose a future send time.', 400);
     const provenance = await templateSnapshot(db, body.sales_template);
+    const signatureFields = signatureDesignHasFields(provenance?.email_design) ? await getAgentSignatureFields(db, actor) : undefined;
     const target = await resolveOutboundEmailRecipient(db, type === 'lead' ? { leadId: id }
       : type === 'client' ? { clientId: id } : { conversationKey: `unmatched:${id}` });
     if (!target.ok) throw new WorkspaceError(target.message, target.status);
@@ -120,10 +122,10 @@ export async function POST(request: NextRequest, context: ScheduleContext): Prom
     if (useGmail) {
       const mailbox = await getOwnGmailConnection(db, actor);
       if (!mailbox || mailbox.status !== 'connected') throw new WorkspaceError('Connect your Gmail mailbox first.', 409);
-      mailboxIdentity = { gmail_connection_id: mailbox.id, approved_sender: await getAgentEmailSender(db, actor) };
+      mailboxIdentity = { gmail_connection_id: mailbox.id, approved_sender: { ...await getAgentEmailSender(db, actor), ...(signatureFields ? { signatureFields } : {}) } };
     } else {
       const personal = await getAgentEmailSender(db, actor);
-      mailboxIdentity = { approved_sender: personal };
+      mailboxIdentity = { approved_sender: { ...personal, ...(signatureFields ? { signatureFields } : {}) } };
     }
     const result = await db.from('scheduled_messages').insert({
       ...values, ...mailboxIdentity, approved_recipient: target.recipient.to,

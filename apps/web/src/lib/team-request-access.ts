@@ -175,7 +175,9 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
   }
   if (policy.handler === 'personal') {
     return pathname === '/api/account' || pathname === '/api/account/password' || pathname === '/api/account/email'
-      || pathname === '/api/account/signature-image' || pathname === '/api/account/signature-settings';
+      || pathname === '/api/account/address' || pathname === '/api/account/signature-image' || pathname === '/api/account/signature-document' || pathname === '/api/account/signature-settings'
+      || pathname === '/api/gmail' || pathname === '/api/gmail/private'
+      || pathname === '/api/gmail/connect' || pathname === '/api/gmail/callback';
   }
   if (policy.handler === 'tasks') {
     const permission = read ? 'tasks.view' : 'tasks.edit';
@@ -229,6 +231,7 @@ function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: 
         || /^\/api\/leads\/[^/]+\/conversation$/.test(pathname)))
     || (permission === 'messages.view' && pathname === '/api/communication-log' && method === 'PATCH')
     || (permission === 'messages.send' && pathname === '/api/communication-log' && method === 'POST')
+    || (permission === 'messages.send' && pathname === '/api/gmail/private' && method === 'POST')
     || (/^\/api\/clients\/[^/]+$/.test(pathname) && method === 'GET'
       && accountRecordScope(access, 'accounts.view') === 'assigned')
     || (pathname === '/api/clients' && method === 'PATCH'

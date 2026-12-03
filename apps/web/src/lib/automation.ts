@@ -1,7 +1,7 @@
 import { getSupabaseServerClient } from './supabase-server';
 import { sendOutboundEmail } from './email-adapter';
 import { resolveOutboundEmailRecipient } from './message-delivery';
-import { appendAgencySignature } from './agency-signature';
+import { systemEmailSignature } from './system-email-signature';
 import { LEAD_STATUS_LABELS, type LeadStatus } from './lead-pipeline';
 import { getAutomationSettings } from './automation-settings';
 
@@ -212,19 +212,18 @@ async function sendEmailIfAllowed(client: ClientPreferences | null, subject: str
   if (['claim', 'endorsement', 'certificate'].includes(automationType)
     && !(await getAutomationSettings(settingsDb)).configuration.automation.service.acknowledgment_email_enabled) return;
 
-  const signedBody = appendAgencySignature(body, 'system');
-
   try {
     const db = getSupabaseServerClient();
     if (!db) throw new Error('Supabase is not configured for consent checks.');
     const target = await resolveOutboundEmailRecipient(db, { clientId: client.id });
     if (!target.ok) throw new Error(target.message);
-    await sendOutboundEmail({ to: target.recipient.to, subject, body: signedBody, clientId: client.id });
+    const signed = await systemEmailSignature(db, body);
+    await sendOutboundEmail({ to: target.recipient.to, subject, ...signed, clientId: client.id });
     await writeCommunicationLog({
       client_id: client.id,
       channel: 'email',
       subject,
-      body: signedBody,
+      body: signed.body,
       automation_type: automationType,
     });
   } catch (error) {

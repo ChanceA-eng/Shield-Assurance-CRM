@@ -181,7 +181,7 @@ export default function ReportsPage(): JSX.Element {
             <article className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm xl:col-span-2">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-cui-text">Premium Trend</h3>
-                <Link href="/reports/production" className="text-xs font-semibold text-cui-primary-strong hover:underline">
+                <Link href="/reports/production" aria-label="Open Premium Trend report" className="text-xs font-semibold text-cui-primary-strong hover:underline">
                   Open report
                 </Link>
               </div>
@@ -200,7 +200,7 @@ export default function ReportsPage(): JSX.Element {
             <article className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-cui-text">Carrier Mix</h3>
-                <Link href="/reports/carriers" className="text-xs font-semibold text-cui-primary-strong hover:underline">
+                <Link href="/reports/carriers" aria-label="Open Carrier Mix report" className="text-xs font-semibold text-cui-primary-strong hover:underline">
                   Open report
                 </Link>
               </div>
@@ -219,7 +219,7 @@ export default function ReportsPage(): JSX.Element {
             <article className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-cui-text">Claims Status</h3>
-                <Link href="/reports/claims" className="text-xs font-semibold text-cui-primary-strong hover:underline">
+                <Link href="/reports/claims" aria-label="Open Claims Status report" className="text-xs font-semibold text-cui-primary-strong hover:underline">
                   Open report
                 </Link>
               </div>
@@ -240,7 +240,7 @@ export default function ReportsPage(): JSX.Element {
             <article className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-cui-text">Lead Pipeline</h3>
-                <Link href="/reports/leads" className="text-xs font-semibold text-cui-primary-strong hover:underline">
+                <Link href="/reports/leads" aria-label="Open Lead Pipeline report" className="text-xs font-semibold text-cui-primary-strong hover:underline">
                   Open report
                 </Link>
               </div>

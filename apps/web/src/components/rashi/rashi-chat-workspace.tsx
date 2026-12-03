@@ -279,7 +279,7 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
   const handleSendMessage = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const message = input.trim();
-    if (!message) {
+    if (!message || sending) {
       return;
     }
 
@@ -291,49 +291,75 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
     setSending(true);
     setError(null);
 
-    const response = await fetch('/api/rashi/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message,
-        sessionId,
-        carrierName: scope?.carrierName,
-        stateContext: scope?.stateContext,
-        policyType: scope?.policyType,
-        topic: selectedTopic || undefined,
-      }),
-    });
+    const restoreQuestion = (): void => {
+      setMessages((current) => current.filter((entry) => entry !== userMessage));
+      setInput(message);
+    };
 
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => ({ message: 'Failed to chat with Rashi.' }))) as { message?: string };
-      setError(payload.message ?? 'Failed to chat with Rashi.');
+    try {
+      let response: Response;
+      try {
+        response = await fetch('/api/rashi/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message,
+            sessionId,
+            carrierName: scope?.carrierName,
+            stateContext: scope?.stateContext,
+            policyType: scope?.policyType,
+            topic: selectedTopic || undefined,
+          }),
+        });
+      } catch {
+        restoreQuestion();
+        setError('The response could not be received. Your question may have been processed; check your connection before retrying.');
+        return;
+      }
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({ message: 'Failed to chat with Rashi.' }))) as { message?: string };
+        restoreQuestion();
+        setError(payload.message ?? 'Failed to chat with Rashi.');
+        return;
+      }
+
+      let payload: { answer: string; citations: QueryCitation[]; sessionId?: string };
+      try {
+        payload = (await response.json()) as typeof payload;
+      } catch {
+        restoreQuestion();
+        setError('Rashi returned an unreadable response. Your question may have been processed.');
+        return;
+      }
+      if (!payload || typeof payload.answer !== 'string' || !Array.isArray(payload.citations)) {
+        restoreQuestion();
+        setError('Rashi returned an invalid response. Your question may have been processed.');
+        return;
+      }
+
+      if (payload.sessionId) {
+        setSessionId(payload.sessionId);
+      }
+
+      setMessages((current) => [
+        ...current,
+        {
+          role: 'assistant',
+          text: payload.answer,
+          citations: payload.citations,
+        },
+      ]);
+
+      const firstCitation = payload.citations.find((citation) => Boolean(resolveCitationSource(citation)));
+      const resolvedCitationSourceUrl = firstCitation ? resolveCitationSource(firstCitation) : null;
+      if (resolvedCitationSourceUrl && firstCitation) {
+        setActiveSourceUrl(resolvedCitationSourceUrl);
+        setActiveSourceTitle(firstCitation.documentTitle);
+      }
+    } finally {
       setSending(false);
-      return;
     }
-
-    const payload = (await response.json()) as { answer: string; citations: QueryCitation[]; sessionId?: string };
-
-    if (payload.sessionId) {
-      setSessionId(payload.sessionId);
-    }
-
-    setMessages((current) => [
-      ...current,
-      {
-        role: 'assistant',
-        text: payload.answer,
-        citations: payload.citations,
-      },
-    ]);
-
-    const firstCitation = payload.citations.find((citation) => Boolean(resolveCitationSource(citation)));
-    const resolvedCitationSourceUrl = firstCitation ? resolveCitationSource(firstCitation) : null;
-    if (resolvedCitationSourceUrl && firstCitation) {
-      setActiveSourceUrl(resolvedCitationSourceUrl);
-      setActiveSourceTitle(firstCitation.documentTitle);
-    }
-
-    setSending(false);
   };
 
   return (
@@ -344,7 +370,7 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
             <h2 className="text-3xl font-bold tracking-tight text-[#081a30]">{title}</h2>
             <p className="mt-2 text-sm leading-6 text-[#334155]">{description}</p>
           </div>
-          <div className="grid min-w-[280px] grid-cols-3 gap-3 rounded-2xl border border-white/70 bg-white/80 p-4 backdrop-blur">
+          <div className="grid grid-cols-3 gap-3 rounded-2xl border border-white/70 bg-white/80 p-4 backdrop-blur lg:min-w-[280px]">
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-[#5f6b7a]">Docs</p>
               <p className="mt-1 text-xl font-bold text-[#081a30]">{stats?.documents ?? '—'}</p>
@@ -398,8 +424,10 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
               onClick={() => {
                 setMessages([RASHI_GREETING]);
                 setSessionId(generateSessionId());
+                setError(null);
               }}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              disabled={sending}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-60"
             >
               New Thread
             </button>
@@ -510,13 +538,16 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
             </div>
           </div>
 
+          {error ? <div role="alert" className="border-t border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
           <form onSubmit={handleSendMessage} className="flex items-center gap-2 border-t border-slate-100 bg-white p-4">
             <input
               type="text"
+              aria-label="Question for Rashi"
               value={input}
               onChange={(event) => setInput(event.target.value)}
+              disabled={sending}
               placeholder="Ask about appetite, exclusions, eligibility, forms, or state requirements..."
-              className="min-h-12 flex-1 rounded-xl border border-cui-border bg-cui-light px-4 py-3 text-sm text-[#081a30] outline-none transition focus:border-cui-primary-strong"
+              className="min-h-12 min-w-0 flex-1 rounded-xl border border-cui-border bg-cui-light px-4 py-3 text-sm text-[#081a30] outline-none transition focus:border-cui-primary-strong disabled:opacity-60"
             />
             <button
               type="submit"
@@ -594,8 +625,6 @@ export default function RashiChatWorkspace({ title, description, scope }: RashiC
           </div>
         </div>
       </section>
-
-      {error ? <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
     </div>
   );
 }

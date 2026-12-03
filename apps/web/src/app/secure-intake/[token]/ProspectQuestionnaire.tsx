@@ -5,6 +5,7 @@ import { workspaceFetch } from '../../../lib/workspace-fetch';
 import { putToSignedUrl } from '../../../lib/account-document-client';
 import type { ProspectAnswers, ProspectContact, QuestionnaireDesign } from '../../../lib/prospect-questionnaires';
 import { useUnsavedChanges } from '../../../context/WorkspaceNavigationContext';
+import FileDropZone from '../../../components/ui/FileDropZone';
 
 interface Upload { id: string; name: string; question_id: string; state: string }
 interface Form { design: QuestionnaireDesign; expires_at: string; recipient_name: string; contact: ProspectContact; files: Upload[] }
@@ -140,10 +141,10 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
                 <legend className="px-1 text-sm font-semibold text-slate-200">{heading}</legend>
                 <p className="text-xs text-slate-400">PDF or photo, up to 10 MB each.</p>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block text-sm text-slate-300">Choose a file<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" className={`${input} mt-1 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-300 file:px-3 file:py-1 file:text-slate-950`}
-                    onChange={(event) => { upload(question.id, event.target.files?.[0]); event.target.value = ''; }} /></label>
-                  <label className="block text-sm text-slate-300">Take a photo<input type="file" accept="image/*" capture="environment" className={`${input} mt-1 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-300 file:px-3 file:py-1 file:text-slate-950`}
-                    onChange={(event) => { upload(question.id, event.target.files?.[0]); event.target.value = ''; }} /></label>
+                  <FileDropZone dark label="Choose a file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" disabled={busy} resetAfterSelection
+                    onFiles={(files) => upload(question.id, files[0])} />
+                  <FileDropZone dark label="Take a photo" accept="image/*" capture="environment" disabled={busy} resetAfterSelection
+                    onFiles={(files) => upload(question.id, files[0])} />
                 </div>
                 <ul className="space-y-2">{form.files.filter((file) => file.question_id === question.id).map((file) => <li key={file.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
                   <span className="min-w-0 truncate">{file.name} · {fileState(file.state)}</span>

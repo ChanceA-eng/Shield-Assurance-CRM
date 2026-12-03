@@ -117,6 +117,24 @@ describe('personal account boundary', () => {
     expect((await getAgentEmailSender(db, userId)).signatureDocument).toEqual(signatureDocument);
     expect(calls.find((call) => call.path.endsWith('/email_signature_designs'))?.url.searchParams.get('user_id')).toBe(`eq.${userId}`);
   });
+  it('accepts supported personal signature tags and rejects invalid formatted tags', async () => {
+    const body = '{{agent_name}}';
+    const base = { color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' as const };
+    const details = { ...base, id: 'details', type: 'text', document: documentFromText('{{agent_email}}') };
+    const rows = [{ id: 'row', background: '#ffffff', columns: [[{ ...base, id: 'body', type: 'body' }, details]] }];
+    expect((await updateAccount(request('/api/account', 'PATCH', { signature: body, signatureDocument: documentFromText(body), signatureRows: rows }))).status).toBe(200);
+    details.document = documentFromText('{{contact_name}}');
+    expect((await updateAccount(request('/api/account', 'PATCH', { signature: body, signatureDocument: documentFromText(body), signatureRows: rows }))).status).toBe(400);
+  });
+  it('saves a personal signature made entirely of formatted text blocks', async () => {
+    const text = '{{agent_name}}';
+    const signatureRows = [{ id: 'row', background: '#ffffff', columns: [[{ id: 'text', type: 'text',
+      color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left',
+      document: documentFromText(text) }]] }];
+    const response = await updateAccount(request('/api/account', 'PATCH', { signature: text, signatureDocument: documentFromText(text), signatureRows }));
+    expect(response.status).toBe(200);
+    expect(calls.find((call) => call.path.endsWith('/rpc/save_email_signature'))?.body).toMatchObject({ p_actor: userId, p_rows: signatureRows });
+  });
   it('uses the saved personal signature for Gmail sender snapshots without altering the agency default', async () => {
     personalSignature = 'Jane Agent\nPersonal signature';
     const sender = await getAgentEmailSender(db, userId);

@@ -13,7 +13,8 @@ import { getOwnGmailConnection } from '../../../lib/gmail-provider';
 import { prepareEnrollmentDraft, type EnrollmentRow } from '../../../lib/outreach-engine';
 import { marketingEnvelope, requireMarketingConsent } from '../../../lib/marketing-email';
 import { verifiedReplyCheck } from '../../../lib/email-setup';
-import { getAgentEmailSender } from '../../../lib/agent-email-sender';
+import { getAgentEmailSender, getAgentSignatureFields } from '../../../lib/agent-email-sender';
+import { signatureDesignHasFields } from '../../../lib/signature-fields';
 
 async function access(request: NextRequest) {
   const session = await getApiSession(request);
@@ -78,6 +79,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           requires_review: !approveAll && (index === 0 || (preset === 'post_appointment' && id !== 'close_loop')) };
       }),
     };
+    if (plan.steps.some((step) => signatureDesignHasFields(step.template.email_design))) {
+      plan.signatureFields = await getAgentSignatureFields(db, actor);
+    }
     const block = await salesSequenceBlock(db, body.lead_id, plan);
     if (block) throw new WorkspaceError(block, 409);
     if (approveAll) marketingEnvelope(plan.recipient, '');

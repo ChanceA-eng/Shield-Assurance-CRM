@@ -98,13 +98,18 @@ export default function SocialEngineWorkspace({ post, disabled = false, onBusyCh
             onClick={() => void command({ action: 'prepare_publish', id: crypto.randomUUID(), post_id: post.id, revision: post.revision, connection_id: connectionId })}>Prepare live target</button>
           {!publishConnections.length ? <span className="self-center text-xs text-slate-500">No connected account currently has publishing capability.</span> : null}
         </div> : <div className="mb-4 flex gap-2"><button type="button" className={button} aria-pressed={!calendar} onClick={() => setCalendar(false)}>Execution list</button><button type="button" className={button} aria-pressed={calendar} onClick={() => setCalendar(true)}>Month calendar</button></div>}
-        {calendar ? <div className="mb-5 overflow-x-auto"><div className="min-w-[550px]"><FullCalendar plugins={[dayGridPlugin, interactionPlugin]} initialView="dayGridMonth" height="auto" timeZone="UTC"
+        {calendar ? <><p className="mb-2 text-xs text-slate-500 md:hidden">Scroll horizontally to view all weekdays.</p><div role="region" aria-label="Monthly publishing calendar" tabIndex={0} onKeyDown={(event) => {
+          if (event.target === event.currentTarget && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            event.preventDefault();
+            event.currentTarget.scrollBy({ left: event.key === 'ArrowRight' ? 80 : -80, behavior: 'auto' });
+          }
+        }} className="mb-5 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary"><div className="min-w-[550px]"><FullCalendar plugins={[dayGridPlugin, interactionPlugin]} initialView="dayGridMonth" height="auto" timeZone="UTC"
           events={intents.filter((intent) => intent.scheduled_at).map((intent) => ({
             id: intent.id, allDay: true, start: arizonaDateTimeInput(intent.scheduled_at!).slice(0,10),
             title: `${intent.title} - ${labels[intent.state]} - ${formatArizonaDateTime(intent.scheduled_at)}`,
             backgroundColor: intent.state === 'simulated' ? '#4dbd74' : intent.state === 'failed' || intent.state === 'confirming' ? '#f86c6b' : '#20a8d8',
           }))}
-          eventClick={(event) => { const intent = intents.find((item) => item.id === event.event.id); if (intent) { setSelected(intent); setDate(arizonaDateTimeInput(intent.scheduled_at ?? new Date())); } }} /></div></div> : null}
+          eventClick={(event) => { const intent = intents.find((item) => item.id === event.event.id); if (intent) { setSelected(intent); setDate(arizonaDateTimeInput(intent.scheduled_at ?? new Date())); } }} /></div></div></> : null}
         {intents.map((intent) => <article key={intent.id} className="mb-3 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200/60">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="mb-1 break-words text-sm font-semibold text-slate-900">{intent.title}</p><p className="text-sm font-semibold">{intent.destination === 'test' && intent.state === 'scheduled' ? 'Scheduled test' : intent.destination === 'test' && intent.state === 'running' ? 'Test running' : intent.destination === 'instagram_business' && intent.state === 'scheduled' && intent.container_status === 'processing' ? 'Instagram media processing' : labels[intent.state]} <span className="text-xs font-normal text-slate-500">- Revision {intent.revision} / {intent.destination === 'test' ? intent.scenario?.replaceAll('_',' ') ?? 'test' : data?.connections?.find((connection) => connection.id === intent.connection_id)?.account_name ?? intent.destination.replaceAll('_',' ')}</span></p>
             <p className="mt-1 text-xs text-slate-500">{formatArizonaDateTime(intent.scheduled_at)} AZ - Attempt {intent.attempt_count}/3</p></div>

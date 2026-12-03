@@ -34,12 +34,12 @@ export function isEmailDesignUrl(value: string): boolean {
   } catch { return false; }
 }
 
-export function emailDesignErrors(value: unknown): string[] {
+export function emailDesignErrors(value: unknown, options?: { allowMissingBody?: boolean }): string[] {
   if (value === undefined || value === null) return [];
   if (typeof value !== 'object' || Array.isArray(value)) return ['Choose a valid email design.'];
   const design = value as Record<string, unknown>;
   const errors: string[] = [];
-  try { parseEmailRows(design.rows); } catch (error) { errors.push(error instanceof Error ? error.message : 'Invalid email rows.'); }
+  try { parseEmailRows(design.rows, options); } catch (error) { errors.push(error instanceof Error ? error.message : 'Invalid email rows.'); }
   if (!['letter', 'welcome', 'announcement'].includes(String(design.layout))) errors.push('Choose an email layout.');
   for (const [field, limit] of Object.entries({ brand_name: 100, heading: 200, image_alt: 200, button_label: 80 })) {
     if (typeof design[field] !== 'string' || design[field].length > limit || /[{}]/.test(design[field])) {

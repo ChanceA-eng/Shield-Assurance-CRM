@@ -27,6 +27,7 @@ import { accountLifecycle } from '../../../lib/account-lifecycle';
 import { workspaceFetch, workspacePages, workspacePage } from '../../../lib/workspace-fetch';
 import type { WorkspaceNote, WorkspaceTask } from '@crm/shared';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
+import FileDropZone from '../../../components/ui/FileDropZone';
 import { formatArizonaDateTime } from '../../../lib/arizona-time';
 import { uploadAccountDocument, downloadAccountDocument } from '../../../lib/account-document-client';
 import { INTAKE_FIELDS, type ReviewedIntakeFields, type IntakeField } from '../../../lib/policy-document-intake';
@@ -1299,15 +1300,15 @@ export default function ClientWorkspacePage(): JSX.Element {
                         <option value="WORD">Word Document</option>
                         <option value="OTHER">Other Reference File</option>
                       </select>
-                      <input
-                        type="file"
+                      <FileDropZone
                         ref={uploadInput}
-                        aria-label="Choose document file"
+                        label="Choose document file"
                         disabled={savingFile}
                         accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.tif,.tiff,.doc,.docx,.xls,.xlsx,.csv,.txt"
-                        className="cursor-pointer rounded-lg border border-dashed border-cui-border bg-cui-light px-3 py-2 text-sm md:col-span-3"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
+                        className="md:col-span-3"
+                        selectedNames={selectedUpload ? [selectedUpload.name] : []}
+                        onFiles={(files) => {
+                          const file = files[0];
                           setSelectedUpload(file ?? null);
                           if (!file) {
                             setSelectedUploadName('');
@@ -1724,10 +1725,10 @@ export default function ClientWorkspacePage(): JSX.Element {
                         </>}
                         attachmentsSelected={Boolean(composerUploadFile) || selectedExistingFileIds.length > 0}
                         attachments={<fieldset disabled={scheduleBusy || savingMessage || draftingAiMessage} className="space-y-3">
-                          <label className="block text-xs font-semibold">Attach documents
-                            <input type="file" accept="application/pdf,image/*" className="mt-2 w-full text-xs"
-                              onChange={(event) => setComposerUploadFile(event.target.files?.[0] ?? null)} />
-                          </label>
+                          <FileDropZone label="Attach documents" accept="application/pdf,image/*"
+                            resetAfterSelection
+                            selectedNames={composerUploadFile ? [composerUploadFile.name] : []}
+                            onFiles={(files) => setComposerUploadFile(files[0] ?? null)} />
                           {composerUploadFile ? <div className="flex items-center gap-2 text-xs">
                             <span>{composerUploadFile.name} ({Math.ceil(composerUploadFile.size / 1024)} KB)</span>
                             <button type="button" className="text-cui-primary underline" onClick={() => setComposerUploadFile(null)}>Remove upload</button>

@@ -360,7 +360,8 @@ export default function ReportSlugPage(): JSX.Element {
             {detailError ? <div role="alert" className="mb-3 rounded-lg border border-cui-danger/30 bg-cui-danger/10 px-3 py-2 text-sm text-cui-text">
               {detailError} <button type="button" className="font-semibold underline" onClick={() => setDetailReload((current) => current + 1)}>Retry matching records</button>
             </div> : null}
-            <div className="overflow-x-auto rounded-xl border border-cui-light">
+            {detail?.rows.length ? <p className="mb-2 text-xs text-cui-muted sm:hidden">Swipe horizontally to see more matching record details.</p> : null}
+            <div role="region" aria-label={`${title} matching records; scroll horizontally for more details`} tabIndex={0} className="overflow-x-auto rounded-xl border border-cui-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary">
               <table className="w-full text-left text-sm" aria-label={`${title} matching records`} aria-busy={detailLoading}>
                 <thead className="bg-cui-light text-cui-muted">
                   <tr>{reportColumns[slug].map((column) => <th key={column} className="px-3 py-2">{column}</th>)}</tr>

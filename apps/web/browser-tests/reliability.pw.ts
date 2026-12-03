@@ -1,20 +1,20 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 
-test('navigation distinguishes Pipeline and Work Queue without closing the desktop sidebar', async ({ page }) => {
+ownerTest('navigation distinguishes Pipeline and Work Queue without closing the desktop sidebar', async ({ page }) => {
   await page.goto('/leads');
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await nav.getByRole('link', { name: 'Work Queue', exact: true }).click();
   await expect(page).toHaveURL(/view=queue/, { timeout: 15000 });
   await expect(nav.getByRole('link', { name: 'Work Queue', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Lead Pipeline', exact: true })).not.toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('Work Queue', { exact: false }).last()).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Work Queue', exact: true })).toBeVisible();
   await nav.getByRole('link', { name: 'Lead Pipeline', exact: true }).click();
   await expect(page).not.toHaveURL(/view=queue/);
   await expect(nav.getByRole('link', { name: 'Lead Pipeline', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Marketplace', exact: true })).toHaveCount(0);
 });
 
-test('direct Work Queue navigation shows its loading structure before task data arrives', async ({ page }) => {
+ownerTest('direct Work Queue navigation shows its loading structure before task data arrives', async ({ page }) => {
   let releaseTasks: () => void = () => {};
   const taskGate = new Promise<void>((resolve) => { releaseTasks = resolve; });
   await page.route('**/api/tasks?**', async (route) => {
@@ -26,8 +26,8 @@ test('direct Work Queue navigation shows its loading structure before task data 
 
   try {
     await page.goto('/leads?view=queue');
-    await expect(page.getByText('follow-ups due today or overdue', { exact: true })).toBeVisible();
-    await expect(page.getByRole('status', { name: 'Loading work queue' })).toBeAttached();
+    await expect(page.getByText('Work Queue — follow-ups due today or overdue', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Loading work queue' })).toBeAttached();
     await expect(page.getByText('Queue is clear. Nothing due today — nice work.', { exact: true })).toHaveCount(0);
   } finally {
     releaseTasks();
@@ -68,7 +68,7 @@ test('calendar deep links open past events and list completion can be reopened',
   expect(data.requests.some((request) => request.includes('scheduled-messages'))).toBe(false);
 });
 
-test('calendar save failure keeps a named account appointment draft', async ({ page, data }) => {
+ownerTest('calendar save failure keeps a named account appointment draft', async ({ page, data }) => {
   await page.goto('/scheduler');
   await page.getByRole('button', { name: '+ New Event', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New Event', exact: true });

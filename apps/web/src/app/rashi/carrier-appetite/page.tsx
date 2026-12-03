@@ -1,4 +1,5 @@
 'use client';
+import FileDropZone from '../../../components/ui/FileDropZone';
 
 import { useEffect, useRef, useState } from 'react';
 import { APPETITE_DECISIONS, CARRIER_ACCESS, carrierAppetiteAvailability, type CarrierAppetiteDocument, type CarrierAppetiteValues, type CarrierAppetiteRule } from '@crm/shared';
@@ -197,11 +198,8 @@ export default function CarrierAppetitePage(): JSX.Element {
       </section>
       <section className="min-w-0 rounded border border-cui-border bg-white p-4">
         {owner ? <div className="mb-4 space-y-2 border-b border-cui-border pb-3">
-          <label className="block text-sm font-semibold">Upload carrier guide
-            <input aria-label="Carrier appetite document" type="file" disabled={busy}
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.xlsx" className="mt-2 block w-full text-sm"
-              onChange={(event) => { const selected = event.target.files?.[0]; if (selected) void read(selected); }} />
-          </label>
+          <FileDropZone label="Carrier appetite document" disabled={busy} accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.xlsx"
+            onFiles={(files) => { if (files[0]) void read(files[0]); }} resetAfterSelection />
           <p className="text-xs text-cui-muted">PDF, images, TXT, CSV or XLSX. Up to 25 MB.</p>
           {file?.type === 'application/pdf' ? <button type="button" disabled={busy} className="text-xs text-cui-primary" onClick={() => void read(file, true)}>Read as a scanned PDF</button> : null}
           {busy && controller.current ? <button type="button" className="ml-3 text-xs text-cui-primary" onClick={() => controller.current?.abort()}>Cancel reading</button> : null}
@@ -241,7 +239,7 @@ export default function CarrierAppetitePage(): JSX.Element {
             <p className="text-sm">{values.rules.filter((rule) => rule.decision === 'preferred' || rule.decision === 'eligible').length} accepted or preferred · {values.rules.filter((rule) => rule.decision === 'excluded').length} excluded · {values.rules.filter((rule) => rule.decision === 'referral' || rule.decision === 'condition').length} conditions or referrals · {values.rules.filter((rule) => rule.decision === 'needs_review').length} unclear</p>
             <p className="text-xs text-cui-muted">Unclear entries are kept with the guide, not treated as approval. You do not need to answer them to save or use it.</p>
             {values.unresolved_entries?.length ? <p role="status" className="text-sm text-amber-800">{values.unresolved_entries.length} {values.unresolved_entries.length === 1 ? 'entry' : 'entries'} could not be read reliably. Your guide can still be saved; unclear entries will not be used to confirm a carrier match.</p> : null}
-            {current ? <button type="button" className="text-sm text-cui-primary underline" onClick={() => void reRead()}>Re-read original guide</button> : null}
+            {current && owner ? <button type="button" className="text-sm text-cui-primary underline" onClick={() => void reRead()}>Re-read original guide</button> : null}
           </div>
           <details className="space-y-3">
             <summary className="cursor-pointer text-sm text-cui-primary">View or correct extracted entries (optional)</summary>

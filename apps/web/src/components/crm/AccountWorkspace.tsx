@@ -1,7 +1,9 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import * as Dialog from '@radix-ui/react-dialog';
 import MyAccountForm from './MyAccountForm';
+import HomeAddress from './HomeAddress';
 import AccountSecurity from './AccountSecurity';
 import AgentCommunicationSettings from './AgentCommunicationSettings';
 import PersonalGmailConnectionSettings from './PersonalGmailConnectionSettings';
@@ -11,12 +13,13 @@ import PersonnelDocuments from './PersonnelDocuments';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import type { AccountData } from '../../lib/account-data';
 
-const accountTabs = [['profile', 'Profile'], ['security', 'Security'], ['signature', 'Signature / Mailbox'], ['documents', 'Documents']] as const;
+const accountTabs = [['profile', 'Profile'], ['signature', 'Signature'], ['integrations', 'Integrations'], ['documents', 'Documents']] as const;
 export type AccountTab = typeof accountTabs[number][0];
-export default function AccountWorkspace({ initialTab, initialDocumentMember, mailboxMode, personalOnly = false, initialAccount = null }: { initialTab: AccountTab; initialDocumentMember?: string; mailboxMode: 'shared' | 'send_only' | 'disabled'; personalOnly?: boolean; initialAccount?: AccountData | null }): JSX.Element {
+export default function AccountWorkspace({ initialTab, initialSecurity = false, initialDocumentMember, mailboxMode, personalOnly = false, initialAccount = null }: { initialTab: AccountTab; initialSecurity?: boolean; initialDocumentMember?: string; mailboxMode: 'shared' | 'send_only' | 'disabled'; personalOnly?: boolean; initialAccount?: AccountData | null }): JSX.Element {
   const tabs = accountTabs;
   const [active, setActive] = useState(initialTab);
-  const [visited, setVisited] = useState<Set<AccountTab>>(new Set(['profile', 'security', 'signature', 'documents', initialTab]));
+  const [visited, setVisited] = useState<Set<AccountTab>>(new Set([initialTab]));
+  const [securityOpen, setSecurityOpen] = useState(initialSecurity);
   const currentTab = active;
   const router = useRouter();
   const pendingAccount = useRef<Promise<AccountData> | null>(null);
@@ -34,9 +37,6 @@ export default function AccountWorkspace({ initialTab, initialDocumentMember, ma
     }
     return pendingAccount.current;
   }, []);
-  useEffect(() => {
-    setVisited((current) => new Set([...current, 'profile', 'security', 'signature', 'documents']));
-  }, []);
   const select = (tab: AccountTab): void => {
     setActive(tab); setVisited((current) => new Set([...current, tab]));
     window.history.replaceState(null, '', `/account?tab=${tab}`);
@@ -50,11 +50,16 @@ export default function AccountWorkspace({ initialTab, initialDocumentMember, ma
             : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
           if (target === null) return;
           event.preventDefault(); select(tabs[target][0]); document.getElementById(`account-tab-${tabs[target][0]}`)?.focus();
-        }} className="crm-tab">{personalOnly && tab === 'signature' ? 'Signature' : label}</button>)}
+        }} className="crm-tab">{label}</button>)}
     </div>
     {tabs.map(([tab]) => <div key={tab} role="tabpanel" hidden={currentTab !== tab} id={`account-panel-${tab}`} aria-labelledby={`account-tab-${tab}`}>
-      {visited.has(tab) || currentTab === tab ? tab === 'profile' ? <MyAccountForm loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} onSaved={() => router.refresh()} /> : tab === 'security' ? <AccountSecurity loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : tab === 'documents' ? <PersonnelDocuments initialMember={initialDocumentMember} /> : personalOnly ? <PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : mailboxMode === 'shared'
-        ? <div className="space-y-5"><PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /><AgentCommunicationSettings /><GoogleCalendarSettings /></div> : <div className="space-y-5"><PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /><PersonalGmailConnectionSettings /><GoogleCalendarSettings /></div> : null}
+      {visited.has(tab) || currentTab === tab ? tab === 'profile' ? <div className="space-y-4"><MyAccountForm loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} onSaved={() => router.refresh()} /><HomeAddress />
+        <Dialog.Root open={securityOpen} onOpenChange={setSecurityOpen}><Dialog.Trigger asChild><button type="button" className="crm-button">Sign-in and security</button></Dialog.Trigger>
+          <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-[70] bg-black/50" /><Dialog.Content className="fixed inset-x-4 top-1/2 z-[71] mx-auto max-h-[90vh] max-w-3xl -translate-y-1/2 overflow-y-auto rounded-xl bg-cui-panel p-4 shadow-xl">
+            <div className="mb-4 flex items-center justify-between gap-3"><Dialog.Title className="text-lg font-semibold">Sign-in and security</Dialog.Title><Dialog.Close className="crm-button">Close</Dialog.Close></div>
+            <Dialog.Description className="sr-only">Manage your sign-in email and password.</Dialog.Description>
+            <AccountSecurity loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} />
+          </Dialog.Content></Dialog.Portal></Dialog.Root></div> : tab === 'documents' ? <PersonnelDocuments initialMember={initialDocumentMember} /> : tab === 'signature' ? <PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : <div className="space-y-5">{!personalOnly && mailboxMode === 'shared' ? <AgentCommunicationSettings /> : <PersonalGmailConnectionSettings />}<GoogleCalendarSettings /></div> : null}
     </div>)}
   </div>;
 }

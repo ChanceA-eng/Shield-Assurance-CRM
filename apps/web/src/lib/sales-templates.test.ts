@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
-import { SALES_TEMPLATES, SALES_FIELDS, SALES_CATEGORIES, renderSalesTemplate, salesTemplateErrors, SALES_SEQUENCE_PRESETS, DEFAULT_OUTREACH_SENDER, DEFAULT_EMAIL_DESIGN } from '@crm/shared';
+import { SALES_TEMPLATES, SALES_FIELDS, SALES_CATEGORIES, renderSalesTemplate, salesTemplateErrors, SALES_SEQUENCE_PRESETS, DEFAULT_OUTREACH_SENDER, DEFAULT_EMAIL_DESIGN, documentFromText } from '@crm/shared';
 import { GET, POST, PATCH } from '../app/api/sales-templates/route';
 import { POST as enroll, PATCH as changeSequence } from '../app/api/sales-sequences/route';
 import { getSupabaseServerClient } from './supabase-server';
@@ -21,6 +21,7 @@ let grants: Record<string, string>;
 let schemaError = false;
 let stage = 'new', reply = false, overlap = false;
 let enrollment: Record<string, unknown> | null, rpcCalls: Array<{ name: string; input: Record<string, unknown> }>;
+let agentEmail: string;
 const sender = { ...DEFAULT_OUTREACH_SENDER, name: 'Taylor', signature: 'Taylor\nTest Agency', agency: 'Test Agency' };
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn(async () => ({
   user: { id: actor }, error: null, teamAccess: { mode: 'restricted', grants },
@@ -43,7 +44,7 @@ vi.mock('./gmail-provider', () => ({ getOwnGmailConnection: vi.fn(async () => nu
 vi.mock('./lead-outreach-context', () => ({ recordOutreachContext: vi.fn(async () => ({ recent_conversation: [], outreach_sender: sender })) }));
 
 beforeEach(() => {
-  vi.clearAllMocks(); role = 'owner'; grants = {
+  vi.clearAllMocks(); role = 'owner'; agentEmail = 'agent@example.test'; grants = {
     'content.view': 'agency', 'content.edit': 'agency', 'campaigns.view': 'agency', 'campaigns.send': 'agency',
     'leads.view': 'agency', 'accounts.view': 'agency', 'messages.view': 'agency', 'messages.send': 'agency', 'automation.manage': 'agency',
   }; saved = null; enrollment = null; rpcCalls = []; stage = 'new'; reply = false; overlap = false; revisionConflict = false; schemaError = false;
@@ -54,8 +55,9 @@ beforeEach(() => {
       const path = new URL(String(url));
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-      if (path.pathname.endsWith(`/auth/v1/admin/users/${actor}`)) return json({ id: actor, user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' });
+      if (path.pathname.endsWith(`/auth/v1/admin/users/${actor}`)) return json({ id: actor, email: agentEmail, user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' });
       if (path.pathname.endsWith('/email_signature_designs')) return json(null);
+      if (path.pathname.endsWith('/agency_email_signature')) return json(null);
       if (path.pathname.endsWith('/sales_templates')) return schemaError
         ? json({ code: '42703', message: 'column sales_templates.email_design does not exist' }, 400)
         : json(saved ? [saved] : []);
@@ -335,6 +337,21 @@ describe('optional sales sequences', () => {
     const plan = parseSalesPlan(enrollment?.sales_plan);
     const stored = { ...plan, sender: Object.fromEntries(Object.entries(plan.sender).reverse()) };
     expect(await salesSequenceBlock(getSupabaseServerClient()!, leadId, stored)).toBeNull();
+  });
+  it('snapshots inserted signature fields and pauses when those details change', async () => {
+    const block = { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' };
+    saved = { ...SALES_TEMPLATES.find((row) => row.id === 'introduction'), revision: 1,
+      email_design: { ...DEFAULT_EMAIL_DESIGN, rows: [
+        { id: 'main', background: '#ffffff', columns: [[block]] },
+        { id: 'signature', background: '#ffffff', signature: true,
+          columns: [[{ ...block, id: 'text', type: 'text', document: documentFromText('{{agent_email}}') }]] },
+      ] } };
+    expect((await enroll(request('POST', enrollInput()))).status).toBe(201);
+    const plan = parseSalesPlan(enrollment?.sales_plan);
+    expect(plan.signatureFields?.agent_email).toBe('agent@example.test');
+    expect(await salesSequenceBlock(getSupabaseServerClient()!, leadId, { ...plan, signatureFields: undefined })).toContain('not approved');
+    agentEmail = 'new@example.test';
+    expect(await salesSequenceBlock(getSupabaseServerClient()!, leadId, enrollment?.sales_plan)).toContain('Signature details changed');
   });
   it('refuses automatic sending until shared reply syncing is verified', async () => {
     await enroll(request('POST', enrollInput()));

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OutreachSender } from '@crm/shared';
 import type { OutreachSettings } from '../../lib/outreach-engine';
 import type { SenderOptions } from '../../lib/sender-options';
-import { SENDER_JOB_TITLES } from '../../lib/sender-options';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { DEFAULT_AGENCY_TIME_ZONE, SUPPORTED_AGENCY_TIME_ZONES } from '../../lib/agency-time';
@@ -14,7 +13,7 @@ import AgencySignatureEditor from './AgencySignatureEditor';
 const control = 'crm-input mt-1 block h-11 sm:h-9';
 const multiline = 'crm-input mt-1';
 const fields = [
-  ['name', 'Producer name'], ['role', 'Job title'], ['agency', 'Agency'],
+  ['agency', 'Agency name'],
   ['service_area', 'Service area'], ['specialties', 'Specialties'], ['tone', 'Writing style'],
 ] as const;
 
@@ -24,7 +23,6 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [customJobTitle, setCustomJobTitle] = useState(false);
   const [revision, setRevision] = useState<number | null>(null);
   const [baseline, setBaseline] = useState('');
   const [loading, setLoading] = useState(true);
@@ -37,7 +35,6 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
     setSettings(data.settings); setOptions(data.sender_options);
     setBaseline(JSON.stringify(data.settings));
     setRevision(data.revision);
-    setCustomJobTitle(/[\r\n]/.test(data.settings.sender_profile.role));
   }, []);
   const loadInitial = useCallback(async () => {
     setLoading(true); setError('');
@@ -71,7 +68,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
     </div> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-green-800">{notice}</p> : null}
     {!settings ? <div aria-busy={loading}>
-      {section !== 'sending' ? <Card><CardHeader>Agency sender profile</CardHeader></Card> : null}
+      {section !== 'sending' ? <Card><CardHeader>Agency details</CardHeader></Card> : null}
       {section !== 'sender' ? <Card><CardHeader>Sending controls</CardHeader></Card> : null}
       {!loading && error ? <button type="button" onClick={() => void loadInitial()}
         className="mt-3 text-sm text-cui-primary underline">Retry loading outreach settings</button> : null}
@@ -91,8 +88,8 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
         .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Settings could not be saved.'))
         .finally(() => setBusy(false));
     }}>
-      {section !== 'sending' ? <Card><CardHeader>Agency sender profile</CardHeader><CardBody className="py-3">
-        <fieldset disabled={busy} aria-label="Agency sender profile">
+      {section !== 'sending' ? <Card><CardHeader>Agency details</CardHeader><CardBody className="py-3">
+        <fieldset disabled={busy} aria-label="Agency details">
           <div className="min-w-0 space-y-3">
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
               {fields.map(([key, label]) => {
@@ -102,36 +99,13 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
                 const multipleLines = /[\r\n]/.test(value);
                 return <div key={key} className="min-w-0">
                   <label htmlFor={id} className="block text-xs font-semibold text-cui-muted">{label}</label>
-                  {key === 'role' ? <>
-                    <select id={id} value={customJobTitle ? 'custom' : `title:${value}`} className={control}
-                      onChange={(event) => {
-                        const custom = event.target.value === 'custom';
-                        setCustomJobTitle(custom);
-                        if (!custom) updateSender('role', event.target.value.slice(6));
-                      }}>
-                      <option value="title:">Select job title</option>
-                      {[...new Set([...SENDER_JOB_TITLES, ...suggestions, value])].filter((title) => title.trim() && !/[\r\n]/.test(title))
-                        .map((title) => <option key={title} value={`title:${title}`}>{title}</option>)}
-                      <option value="custom">Other / custom title</option>
-                    </select>
-                    {customJobTitle ? <div className="mt-2">
-                      <label htmlFor={`${id}-custom`} className="block text-xs font-semibold text-cui-muted">Custom job title</label>
-                      {multipleLines ? <textarea id={`${id}-custom`} rows={2} maxLength={1000} value={value}
-                        onChange={(event) => updateSender('role', event.target.value)} className={multiline} /> : <input id={`${id}-custom`} maxLength={1000} value={value}
-                        onChange={(event) => updateSender('role', event.target.value)} className={control} />}
-                    </div> : null}
-                  </> : multipleLines ? <textarea id={id} required={key === 'name' || key === 'agency'} rows={2} maxLength={1000} value={value}
+                  {multipleLines ? <textarea id={id} required={key === 'agency'} rows={2} maxLength={1000} value={value}
                     onChange={(event) => updateSender(key, event.target.value)} className={multiline} /> : <input
-                    id={id} list={`${id}-options`} required={key === 'name' || key === 'agency'} maxLength={1000} value={value}
+                    id={id} list={`${id}-options`} required={key === 'agency'} maxLength={1000} value={value}
                     onChange={(event) => updateSender(key, event.target.value)} className={control} />}
                   <datalist id={`${id}-options`}>{suggestions.map((suggestion) => <option key={suggestion} value={suggestion} />)}</datalist>
                 </div>;
               })}
-            </div>
-            <div>
-              <label htmlFor="agency-sender-signature" className="block text-xs font-semibold text-cui-muted">Fallback signature (used when no agency or personal signature is set)</label>
-              <textarea id="agency-sender-signature" required rows={3} maxLength={1000} value={settings.sender_profile.signature}
-                onChange={(event) => updateSender('signature', event.target.value)} className={multiline} />
             </div>
             <div>
                 <label htmlFor="agency-sender-claims" className="text-xs font-semibold text-cui-muted">Approved agency claims (no unverified promises)</label>

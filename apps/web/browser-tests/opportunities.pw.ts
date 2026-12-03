@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest as test, expect, leadId } from './workspace-fixtures';
 import { EMPTY_DOSSIER_FINDINGS, EMPTY_OPPORTUNITY_PROFILE, type IntelligenceDossier, type OpportunityProfile, type OpportunityDraft } from '@crm/shared';
 import { evaluateOpportunity } from '../src/lib/opportunity-matching';
 const id = leadId, actor = '168413e9-a6a4-4dff-a8bf-8f8df83dace6';

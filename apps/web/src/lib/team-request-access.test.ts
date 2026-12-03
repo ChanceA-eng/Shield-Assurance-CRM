@@ -5,11 +5,25 @@ import { canAccessTeamPage } from './team-page-access';
 import { activeNavigationHref, navigationCategories } from '../config/navigation';
 
 describe('restricted team request authorization', () => {
+  it('allows personal Gmail access and record-scoped linking without granting shared sync', () => {
+    const viewer = { mode: 'restricted' as const, grants: {} };
+    const sender = { mode: 'restricted' as const, grants: { 'messages.send': 'assigned' } };
+    for (const [path, method] of [['/api/gmail', 'GET'], ['/api/gmail', 'DELETE'],
+      ['/api/gmail/connect', 'POST'], ['/api/gmail/callback', 'GET'], ['/api/gmail/private', 'GET']]) {
+      expect(permitsTeamRequest(viewer, path, method)).toBe(true);
+    }
+    expect(permitsTeamRequest(viewer, '/api/gmail/private', 'POST')).toBe(false);
+    expect(permitsTeamRequest(sender, '/api/gmail/private', 'POST')).toBe(true);
+    expect(permitsTeamRequest(sender, '/api/gmail/sync', 'POST')).toBe(false);
+  });
   it('lets agents manage their own signature settings but reserves the shared design for agency managers', () => {
     const agent = { mode: 'restricted' as const, grants: {} };
     const manager = { mode: 'restricted' as const, grants: { 'agency.manage': 'agency' } };
     expect(permitsTeamRequest(agent, '/api/account/signature-settings', 'GET')).toBe(true);
     expect(permitsTeamRequest(agent, '/api/account/signature-settings', 'PATCH')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/account/address', 'GET')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/account/address', 'PATCH')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/account/signature-document', 'POST')).toBe(true);
     expect(permitsTeamRequest(agent, '/api/settings/agency-signature', 'PUT')).toBe(false);
     expect(permitsTeamRequest(manager, '/api/settings/agency-signature', 'PUT')).toBe(true);
   });
@@ -85,7 +99,6 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest(assigned, '/api/communication-log/mark-read', 'POST')).toBe(false);
     expect(permitsTeamRequest(assigned, '/api/communication-log', 'PATCH')).toBe(true);
     expect(canAccessTeamPage(assigned, '/communication')).toBe(true);
-    expect(canAccessTeamPage(assigned, '/communication/reviewed-email')).toBe(false);
     expect(permitsTeamRequest(assigned, '/api/communication-log', 'POST')).toBe(true);
   });
 
@@ -107,8 +120,7 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest({ mode: 'restricted', grants: { 'content.view': 'agency' } }, '/api/sales-templates', 'PATCH')).toBe(false);
     expect(permitsTeamRequest({ mode: 'restricted', grants: { 'content.edit': 'agency' } }, '/api/sales-templates', 'PATCH')).toBe(true);
     expect(navigationCategories.flatMap((category) => category.sections?.flatMap((section) => section.items) ?? [])
-      .filter((item) => item.href === '/templates')).toHaveLength(1);
-    expect(activeNavigationHref('/templates', '')).toBe('/templates');
+      .filter((item) => item.href === '/templates')).toHaveLength(0);
   });
 
   it('lets active staff read the agency time zone without opening agency settings', () => {

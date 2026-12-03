@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { hasSignatureRow, renderSalesTemplate, salesFields, type SalesFacts, type SalesTemplate } from '@crm/shared';
+import { emailContentKey, hasSignatureRow, renderSalesTemplate, salesFields, type SalesFacts, type SalesTemplate } from '@crm/shared';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import EmailDesignPreview from './EmailDesignPreview';
 import EmailProviderControl, { type EmailProviderChoice } from './EmailProviderControl';
@@ -31,7 +31,7 @@ export default function TemplateSendPanel({ template, saved, onClose, onBusy }: 
   const recipientRequest = useRef(0);
   const fields = salesFields(template, 'email');
   const designMatches = Boolean(saved && !saved.archived && saved.revision === template.revision
-    && JSON.stringify(saved.email_design) === JSON.stringify(template.email_design));
+    && emailContentKey(saved.email_design) === emailContentKey(template.email_design));
   const preview = renderSalesTemplate(template, 'email', facts);
   useEffect(() => {
     let active = true;

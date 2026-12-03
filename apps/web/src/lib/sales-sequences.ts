@@ -7,7 +7,8 @@ import { databaseError } from './workspace-api';
 import { activeAgencyMember } from './agency-membership';
 import { parseOutreachSender } from './marketing-profile';
 import { resolveOutboundEmailRecipient } from './message-delivery';
-import { getAgentEmailSender } from './agent-email-sender';
+import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
+import { isSignatureFields, signatureDesignHasFields } from './signature-fields';
 
 export function parseSalesPlan(value: unknown): SalesSequencePlan {
   if (!isRecord(value) || typeof value.actor !== 'string' || typeof value.preset !== 'string'
@@ -22,6 +23,7 @@ export function parseSalesPlan(value: unknown): SalesSequencePlan {
   }
   const preset = (Object.keys(SALES_SEQUENCE_PRESETS) as Array<keyof typeof SALES_SEQUENCE_PRESETS>).find((key) => key === value.preset);
   if (!preset || (value.assigned_agent !== null && typeof value.assigned_agent !== 'string')) throw new WorkspaceError('Invalid sales assignment.', 409);
+  if (value.signatureFields !== undefined && !isSignatureFields(value.signatureFields)) throw new WorkspaceError('Invalid approved signature details.', 409);
   const facts: SalesFacts = {};
   for (const field of SALES_FIELDS) {
     const text = value.facts[field];
@@ -36,8 +38,8 @@ export function parseSalesPlan(value: unknown): SalesSequencePlan {
   }
   return { actor: value.actor, preset, stage: value.stage, assigned_agent: value.assigned_agent, recipient: value.recipient,
     sender: { ...parseOutreachSender(value.sender, 2000),
-      signatureDocument: parseEmailDocument(value.sender.signatureDocument), signatureRows: parseEmailRows(value.sender.signatureRows) },
-    facts, auto_send: value.auto_send, evidence,
+      signatureDocument: parseEmailDocument(value.sender.signatureDocument), signatureRows: parseEmailRows(value.sender.signatureRows, { allowMissingBody: true }) },
+    facts, auto_send: value.auto_send, evidence, ...(value.signatureFields ? { signatureFields: value.signatureFields } : {}),
     steps: value.steps.map((step: unknown) => {
       if (!isRecord(step) || typeof step.subject !== 'string' || typeof step.body !== 'string' || typeof step.requires_review !== 'boolean') {
         throw new WorkspaceError('Invalid sequence step.', 409);
@@ -64,6 +66,10 @@ export async function salesSequenceBlock(db: SupabaseClient, leadId: string, val
     throw error;
   }
   if (emailContentKey(sender) !== emailContentKey(plan.sender)) return 'Sender profile changed. Review and recreate this sales sequence.';
+  if (plan.steps.some((step) => signatureDesignHasFields(step.template.email_design))
+    && (!plan.signatureFields || emailContentKey(await getAgentSignatureFields(db, plan.actor)) !== emailContentKey(plan.signatureFields))) {
+    return 'Signature details changed or were not approved. Review and recreate this sales sequence.';
+  }
   const target = await resolveOutboundEmailRecipient(db, { leadId, to: plan.recipient });
   if (!target.ok) return target.message;
   const permission = await db.from('marketing_email_consents').select('revoked_at').eq('email', plan.recipient).maybeSingle();

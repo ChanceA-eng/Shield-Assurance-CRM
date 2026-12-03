@@ -80,7 +80,7 @@ test('workers comp document reading stays on-device and cites suggested totals b
   await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
 });
 
-test('private workers comp review retains failed edits, saves a reported zero and reloads without sharing it', async ({ page, data }) => {
+ownerTest('private workers comp review retains failed edits, saves a reported zero and reloads without sharing it', async ({ page, data }) => {
   let entries: WcEntry[] = [], fail = true;
   const calls: string[] = [];
   await page.route('**/api/workers-comp**', async (route) => {

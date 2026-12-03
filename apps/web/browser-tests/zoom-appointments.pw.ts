@@ -3,7 +3,7 @@ import { test as publicTest } from '@playwright/test';
 
 ownerTest('Google Calendar replaces Zoom in account settings and new bookings', async ({ page, settingsOwner }) => {
   void settingsOwner;
-  await page.goto('/account?tab=signature');
+  await page.goto('/account?tab=integrations');
   await expect(page.getByRole('button', { name: 'Connect Google Calendar', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect Zoom', exact: true })).toHaveCount(0);
   await page.goto(`/leads?lead=${leadId}`);

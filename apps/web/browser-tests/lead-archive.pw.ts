@@ -56,7 +56,7 @@ ownerTest('archive, restore and permanently delete a lead from the Archived view
   await expect(row).toBeVisible();
 
   page.once('dialog', (dialog) => { expect(dialog.type()).toBe('confirm'); void dialog.accept(); });
-  await row.getByRole('button', { name: 'Archive', exact: true }).click();
+  await row.getByRole('button', { name: `Archive ${lead.full_name}`, exact: true }).click();
   await expect(page.getByText('1 lead archived.')).toBeVisible();
   await expect(row).toHaveCount(0);
 
@@ -64,7 +64,7 @@ ownerTest('archive, restore and permanently delete a lead from the Archived view
   await expect(row).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete all archived permanently' })).toBeVisible();
 
-  await row.getByRole('button', { name: 'Restore', exact: true }).click();
+  await row.getByRole('button', { name: `Restore ${lead.full_name}`, exact: true }).click();
   await expect(page.getByText('1 lead restored.')).toBeVisible();
   await expect(row).toHaveCount(0);
 
@@ -74,12 +74,12 @@ ownerTest('archive, restore and permanently delete a lead from the Archived view
   await expect(row).toBeVisible();
 
   page.once('dialog', (dialog) => { expect(dialog.type()).toBe('prompt'); void dialog.accept('nope'); });
-  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await row.getByRole('button', { name: `Delete ${lead.full_name}`, exact: true }).click();
   await expect(page.getByText('Nothing was deleted. Type DELETE to confirm a permanent delete.')).toBeVisible();
   expect(actions.filter((item) => item.action === 'delete')).toHaveLength(0);
 
   page.once('dialog', (dialog) => void dialog.accept('DELETE'));
-  await row.getByRole('button', { name: 'Delete', exact: true }).click();
+  await row.getByRole('button', { name: `Delete ${lead.full_name}`, exact: true }).click();
   await expect(page.getByText('1 lead permanently deleted.')).toBeVisible();
   await expect(row).toHaveCount(0);
   expect(actions).toEqual([

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import FileDropZone from '../ui/FileDropZone';
 import { extractPolicyInBrowser } from '../../lib/browser-policy-extraction';
 import { INTAKE_FIELDS, INTAKE_MAX_FILES, isIntakeDetail, reviewPolicySuggestions, validateIntakeFile, validateReviewedIntakeFields, type IntakeField, type LocalIntakeDocument, type ReviewedIntakeFields } from '../../lib/policy-document-intake';
 
@@ -69,8 +70,8 @@ export default function PolicyDocumentIntake({ onReviewed, disabled = false, onP
   return <details className="mb-3 rounded border border-cui-border bg-cui-light p-3">
     <summary className="cursor-pointer text-sm font-semibold text-cui-primary">Import policy documents on this device</summary>
     <p className="my-2 text-xs text-cui-muted">Up to 5 PDFs or images, 25 MB each. No PDF page-count limit. Processed privately on this device.</p>
-    <input aria-label="Policy intake documents" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp"
-      disabled={busy || disabled} onChange={(event) => void process(Array.from(event.target.files ?? []))} className="block w-full text-xs" />
+    <FileDropZone label="Policy intake documents" multiple accept=".pdf,.png,.jpg,.jpeg,.webp"
+      disabled={busy || disabled} onFiles={(files) => void process(files)} resetAfterSelection />
     {progress ? <p role="status" className="mt-2 text-xs text-cui-muted">{progress}</p> : null}
     {busy ? <button type="button" className="mt-2 text-xs font-semibold text-cui-primary" onClick={() => {
       controller.current?.abort(); setProgress('Processing cancelled. Nothing was saved.');

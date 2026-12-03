@@ -1,4 +1,4 @@
-import { test, expect } from './workspace-fixtures';
+import { test, ownerTest, expect } from './workspace-fixtures';
 
 interface MockClaim {
   id: string;
@@ -23,6 +23,151 @@ interface MockClaim {
     created_at: string;
   }>;
 }
+
+ownerTest('mobile claims table indicates more actions and scrolls to them', async ({ page, data }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/policies**', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/claims**', (route) => route.fulfill({ json: [{
+    id: '93cc0991-93f5-45cb-9f48-008f5e8486a7', client_id: data.account.id,
+    policy_id: '74d75b6d-53a3-4f20-9c40-8dd5f0ffb3bb', type: 'Auto', status: 'open',
+    date_of_loss: '2026-11-05', policies: { insured_name: 'Synthetic insured', carrier: 'Fixture Carrier' }, events: [],
+  }] }));
+  await page.goto('/claims');
+  await expect(page.getByText('Swipe horizontally to see more claim details and actions.')).toBeVisible();
+  const action = page.getByRole('button', { name: 'Edit', exact: true });
+  await action.focus();
+  await expect(action).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByText('Swipe horizontally to see more claim details and actions.')).toBeHidden();
+});
+
+ownerTest('new claim form protects drafts and keeps HTTP and network errors actionable', async ({ page, data }) => {
+  const policy = { id: '74d75b6d-53a3-4f20-9c40-8dd5f0ffb3bb', client_id: data.account.id, insured_name: 'Synthetic insured', carrier: 'Fixture Carrier' };
+  let attempts = 0;
+  let release: () => void = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/policies**', (route) => route.fulfill({ json: [policy] }));
+  await page.route('**/api/claims**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [] });
+    if (route.request().method() === 'POST') {
+      attempts++;
+      if (attempts === 1) return route.fulfill({ status: 503, json: { message: 'Claim creation unavailable.' } });
+      if (attempts === 2) return route.abort('failed');
+      await pending;
+      return route.fulfill({ status: 201, json: {} });
+    }
+    return route.fallback();
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/claims');
+  const trigger = page.getByRole('button', { name: '+ New Claim', exact: true });
+  await expect(page.getByRole('region', { name: 'Claims table; scroll horizontally for details and actions' })).toBeVisible();
+  await trigger.click();
+  const editor = page.getByRole('dialog', { name: 'New Claim' });
+  for (const name of ['Policy', 'Claim type', 'Date of loss', 'Description']) {
+    const field = name === 'Description'
+      ? editor.getByRole('textbox', { name, exact: true })
+      : name === 'Date of loss'
+        ? editor.getByLabel(name, { exact: true })
+        : editor.getByRole('combobox', { name, exact: true });
+    await expect(field).toBeVisible();
+  }
+  await editor.getByRole('combobox', { name: 'Policy' }).selectOption(policy.id);
+  await editor.getByRole('combobox', { name: 'Claim type' }).selectOption('Auto');
+  await editor.getByLabel('Date of loss').fill('2026-11-05');
+  await editor.getByRole('textbox', { name: 'Description' }).fill('Synthetic incident');
+  page.once('dialog', (warning) => { expect(warning.message()).toMatch(/unsaved changes/i); void warning.dismiss(); });
+  await page.keyboard.press('Escape');
+  await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('Synthetic incident');
+  await editor.getByRole('button', { name: 'Save Claim' }).click();
+  await expect(editor.getByRole('alert')).toHaveText('Claim creation unavailable.');
+  await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('Synthetic incident');
+  await editor.getByRole('button', { name: 'Save Claim' }).click();
+  await expect(editor.getByRole('alert')).toHaveText('Claim creation could not be confirmed. Retry this form.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  try {
+    await editor.getByRole('button', { name: 'Save Claim' }).click();
+    await expect(editor.getByLabel('Policy')).toBeDisabled();
+    await expect(editor.getByRole('button', { name: 'Close new claim form' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeVisible();
+    release();
+    await expect(editor).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  } finally {
+    release();
+  }
+});
+
+ownerTest('mobile claim editor retains drafts and exposes save errors', async ({ page, data }, testInfo) => {
+  const policy = { id: '74d75b6d-53a3-4f20-9c40-8dd5f0ffb3bb', client_id: data.account.id, insured_name: 'Synthetic insured', carrier: 'Fixture Carrier' };
+  const claim = {
+    id: '93cc0991-93f5-45cb-9f48-008f5e8486a7', policy_id: policy.id, client_id: data.account.id,
+    type: 'Auto', status: 'open', description: 'Initial report', date_of_loss: '2026-11-05',
+    version: 1, created_at: '2026-11-05T12:00:00Z', policies: policy, events: [],
+  };
+  let attempts = 0;
+  let visible = true;
+  let release: () => void = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/policies**', (route) => route.fulfill({ json: [policy] }));
+  await page.route('**/api/claims**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: visible ? [claim] : [] });
+    if (route.request().method() === 'PATCH') {
+      attempts++;
+      if (attempts === 1) return route.fulfill({ status: 503, json: { message: 'Claim update unavailable.' } });
+      if (attempts === 2) return route.abort('failed');
+      if (attempts === 4) visible = false;
+      await pending;
+      return route.fulfill({ json: {} });
+    }
+    return route.fallback();
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/claims');
+  const trigger = page.getByRole('button', { name: 'Edit', exact: true });
+  await trigger.click();
+  const editor = page.getByRole('dialog', { name: 'Edit Claim' });
+  for (const name of ['Policy', 'Claim type', 'Date of loss', 'Description', 'Status']) {
+    const field = ['Policy', 'Claim type', 'Status'].includes(name)
+      ? editor.getByRole('combobox', { name, exact: true })
+      : name === 'Description'
+        ? editor.getByRole('textbox', { name, exact: true })
+        : editor.getByLabel(name, { exact: true });
+    await expect(field).toBeVisible();
+  }
+  await page.screenshot({ path: testInfo.outputPath('claim-editor-mobile.png') });
+  await editor.getByRole('textbox', { name: 'Description' }).fill('Unfinished claim');
+  page.once('dialog', (warning) => { expect(warning.message()).toMatch(/unsaved changes/i); void warning.dismiss(); });
+  await page.keyboard.press('Escape');
+  await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('Unfinished claim');
+  await editor.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(editor.getByRole('alert')).toHaveText('Claim update unavailable.');
+  await expect(editor.getByRole('alert')).toBeInViewport();
+  await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('Unfinished claim');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await editor.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(editor.getByRole('alert')).toHaveText('Claim update could not be confirmed. Please try again.');
+  await expect(editor.getByRole('textbox', { name: 'Description' })).toHaveValue('Unfinished claim');
+  try {
+    await editor.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(editor.getByRole('textbox', { name: 'Description' })).toBeDisabled();
+    await expect(editor.getByRole('button', { name: 'Close claim editor' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeVisible();
+    release();
+    await expect(editor).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  } finally {
+    release();
+  }
+  await trigger.click();
+  await editor.getByRole('combobox', { name: 'Status', exact: true }).selectOption('closed');
+  await editor.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ New Claim', exact: true })).toBeFocused();
+});
 
 test('claims retain closed records and show status history', async ({ page, data }) => {
   const policy = {

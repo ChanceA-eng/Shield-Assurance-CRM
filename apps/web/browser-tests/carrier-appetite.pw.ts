@@ -261,6 +261,57 @@ test('agent view cannot upload or activate guidance; overlapping carrier documen
   await expect(page.getByText(/Agency access unconfirmed/)).toBeVisible();
 });
 
+test('active carrier guidance is keyboard accessible and fits desktop and narrow agent views', async ({ page }, testInfo) => {
+  const guideDocument: CarrierAppetiteDocument = {
+    id: 'c9efeb1d-d102-4df0-b521-9d6d873a41d2', revision: 2, state: 'active',
+    values: {
+      carrier: 'Synthetic Snapshot Carrier', title: 'Commercial Auto Guide', line: 'Commercial auto', states: 'AZ, NV',
+      effective_on: '2026-01-01', expires_on: '', access: 'direct', access_reference: '', rights_reference: '',
+      rules: [{
+        id: 'aa5c11f3-52af-4fe9-9f4d-45234f917b5e', criterion: 'Retail restaurants without delivery',
+        decision: 'preferred', page: 1, excerpt: 'Restaurants without delivery',
+      }],
+    },
+    pages: [{ page: 1, text: 'Carrier: Synthetic Snapshot Carrier\nRestaurants without delivery' }],
+    file_name: 'commercial-auto-guide.txt', storage_path: 'private-test-source',
+    approved_by: 'qa-owner', approved_at: '2026-01-01T00:00:00.000Z',
+  };
+  await page.route('**/api/carrier-appetite**', async (route) => {
+    const url = new URL(route.request().url());
+    await route.fulfill({ json: url.searchParams.has('id')
+      ? { document: guideDocument, can_manage: false, overlapping_sources: [] }
+      : { documents: [guideDocument], can_manage: false, has_more: false, overlapping_sources: [] } });
+  });
+
+  for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 320, height: 640 }] as const) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/rashi/carrier-appetite');
+    await expect(page.getByRole('heading', { name: 'Carrier documents', exact: true })).toBeVisible();
+    const guide = page.getByRole('button', { name: /Synthetic Snapshot Carrier.*Commercial Auto Guide/ });
+    await expect(guide).toBeVisible();
+    await guide.focus();
+    await expect(guide).toBeFocused();
+    await guide.press('Enter');
+    await expect(page.getByLabel('carrier', { exact: true })).toHaveValue('Synthetic Snapshot Carrier');
+    await expect(page.getByLabel('carrier', { exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Use this guide', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save draft', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Re-read original guide', exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Carrier appetite document')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const carrierField = page.getByLabel('carrier', { exact: true });
+    await carrierField.scrollIntoViewIfNeeded();
+    await expect(carrierField).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(`carrier-appetite-agent-${viewport.name}.png`) });
+
+    await page.reload();
+    await expect(guide).toBeVisible();
+    await guide.focus();
+    await guide.press('Enter');
+    await expect(page.getByLabel('carrier', { exact: true })).toHaveValue('Synthetic Snapshot Carrier');
+  }
+});
+
 test('an unmatched extracted entry is retained as a warning, not a save blocker or matching rule', async ({ page }) => {
     let saved: CarrierAppetiteDocument = {
       id: '3b4e236a-cb1e-4e9e-90e2-b0de1cc184cc', revision: 1, state: 'draft',

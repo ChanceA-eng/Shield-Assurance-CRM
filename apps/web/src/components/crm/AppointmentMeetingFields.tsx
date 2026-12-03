@@ -30,6 +30,6 @@ export default function AppointmentMeetingFields({ value, onChange, disabled = f
     </div>
     {value.meeting_type !== 'google_meet' && value.meeting_type !== 'zoom' ? <label className="block text-xs font-semibold">{value.meeting_type === 'phone' ? 'Phone / calling instructions' : 'Meeting address'}
       <input className={input} maxLength={1000} value={value.location} onChange={(event) => onChange({ ...value, location: event.target.value })} />
-    </label> : value.meeting_type === 'google_meet' ? <p className="text-xs text-cui-muted"><Link href="/account?tab=signature" className="text-cui-primary underline">Calendar connection</Link></p> : null}
+    </label> : value.meeting_type === 'google_meet' ? <p className="text-xs text-cui-muted"><Link href="/account?tab=integrations" className="text-cui-primary underline">Calendar connection</Link></p> : null}
   </fieldset>;
 }

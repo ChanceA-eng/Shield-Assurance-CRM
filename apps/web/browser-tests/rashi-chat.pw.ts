@@ -1,5 +1,101 @@
 import { expect, test } from './workspace-fixtures';
 
+for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 320, height: 640 }] as const) {
+  test(`populated scoped chat and document fit ${viewport.name} after reload`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    const sourceDocument = { id: 'audit-document', title: 'Synthetic source document', sourceType: 'FILE', sourceUrl: null,
+      sourcePublishedAt: null, carrierName: null, stateContext: 'AZ', policyType: null, topic: null, topicTags: [],
+      summary: 'Synthetic source summary', status: 'READY', errorMessage: null,
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', insights: [] };
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.route('**/api/rashi/documents?**', (route) => route.fulfill({ json: [sourceDocument] }));
+    await page.route('**/api/rashi/stats?**', (route) => route.fulfill({ json: { documents: 1, readyDocuments: 1, totalInsights: 0 } }));
+    await page.route('**/api/rashi/documents/audit-document', (route) => route.fulfill({ json: sourceDocument }));
+    for (const route of [
+      { path: '/rashi/state/az', heading: 'AZ Underwriting Chat', image: 'state-chat', chat: true },
+      { path: '/rashi/carrier/example-carrier', heading: 'Example Carrier Underwriting Chat', image: 'carrier-chat', chat: true },
+      { path: '/rashi/policy/general-liability', heading: 'GENERAL LIABILITY Underwriting Chat', image: 'policy-chat', chat: true },
+      { path: '/rashi/document/audit-document', heading: 'Synthetic source document', image: 'document', chat: false },
+    ]) {
+      await page.goto(route.path);
+      await expect(page.getByText('Synthetic source document', { exact: true }).first()).toBeVisible();
+      await page.reload();
+      await expect(page.getByText('Synthetic source document', { exact: true }).first()).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const heading = page.getByRole('heading', { name: route.heading, exact: true });
+      await expect(heading).toBeVisible();
+      if (route.chat) {
+        const header = page.locator('section').filter({ has: heading });
+        const stats = header.getByText('Docs', { exact: true }).locator('..').locator('..');
+        const bounds = await stats.evaluate((statsElement) => {
+          const section = statsElement.closest('section');
+          if (!section) throw new Error('Rashi statistics section is missing');
+          const outer = section.getBoundingClientRect();
+          const inner = statsElement.getBoundingClientRect();
+          return { outerLeft: outer.left, outerRight: outer.right, innerLeft: inner.left, innerRight: inner.right };
+        });
+        expect(bounds.innerLeft).toBeGreaterThanOrEqual(bounds.outerLeft);
+        expect(bounds.innerRight).toBeLessThanOrEqual(bounds.outerRight);
+      }
+      await page.locator('#crm-main').evaluate((main) => main.scrollTo(0, 0));
+      await page.screenshot({ path: testInfo.outputPath(`${route.image}-${viewport.name}.png`), fullPage: true });
+    }
+  });
+}
+
+test('scoped chat preserves a question and permits retry after network and server failures', async ({ page }) => {
+  let releaseFirst: () => void = () => {};
+  const firstRequest = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let requests = 0;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/rashi/documents?**', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/rashi/stats?**', (route) => route.fulfill({ json: { documents: 0, readyDocuments: 0, totalInsights: 0 } }));
+  await page.route('**/api/rashi/chat', async (route) => {
+    requests += 1;
+    if (requests === 1) {
+      await firstRequest;
+      await route.abort('failed');
+    } else if (requests === 2) {
+      await route.fulfill({ status: 503, json: { message: 'Chat is temporarily unavailable.' } });
+    } else if (requests === 3) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: 'invalid-json' });
+    } else if (requests === 4) {
+      await route.fulfill({ json: { answer: 'Incomplete response' } });
+    } else {
+      await route.fulfill({ json: { answer: 'Synthetic answer', citations: [] } });
+    }
+  });
+
+  await page.goto('/rashi/state/az');
+  const question = page.getByRole('textbox', { name: 'Question for Rashi' });
+  expect(await question.locator('..').evaluate((form) => form.scrollWidth <= form.clientWidth)).toBe(true);
+  await question.fill('Synthetic question');
+  try {
+    await question.press('Enter');
+    await expect(page.getByRole('button', { name: 'Thinking...' })).toBeDisabled();
+    await expect(question).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'New Thread' })).toBeDisabled();
+  } finally {
+    releaseFirst();
+  }
+  await expect(page.getByRole('alert').filter({ hasText: 'response could not be received' })).toBeVisible();
+  await expect(question).toHaveValue('Synthetic question');
+  await question.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Chat is temporarily unavailable.' })).toBeVisible();
+  await expect(question).toHaveValue('Synthetic question');
+  await question.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Rashi returned an unreadable response.' })).toBeVisible();
+  await expect(question).toHaveValue('Synthetic question');
+  await question.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Rashi returned an invalid response.' })).toBeVisible();
+  await expect(question).toHaveValue('Synthetic question');
+  await question.press('Enter');
+  await expect(page.getByText('Synthetic answer', { exact: true })).toBeVisible();
+  await expect(page.getByText('Synthetic question', { exact: true })).toHaveCount(1);
+  await expect(question).toBeEnabled();
+  expect(requests).toBe(5);
+});
+
 test('scoped chat shows unknown counts and retries failed source data', async ({ page }) => {
   let releaseStats: () => void = () => {};
   const statsGate = new Promise<void>((resolve) => { releaseStats = resolve; });

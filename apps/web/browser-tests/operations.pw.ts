@@ -123,16 +123,3 @@ test('Inbox pages all conversations and explicitly loads older messages', async 
   await expect(page.getByText('The recent question', { exact: true })).toBeVisible();
 });
 
-ownerTest('automation health distinguishes a partial run from the last successful run', async ({ page, settingsOwner }) => {
-  void settingsOwner;
-  await page.route('**/api/automation/health', (route) => route.fulfill({ json: { jobs: [{
-    job: 'website-intake', last_success_at: '2026-11-01T16:00:00Z',
-    latest: { id: 'qa-run', job: 'website-intake', status: 'partial',
-      started_at: '2026-11-02T16:00:00Z', finished_at: '2026-11-02T16:01:00Z', error: 'One submission needs retry.' },
-  }] } }));
-  await page.goto('/settings?tab=automation&section=runs');
-  await expect(page.getByText('Run results', { exact: true })).toBeVisible();
-  await expect(page.getByRole('row', { name: /website intake.*partial/ })).toBeVisible();
-  await expect(page.getByText('One submission needs retry.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('cell').filter({ hasText: 'Nov 1, 2026' })).toBeVisible();
-});

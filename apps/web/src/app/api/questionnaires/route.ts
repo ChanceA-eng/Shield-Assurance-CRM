@@ -11,6 +11,7 @@ import { prospectDb, prospectHash, prospectJson, prospectRpc, prospectToken, req
 import { sendAgentEmail } from '../../../lib/agent-email';
 import { resolveIntakeInvitationRecipient } from '../../../lib/message-delivery';
 import { appendPersonalSignature } from '../../../lib/agency-signature';
+import { getAgentEmailSender } from '../../../lib/agent-email-sender';
 
 async function handle(request: NextRequest): Promise<NextResponse> {
   try {
@@ -85,9 +86,11 @@ async function handle(request: NextRequest): Promise<NextResponse> {
         });
         return prospectJson({ id: sent.id, delivery: sent.status, provider: sent.provider });
       }
-      const signed = appendPersonalSignature(message, session.user.user_metadata.signature);
+      const sender = await getAgentEmailSender(db, session.user.id);
+      const signed = appendPersonalSignature(message, sender.signature);
       try {
         await sendResendEmail({ to: recipient.to, subject, body: signed, emailDesign, purpose: 'service', requestId: body.request_id,
+          signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows,
           clientId: recipient.clientId ?? undefined, leadId: recipient.leadId ?? undefined }, resendConfiguration(process.env));
       } catch (failure) {
         if (failure instanceof ResendSendError) throw new WorkspaceError(failure.message, failure.status);

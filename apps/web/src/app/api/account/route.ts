@@ -10,6 +10,7 @@ import { emailDocumentText, parseEmailDocument, parseEmailRows } from '@crm/shar
 import { databaseError } from '../../../lib/workspace-api';
 import { hasTeamPermission } from '../../../lib/team-request-access';
 import { readAccountData } from '../../../lib/account-read';
+import { validateSignatureDocumentFields, validateSignatureFields } from '../../../lib/signature-fields';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -31,7 +32,14 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     if (Object.prototype.hasOwnProperty.call(body, 'signatureDocument')) {
       if (Object.keys(body).some((key) => !['signature', 'signatureDocument', 'signatureRows'].includes(key))) throw new WorkspaceError('Only signature fields can be saved here.', 400);
       let document, rows;
-      try { document = parseEmailDocument(body.signatureDocument); rows = parseEmailRows(body.signatureRows); }
+      try {
+        document = parseEmailDocument(body.signatureDocument); rows = parseEmailRows(body.signatureRows, { allowMissingBody: true });
+        if (typeof body.signature === 'string') validateSignatureFields(body.signature);
+        if (document) validateSignatureDocumentFields(document);
+        rows?.forEach((row) => row.columns.forEach((column) => column.forEach((block) => {
+          if (block.document) validateSignatureDocumentFields(block.document);
+        })));
+      }
       catch (error) { throw new WorkspaceError(error instanceof Error ? error.message : 'Invalid signature design.', 400); }
       if (typeof body.signature !== 'string' || body.signature.trim() !== (document ? emailDocumentText(document).trim() : '')
         || body.signature.length > 2000 || JSON.stringify(document ?? {}).length > 12000 || JSON.stringify(rows ?? []).length > 18000) {

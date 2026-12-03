@@ -5,6 +5,7 @@ import { activeAgencyMember } from '../../../../lib/agency-membership';
 import { assertGmailEnabled, googleOAuthClient, GMAIL_SCOPES, GMAIL_SEND_ONLY_SCOPES, oauthStateHash, openGmailSecret, sealGmailSecret } from '../../../../lib/gmail-provider';
 import { workspaceApiError, databaseError } from '../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../lib/record-scope';
+import { permitsTeamRequest } from '../../../../lib/team-request-access';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -23,6 +24,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .gt('expires_at', new Date().toISOString()).select('verifier_secret,scope_mode').maybeSingle();
     if (claimed.error) throw databaseError(claimed.error);
     if (!claimed.data) throw new WorkspaceError('Gmail authorization expired or was already used. Start again.', 400);
+    if (claimed.data.scope_mode === 'shared_sync' && (!session.teamAccess || !permitsTeamRequest(session.teamAccess, '/api/gmail/sync', 'POST'))) {
+      throw new WorkspaceError('You do not have access to shared Gmail sync.', 403);
+    }
     const client = googleOAuthClient();
     let tokens;
     try { tokens = (await client.getToken({ code, codeVerifier: openGmailSecret(claimed.data.verifier_secret, session.user.id) })).tokens; }
@@ -52,14 +56,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       email = profile.emailAddress.toLowerCase();
     }
     if (!email || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new WorkspaceError('Google returned an invalid mailbox identity.', 503);
-    const connected = await db.rpc(sendOnly ? 'connect_personal_gmail' : 'connect_agent_gmail', {
+    const connected = await db.rpc(sendOnly ? 'connect_personal_gmail' : claimed.data.scope_mode === 'private_read' ? 'connect_private_gmail' : 'connect_agent_gmail', {
       p_user: session.user.id, p_email: email,
       p_refresh: sealGmailSecret(tokens.refresh_token, session.user.id),
       p_access: sealGmailSecret(tokens.access_token, session.user.id),
       p_expires: new Date(tokens.expiry_date ?? Date.now() + 300000).toISOString(),
     });
     if (connected.error) throw databaseError(connected.error);
-    const response = NextResponse.redirect(new URL('/account?tab=signature&gmail=connected', request.url));
+    const response = NextResponse.redirect(new URL('/account?tab=integrations&gmail=connected', request.url));
     response.cookies.delete('crm-gmail-oauth');
     return response;
   } catch (error) { return workspaceApiError(error, 'gmail/callback'); }

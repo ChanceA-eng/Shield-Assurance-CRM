@@ -1,4 +1,5 @@
 'use client';
+import FileDropZone from '../ui/FileDropZone';
 
 import { useEffect, useRef, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
@@ -68,7 +69,7 @@ function AccountDocuments({ row, onClose }: { row: Row; onClose: () => void }): 
         form.reset(); setFile(null);
       } finally { setBusy(false); }
     }}>
-      <label className="text-sm">File<input type="file" className="block max-w-full" required disabled={busy} onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label>
+      <FileDropZone label="File" required disabled={busy} selectedNames={file ? [file.name] : []} onFiles={(files) => setFile(files[0] ?? null)} />
       <button className="crm-button-primary" type="submit" disabled={!file || busy}>Upload</button>
     </form>}
     <div className="mt-4 flex justify-end"><button className="crm-button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Close</button></div>

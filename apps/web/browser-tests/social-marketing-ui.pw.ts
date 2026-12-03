@@ -105,6 +105,17 @@ ownerTest('social workspace has visual browsing, separate media, live preview an
   await expect(page.getByRole('button', { name: post.title, exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: `${post.title} image`, exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Image library', exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'New draft', exact: true })).toBeVisible();
+  if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-posts-mobile-320.png` });
+  await page.getByRole('button', { name: 'Media library', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Image library', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Upload image', exact: true })).toBeVisible();
+  if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-media-mobile-320.png` });
+  await page.getByRole('button', { name: 'Posts', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'List view', exact: true }).click();
   await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Grid view', exact: true }).click();
@@ -115,6 +126,12 @@ ownerTest('social workspace has visual browsing, separate media, live preview an
   await expect(page.getByText('No social accounts connected', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect Meta account', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Revoke Meta authorization', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const setupIssue = page.getByText('Set SOCIAL_META_CONNECTIONS_ENABLED=true after provider review.', { exact: true });
+  expect(await setupIssue.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-connections-mobile-320.png` });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'Revoke Meta authorization', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('All accounts connected through that login are disabled.');
   await page.getByRole('button', { name: 'Revoke access', exact: true }).click();
@@ -162,6 +179,11 @@ ownerTest('social workspace has visual browsing, separate media, live preview an
   await expect(page.getByRole('button', { name: 'Save draft', exact: true })).toBeInViewport();
   expect(await page.getByRole('dialog').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-composer-mobile.png` });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(page.getByRole('button', { name: 'Save draft', exact: true })).toBeInViewport();
+  expect(await page.getByRole('dialog').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-composer-mobile-narrow.png` });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('textbox', { name: 'Review note (required for changes)' }).fill('Please update the caption.');
   await page.getByRole('button', { name: 'Request changes', exact: true }).click();
@@ -257,6 +279,17 @@ ownerTest('social workspace has visual browsing, separate media, live preview an
     await page.getByRole('button', { name: 'Publishing calendar', exact: true }).click();
     await page.getByRole('button', { name: 'Month calendar', exact: true }).click();
     await expect(page.locator('.fc-daygrid')).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const calendarRegion = page.getByRole('region', { name: 'Monthly publishing calendar', exact: true });
+    await expect(calendarRegion).toBeVisible();
+    await expect(page.getByText('Scroll horizontally to view all weekdays.', { exact: true })).toBeVisible();
+    if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-calendar-mobile-320-start.png` });
+    await calendarRegion.focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await calendarRegion.evaluate((element) => element.scrollLeft > 0)).toBe(true);
+    if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-calendar-mobile-320.png` });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole('button', { name: 'Cancel test', exact: true }).click();
     await expect(page.getByText('Canceled', { exact: false }).first()).toBeVisible();
     // Test-only fixture mutation represents an acknowledgement lost after dispatch.
@@ -271,6 +304,9 @@ ownerTest('social workspace has visual browsing, separate media, live preview an
     await page.getByRole('link', { name: 'Social Marketing', exact: true }).click();
     await page.getByRole('button', { name: 'Execution list', exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (process.env.CRM_SOCIAL_UI_SCREENSHOTS) await page.screenshot({ path: `${process.env.CRM_SOCIAL_UI_SCREENSHOTS}\\social-engine-mobile-320.png` });
     expect(pageErrors).toEqual([]);
   });
 

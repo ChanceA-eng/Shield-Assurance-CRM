@@ -26,6 +26,7 @@ import { workspaceFetch } from '../../lib/workspace-fetch';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import { useStaffAccess, useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import { hasUnrestrictedConversationAccess } from '../../lib/staff-workspace';
+import PrivateGmailInbox from '../../components/crm/PrivateGmailInbox';
 
 type ConversationKind = 'client' | 'lead' | 'unmatched';
 
@@ -113,6 +114,7 @@ function placeholderConversation(key: string): Conversation {
 }
 
 export default function CommunicationCenterPage(): JSX.Element {
+  const [inboxTab, setInboxTab] = useState<'crm' | 'gmail'>('crm');
   const workspace = useStaffWorkspace();
   const access = useStaffAccess();
   const canReadReceipts = workspace === 'full' || hasUnrestrictedConversationAccess(access);
@@ -346,7 +348,12 @@ export default function CommunicationCenterPage(): JSX.Element {
 
   return (
     <SectionLayout title="Communication Center">
-      <div className="flex h-[calc(100dvh-10rem)] min-h-0 overflow-hidden rounded border border-cui-border/60 bg-white shadow-card">
+      <div role="tablist" aria-label="Inbox" className="crm-tabs mb-2">
+        <button type="button" role="tab" className="crm-tab" aria-selected={inboxTab === 'crm'} onClick={() => setInboxTab('crm')}>CRM conversations</button>
+        <button type="button" role="tab" className="crm-tab" aria-selected={inboxTab === 'gmail'} onClick={() => setInboxTab('gmail')}>My Gmail</button>
+      </div>
+      {inboxTab === 'gmail' ? <PrivateGmailInbox /> : null}
+      <div hidden={inboxTab !== 'crm'} className={`${inboxTab !== 'crm' ? 'hidden' : 'flex'} h-[calc(100dvh-13rem)] min-h-0 overflow-hidden rounded border border-cui-border/60 bg-white shadow-card`}>
         <div className={`flex w-full shrink-0 flex-col border-r border-cui-border/60 md:w-80 ${selected ? 'hidden md:flex' : ''}`}>
           <div className="border-b border-cui-border/60 bg-cui-light p-2.5">
             <div className="relative">

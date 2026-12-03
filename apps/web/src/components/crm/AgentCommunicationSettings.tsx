@@ -23,6 +23,7 @@ export default function AgentCommunicationSettings(): JSX.Element {
   const [review, setReview] = useState<Array<{ gmail_thread_id: string; reason: string }>>([]);
   const [gmailError, setGmailError] = useState('');
   const [accepted, setAccepted] = useState(false);
+  const [privateAccepted, setPrivateAccepted] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,6 +74,14 @@ export default function AgentCommunicationSettings(): JSX.Element {
         {gmailError ? <p className="text-sm text-cui-muted">{gmailError}</p> : null}
         <p className="text-sm">{mailbox ? `${mailbox.email} · ${mailbox.status}` : 'No Gmail mailbox connected.'}</p>
         {mailbox?.last_error ? <p role="alert" className="text-sm text-cui-danger">Gmail needs attention. Reconnect or ask Rashi.</p> : null}
+        {(!mailbox || mailbox.status !== 'connected' || (!mailbox.sync_enabled && !mailbox.private_read_enabled)) && (!mailbox?.sync_enabled || mailbox.status === 'disconnected') ? <div className="space-y-2">
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={privateAccepted} onChange={(event) => setPrivateAccepted(event.target.checked)} />
+            Allow private Gmail read and send access. Mail stays private until I link it to a CRM record.</label>
+          <button type="button" className="crm-button" disabled={busy || !privateAccepted} onClick={() => void act(async () => {
+            const result = await workspaceFetch<{ url: string }>('/api/gmail/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'private_read', accept_private_gmail: true }) });
+            if (confirmLeave()) window.location.assign(result.url);
+          })}>{mailbox?.private_read_enabled && mailbox.status !== 'connected' ? 'Reconnect private inbox' : 'Connect private inbox'}</button>
+        </div> : mailbox?.private_read_enabled && mailbox.status === 'connected' ? <p className="text-sm">Private Gmail inbox enabled.</p> : null}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
           I authorize Gmail read/send access and agency sharing of entire conversations matching CRM contact emails. Google grants mailbox-wide read access; unrelated mail is not retained. Ambiguous threads require review. AI use is separate.</label>
         <div className="flex flex-wrap gap-2">
@@ -80,7 +89,7 @@ export default function AgentCommunicationSettings(): JSX.Element {
             const result = await workspaceFetch<{ url: string }>('/api/gmail/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accept_shared_crm_sync: true }) });
             if (confirmLeave()) window.location.assign(result.url);
           })}>{mailbox ? 'Reconnect Gmail' : 'Connect Gmail'}</button>
-          {mailbox?.status === 'connected' ? <button type="button" disabled={busy} className="rounded border border-cui-border px-3 py-1.5 text-sm" onClick={() => void act(async () => {
+          {mailbox?.status === 'connected' && mailbox.sync_enabled ? <button type="button" disabled={busy} className="rounded border border-cui-border px-3 py-1.5 text-sm" onClick={() => void act(async () => {
             const result = await workspaceFetch<{ message: string }>('/api/gmail/sync', { method: 'POST' }); setNotice(result.message);
           })}>Request sync</button> : null}
           {mailbox && mailbox.status !== 'disconnected' ? <button type="button" disabled={busy} className="rounded border border-cui-danger px-3 py-1.5 text-sm text-cui-danger" onClick={() => void act(async () => {

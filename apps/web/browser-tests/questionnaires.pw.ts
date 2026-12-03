@@ -1,4 +1,4 @@
-import { test, expect, leadId } from './workspace-fixtures';
+import { ownerTest as test, expect, leadId } from './workspace-fixtures';
 import { test as publicTest } from '@playwright/test';
 import type { QuestionnaireTemplate } from '../src/lib/prospect-questionnaires';
 
@@ -7,7 +7,8 @@ const templateId = 'a3db2f75-a682-4d14-8c76-693b4f123456';
 const design = { name: 'Shared prospect request', questions: [
   { id: questionId, label: 'Full name', type: 'text' as const, required: true, options: [], field: 'full_name' as const },
 ] };
-test('customizing a shared questionnaire issues a tailored link and sends only on explicit invitation', async ({ page }) => {
+test('customizing a shared questionnaire issues a tailored link and sends only on explicit invitation', async ({ page, data }) => {
+  void data;
   const rows: QuestionnaireTemplate[] = [{ id: templateId, owner_id: null, revision: 1, source_id: null, ...design }];
   const saves: Array<Record<string, unknown>> = [];
   const requests: Array<Record<string, unknown>> = [];
@@ -59,7 +60,8 @@ test('customizing a shared questionnaire issues a tailored link and sends only o
   expect(invitations).toEqual([expect.objectContaining({ action: 'invitation', id: templateId, token: 'a'.repeat(43), email_provider: 'default' })]);
 });
 
-test('record prefill and regenerated links preserve the intended recipient without overwriting another request draft', async ({ page }) => {
+test('record prefill and regenerated links preserve the intended recipient without overwriting another request draft', async ({ page, data }) => {
+  void data;
   const targetId = leadId;
   const row = { id: templateId, recipient: 'saved@example.invalid', recipient_name: 'Saved prospect', state: 'submitted',
     expires_at: '2099-01-01', target_type: 'lead', target_id: targetId, can_reopen: true,
@@ -145,7 +147,8 @@ publicTest('mobile prospect verifies email, uploads a photo and submits without 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('producer review applies only selected fields and does not offer agents a reopen or unsafe download', async ({ page }) => {
+test('producer review applies only selected fields and does not offer agents a reopen or unsafe download', async ({ page, data }) => {
+  void data;
   const submissionId = 'e3db2f75-a682-4d14-8c76-693b4f123456';
   const row = { id: templateId, recipient: 'synthetic@example.invalid', recipient_name: 'Synthetic prospect', state: 'submitted',
     expires_at: '2099-01-01', target_type: 'lead', target_id: 'f4a2328d-48d3-4be9-9896-81e69d8ea4f6', can_reopen: false,

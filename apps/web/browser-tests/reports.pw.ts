@@ -145,6 +145,83 @@ ownerTest('detail charts use the right data and empty results are explicit', asy
   }
 });
 
+ownerTest('mobile report details expose horizontally clipped records to keyboard users', async ({ page, settingsOwner }) => {
+  void settingsOwner;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/reports?**', (route) => route.fulfill({ json: summary }));
+  await page.route('**/api/reports/production?**', (route) => route.fulfill({ json: {
+    rows: [{
+      id: 'fixture-report-row', account_id: null, insured_name: 'Synthetic insured', carrier: 'Fixture Carrier',
+      premium: 1200, effective_date: '2026-01-01', renewal_date: '2027-01-01', status: 'active',
+    }],
+    page: 1, pageSize: 25, total: 1, pageCount: 1,
+    filters: { start: '2026-01-01', end: '2026-12-31' },
+  } }));
+  await page.goto('/reports/production');
+  await expect(page.getByText('Synthetic insured')).toBeVisible();
+  await expect(page.getByText('Swipe horizontally to see more matching record details.')).toBeVisible();
+  const region = page.getByRole('region', { name: 'Production Report matching records; scroll horizontally for more details' });
+  await region.focus();
+  await expect(region).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+ownerTest('populated parameterized report details survive reload at desktop and narrow mobile widths', async ({ page, settingsOwner }, testInfo) => {
+  void settingsOwner;
+  test.setTimeout(180_000);
+  const reports = [
+    { slug: 'production', heading: 'Production Report', record: 'Synthetic policy record' },
+    { slug: 'renewals', heading: 'Renewals Report', record: 'Synthetic policy record' },
+    { slug: 'claims', heading: 'Claims Report', record: 'Synthetic claims record' },
+    { slug: 'endorsements', heading: 'Endorsements Report', record: 'Synthetic endorsement record' },
+    { slug: 'leads', heading: 'Leads Pipeline Report', record: 'Synthetic lead record' },
+    { slug: 'carriers', heading: 'Carrier Mix Report', record: 'Synthetic carrier record' },
+  ] as const;
+  await page.route('**/api/reports?**', (route) => route.fulfill({ json: summary }));
+  await page.route('**/api/reports/*?**', (route) => {
+    const slug = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+    const report = reports.find((entry) => entry.slug === slug);
+    if (!report) throw new Error(`Unexpected report detail route: ${slug}`);
+    return route.fulfill({ json: {
+      rows: [{
+        id: `synthetic-${slug}`, account_id: null, insured_name: report.record,
+        full_name: slug === 'leads' ? report.record : null,
+        carrier: slug === 'carriers' ? report.record : 'Synthetic carrier name',
+        premium: 1200, effective_date: '2026-01-01', renewal_date: '2027-01-01',
+        status: 'active', type: 'Coverage update', date_of_loss: '2026-02-01',
+        line_of_business: 'Commercial', source: 'Synthetic fixture', count: 2,
+      }],
+      page: 1, pageSize: 25, total: 1, pageCount: 1,
+      filters: { start: '2026-01-01', end: '2026-12-31', renewalStart: '2027-01-01', renewalEnd: '2027-12-31' },
+    } });
+  });
+
+  for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 320, height: 640 }] as const) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    for (const report of reports) {
+      await page.goto(`/reports/${report.slug}`);
+      await expect(page.getByRole('heading', { name: report.heading, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Matching records', exact: true })).toBeVisible();
+      await expect(page.getByText(report.record, { exact: true })).toBeVisible();
+      const region = page.getByRole('region', { name: `${report.heading} matching records; scroll horizontally for more details` });
+      if (viewport.name === 'mobile') {
+        await expect(page.getByText('Swipe horizontally to see more matching record details.')).toBeVisible();
+        await region.focus();
+        await expect(region).toBeFocused();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.reload();
+      await expect(page.getByRole('heading', { name: report.heading, exact: true })).toBeVisible();
+      await expect(page.getByText(report.record, { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.locator('#crm-main').evaluate((main) => main.scrollTo(0, 0));
+      await page.screenshot({ path: testInfo.outputPath(`${report.slug}-${viewport.name}.png`), fullPage: true });
+      await region.scrollIntoViewIfNeeded();
+      await expect(region).toBeInViewport();
+    }
+  }
+});
+
 ownerTest('detail failure does not display stale records or a false empty state', async ({ page, settingsOwner }) => {
   void settingsOwner;
   let failDetails = true;
@@ -175,6 +252,14 @@ ownerTest('reports hide old results after a failed refresh and can recover', asy
     : { json: summary }));
   await page.goto('/reports');
   await expect(page.getByText('$120').first()).toBeVisible();
+  for (const [name, href] of [
+    ['Premium Trend', '/reports/production'],
+    ['Carrier Mix', '/reports/carriers'],
+    ['Claims Status', '/reports/claims'],
+    ['Lead Pipeline', '/reports/leads'],
+  ] as const) {
+    await expect(page.getByRole('link', { name: `Open ${name} report`, exact: true })).toHaveAttribute('href', href);
+  }
   fail = true;
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Reports temporarily unavailable.' })).toBeVisible();

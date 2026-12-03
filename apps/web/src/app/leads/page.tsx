@@ -15,10 +15,11 @@ import { workspaceFetch, workspacePages } from '../../lib/workspace-fetch';
 import { useNotifications } from '../../context/NotificationContext';
 import { useAgencyTimeZone } from '../../hooks/useAgencyTimeZone';
 import { taskRecordHref } from '../../lib/task-links';
-import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
+import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import dynamic from 'next/dynamic';
 import { useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import StaffRecordList from '../../components/crm/StaffRecordList';
+import * as Dialog from '@radix-ui/react-dialog';
 
 const OpportunityQueue = dynamic(() => import('../../components/crm/OpportunityQueue'));
 
@@ -155,6 +156,13 @@ function LeadsPageInner(): JSX.Element {
   }, [agency.error]);
   const loadingLeadWork = React.useRef(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
+  const [editBaseline, setEditBaseline] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const editTrigger = React.useRef<HTMLButtonElement | null>(null);
+  const { confirmDiscard, markSaved } = useUnsavedChanges(Boolean(editingLead) && JSON.stringify(editingLead) !== editBaseline);
+  const closeEditor = (): void => {
+    if (!isSavingEdit && confirmDiscard()) setEditingLead(null);
+  };
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [pendingLeadId, setPendingLeadId] = useState<string | null>(null);
   const openLead = (lead: Lead | null): void => {
@@ -618,24 +626,21 @@ function LeadsPageInner(): JSX.Element {
     e.preventDefault();
     if (!editingLead) return;
     setIsSavingEdit(true);
-    setError(null);
-
-    const res = await fetch('/api/leads', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(editingLead),
-    });
-
-    if (!res.ok) {
-      const payload = (await res.json().catch(() => ({ message: 'Lead could not be updated. Please try again.' }))) as { message?: string };
-      setError(payload.message ?? 'Lead could not be updated. Please try again.');
+    setEditError(null);
+    try {
+      await workspaceFetch('/api/leads', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editingLead),
+      });
+      markSaved();
+      setEditingLead(null);
+      await fetchLeads(false);
+    } catch (failure) {
+      setEditError(failure instanceof Error ? failure.message : 'Lead could not be updated. Please try again.');
+    } finally {
       setIsSavingEdit(false);
-      return;
     }
-
-    setIsSavingEdit(false);
-    setEditingLead(null);
-    await fetchLeads();
   };
 
 
@@ -969,7 +974,9 @@ function LeadsPageInner(): JSX.Element {
               {listSearch ? 'No leads match your search.' : 'No leads found.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <p className="mb-2 text-xs text-cui-muted sm:hidden">Swipe horizontally to see more lead details and actions.</p>
+            <div role="region" aria-label="Leads table; scroll horizontally for more details and actions" tabIndex={0} className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary">
               <table className="w-full min-w-[1050px] table-fixed text-left text-sm">
                 <thead className="border-b border-[#e1e6ea] bg-cui-light text-xs uppercase tracking-wide text-cui-muted">
                   <tr>
@@ -1093,19 +1100,27 @@ function LeadsPageInner(): JSX.Element {
                         <td className="px-3 py-2.5 text-right text-xs" onClick={(event) => event.stopPropagation()}>
                           <Link
                             href={`/clients/workspace?lead=${lead.id}`}
+                            aria-label={`Client for ${lead.full_name}`}
                             className="mr-2 font-semibold text-[#2f353a] hover:underline"
                           >
                             Client
                           </Link>
                           <button
                             type="button"
+                            aria-label={`Edit ${lead.full_name}`}
                             className="mr-2 font-semibold text-cui-primary-strong hover:underline"
-                            onClick={() => setEditingLead(lead)}
+                            onClick={(event) => {
+                              editTrigger.current = event.currentTarget;
+                              setEditBaseline(JSON.stringify(lead));
+                              setEditError(null);
+                              setEditingLead(lead);
+                            }}
                           >
                             Edit
                           </button>
                           <button
                             type="button"
+                            aria-label={`${lead.archived_at ? 'Restore' : 'Archive'} ${lead.full_name}`}
                             className={`font-semibold hover:underline ${lead.archived_at ? 'text-cui-primary-strong' : 'text-[#c23934]'}`}
                             onClick={() => void changeArchive(lead.archived_at ? 'restore' : 'archive', [lead.id])}
                           >
@@ -1114,6 +1129,7 @@ function LeadsPageInner(): JSX.Element {
                           {lead.archived_at ? (
                             <button
                               type="button"
+                              aria-label={`Delete ${lead.full_name}`}
                               className="ml-2 font-semibold text-[#c23934] hover:underline"
                               onClick={() => void changeArchive('delete', [lead.id])}
                             >
@@ -1127,6 +1143,7 @@ function LeadsPageInner(): JSX.Element {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       ) : null}
@@ -1145,10 +1162,20 @@ function LeadsPageInner(): JSX.Element {
       ) : null}
 
       {editingLead ? (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-cui-border bg-white p-4 shadow-xl">
-            <h2 className="mb-3 text-lg font-bold text-cui-text">Edit Lead</h2>
+        <Dialog.Root open onOpenChange={(open) => { if (!open) closeEditor(); }}>
+          <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-30 bg-black/40" />
+          <Dialog.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 z-40 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-cui-border bg-white p-4 shadow-xl"
+            onCloseAutoFocus={(event) => {
+              if (editTrigger.current?.isConnected) { event.preventDefault(); editTrigger.current.focus(); }
+            }}
+          >
+            <Dialog.Title className="mb-3 text-lg font-bold text-cui-text">Edit Lead</Dialog.Title>
             <form onSubmit={handleUpdateLead} className="space-y-2">
+              {editError ? <div role="alert" className="text-sm text-cui-danger">{editError}</div> : null}
+              <label className="block text-sm font-semibold">Name
               <input
                 required
                 type="text"
@@ -1156,30 +1183,40 @@ function LeadsPageInner(): JSX.Element {
                 value={editingLead.full_name}
                 onChange={(e) => setEditingLead((prev) => (prev ? { ...prev, full_name: e.target.value } : prev))}
               />
+              </label>
+              <label className="block text-sm font-semibold">Phone
               <input
                 type="text"
                 className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                 value={editingLead.phone || ''}
                 onChange={(e) => setEditingLead((prev) => (prev ? { ...prev, phone: e.target.value } : prev))}
               />
+              </label>
+              <label className="block text-sm font-semibold">Email
               <input
                 type="email"
                 className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                 value={editingLead.email || ''}
                 onChange={(e) => setEditingLead((prev) => (prev ? { ...prev, email: e.target.value } : prev))}
               />
+              </label>
+              <label className="block text-sm font-semibold">Line of business
               <input
                 type="text"
                 className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                 value={editingLead.line_of_business || ''}
                 onChange={(e) => setEditingLead((prev) => (prev ? { ...prev, line_of_business: e.target.value } : prev))}
               />
+              </label>
+              <label className="block text-sm font-semibold">Source
               <input
                 type="text"
                 className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                 value={editingLead.source || ''}
                 onChange={(e) => setEditingLead((prev) => (prev ? { ...prev, source: e.target.value } : prev))}
               />
+              </label>
+              <label className="block text-sm font-semibold">Status
               <select
                 className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                 value={editingLead.status}
@@ -1192,6 +1229,8 @@ function LeadsPageInner(): JSX.Element {
                 <option value="lost">Lost</option>
                 <option value="inactive">Inactive</option>
               </select>
+              </label>
+              <label className="block text-sm font-semibold">Estimated premium ($)
               <input
                 type="number"
                 min="0"
@@ -1201,6 +1240,7 @@ function LeadsPageInner(): JSX.Element {
                 value={editingLead.estimated_premium != null && editingLead.estimated_premium !== '' ? String(editingLead.estimated_premium) : ''}
                 onChange={(e) => setEditingLead((prev) => (prev ? { ...prev, estimated_premium: e.target.value } : prev))}
               />
+              </label>
 
               <button
                 type="submit"
@@ -1211,14 +1251,16 @@ function LeadsPageInner(): JSX.Element {
               </button>
               <button
                 type="button"
-                onClick={() => setEditingLead(null)}
+                onClick={closeEditor}
+                disabled={isSavingEdit}
                 className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border"
               >
                 Cancel
               </button>
             </form>
-          </div>
-        </div>
+          </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       ) : null}
 
       {selectedLead ? (

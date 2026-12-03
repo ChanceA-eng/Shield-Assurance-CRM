@@ -94,7 +94,7 @@ export default function SocialConnectionsWorkspace({ disabled = false, onBusyCha
         {notice ? <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p> : null}
         {data?.setup_issues.length ? <div className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
           <p className="font-semibold">Connecting Meta accounts is currently unavailable. Resolve these setup items before enabling it:</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">{data.setup_issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+          <ul className="mt-2 list-disc space-y-1 pl-5">{data.setup_issues.map((issue) => <li key={issue} className="break-words [overflow-wrap:anywhere]">{issue}</li>)}</ul>
         </div> : null}
         {!data && !error ? <p role="status" className="py-5 text-sm text-slate-500">Loading connected accounts…</p> : null}
         {data && accounts.length ? <div className="space-y-3">

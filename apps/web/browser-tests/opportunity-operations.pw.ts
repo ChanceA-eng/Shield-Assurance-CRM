@@ -135,7 +135,7 @@ publicTest('public questionnaire shows no CRM shell and requires business-respon
   expect(writes).toEqual([{ response: 'Please review general liability before the next renewal.', consent: true }]);
 });
 
-ownerTest('real scoped outcomes and revocable questionnaires persist without sending or confirming prospect claims', async ({ context, settingsOwner: _owner }) => {
+ownerTest('real scoped outcomes and revocable questionnaires persist without sending or confirming prospect claims', async ({ browser, baseURL, context, settingsOwner: _owner }, testInfo) => {
     test.skip(process.env.CRM_INTELLIGENCE_QA_ALLOWED !== '1', 'Requires explicitly authorized disposable OIP database verification.');
     test.setTimeout(120000);
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -166,7 +166,24 @@ ownerTest('real scoped outcomes and revocable questionnaires persist without sen
       expect(Object.keys(await publicView.json()).sort()).toEqual(['expires_at', 'questions', 'submitted']);
       const origin = new URL(publicView.url()).origin;
       const answer = { response: 'Please review general liability.', consent: true };
-      expect((await context.request.post(endpoint, { data: answer, headers: { origin } })).status()).toBe(200);
+      const publicContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+      try {
+        expect(await publicContext.cookies()).toEqual([]);
+        const page = await publicContext.newPage();
+        await page.goto(link.path);
+        await expect(page.getByText('Which business coverage lines should your agent review?', { exact: true })).toBeVisible();
+        await expect(page.getByRole('navigation')).toHaveCount(0);
+        await page.getByLabel('Your business response').fill(answer.response);
+        await expect(page.getByRole('button', { name: 'Submit for agent review' })).toBeDisabled();
+        await page.getByRole('checkbox', { name: /This is not marketing consent/ }).check();
+        await page.screenshot({ path: testInfo.outputPath('real-questionnaire-mobile.png'), fullPage: true });
+        await page.getByRole('button', { name: 'Submit for agent review' }).click();
+        await expect(page.getByRole('status')).toHaveText('Your response was recorded. Your agent will review it.');
+        await page.reload();
+        await expect(page.getByRole('status')).toHaveText('Your response was recorded. Your agent will review it.');
+      } finally {
+        await publicContext.close();
+      }
       expect((await context.request.post(endpoint, { data: answer, headers: { origin } })).status()).toBe(200);
       expect((await context.request.post(endpoint, { data: { ...answer, response: 'Changed answer' }, headers: { origin } })).status()).toBe(409);
       const stored = await context.request.get(`/api/intelligence/operations?type=client&id=${account}`);

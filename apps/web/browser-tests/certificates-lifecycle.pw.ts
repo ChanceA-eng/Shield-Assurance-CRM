@@ -1,4 +1,4 @@
-import { test, expect } from './workspace-fixtures';
+import { test, ownerTest, expect } from './workspace-fixtures';
 
 interface MockCertificate {
   id: string;
@@ -29,6 +29,98 @@ interface MockCertificate {
     created_at: string;
   }>;
 }
+
+ownerTest('certificate list exposes its horizontal actions to keyboard and mobile users', async ({ page, data }) => {
+  const certificate = {
+    id: '9420f4e3-1f12-4562-8baa-d56b3699ed7d',
+    policy_id: '60cd1210-4019-4c36-b3cf-cb506ded71ae',
+    client_id: data.account.id,
+    certificate_holder: 'Synthetic holder',
+    requested_at: '2026-11-05T12:00:00Z',
+    requested_for: '2026-12-01',
+    issue_date: null,
+    document_id: null,
+    version: 1,
+    status: 'requested',
+    delivery_reported_at: null,
+    delivery_method: null,
+    delivery_reference: null,
+    created_at: '2026-11-05T12:00:00Z',
+    policies: { insured_name: 'Synthetic insured', carrier: 'Fixture Carrier' },
+    events: [],
+  };
+  let release: () => void = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  let editAttempts = 0;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/policies**', (route) => route.fulfill({ json: [{
+    id: certificate.policy_id, client_id: data.account.id, insured_name: 'Synthetic insured', carrier: 'Fixture Carrier',
+  }] }));
+  await page.route('**/api/clients/*/files**', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/certificates**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [certificate] });
+    editAttempts++;
+    if (editAttempts === 1) return route.abort('failed');
+    await pending;
+    return route.fulfill({ json: certificate });
+  });
+  await page.goto('/certificates');
+  await expect(page.getByText('Swipe horizontally to see certificate details and actions.')).toBeVisible();
+  const region = page.getByRole('region', { name: 'Certificates table; scroll horizontally for details and actions' });
+  await region.focus();
+  await expect(region).toBeFocused();
+  const edit = page.getByRole('button', { name: 'Edit', exact: true });
+  await edit.focus();
+  await expect(edit).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Certificate' });
+  await dialog.getByLabel('Description').fill('Draft');
+  const save = dialog.getByRole('button', { name: 'Save Changes' });
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('could not be confirmed');
+  await expect(dialog.getByLabel('Description')).toHaveValue('Draft');
+  try {
+    await save.click();
+    await expect(dialog.getByLabel('Description')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    release();
+    await expect(dialog).toHaveCount(0);
+    await expect(edit).toBeFocused();
+  } finally {
+    release();
+  }
+});
+
+ownerTest('certificate request preserves its draft and recovers from save failures', async ({ page, data }) => {
+  const policy = { id: '60cd1210-4019-4c36-b3cf-cb506ded71ae', client_id: data.account.id, insured_name: 'Synthetic insured', carrier: 'Fixture Carrier' };
+  let attempts = 0;
+  await page.route('**/api/policies**', (route) => route.fulfill({ json: [policy] }));
+  await page.route('**/api/certificates**', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [] });
+    attempts++;
+    return attempts === 1 ? route.fulfill({ status: 503, json: { message: 'Certificate unavailable.' } }) : route.abort('failed');
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/certificates');
+  const trigger = page.getByRole('button', { name: '+ Request Certificate' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Request Certificate' });
+  await dialog.getByRole('combobox', { name: 'Policy', exact: true }).selectOption(policy.id);
+  await dialog.getByLabel('Certificate holder').fill('Synthetic holder');
+  await dialog.getByLabel('Description').fill('Draft');
+  const save = dialog.getByRole('button', { name: 'Create Request' });
+  await save.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Certificate unavailable.');
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('could not be confirmed');
+  await expect(save).toBeEnabled();
+  await expect(dialog.getByLabel('Description')).toHaveValue('Draft');
+  page.once('dialog', (warning) => void warning.accept());
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(trigger).toBeFocused();
+});
 
 test('certificate requests require review, an uploaded document and reported delivery evidence', async ({ page, data }) => {
   const policy = {
@@ -133,16 +225,28 @@ test('certificate requests require review, an uploaded document and reported del
     await route.fulfill({ status: 405, json: { message: 'Method not supported.' } });
   });
 
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/certificates');
   await page.getByRole('button', { name: '+ Request Certificate', exact: true }).click();
-  await page.getByRole('combobox').first().selectOption(policy.id);
-  await page.getByPlaceholder('Certificate Holder').fill('Fixture certificate holder');
-  await page.getByPlaceholder('Description').fill('Provide current evidence of coverage.');
+  const requestDialog = page.getByRole('dialog', { name: 'Request Certificate' });
+  await expect(requestDialog.getByRole('combobox', { name: 'Policy', exact: true })).toBeVisible();
+  await expect(requestDialog.getByLabel('Certificate holder')).toBeVisible();
+  await expect(requestDialog.getByLabel('Description')).toBeVisible();
+  await expect(requestDialog.getByLabel('Date needed (optional)')).toBeVisible();
+  await expect(requestDialog).toBeInViewport();
+  await requestDialog.getByLabel('Description').fill('Unsaved certificate draft.');
+  page.once('dialog', (warning) => { expect(warning.message()).toMatch(/unsaved changes/i); void warning.dismiss(); });
+  await page.keyboard.press('Escape');
+  await expect(requestDialog.getByLabel('Description')).toHaveValue('Unsaved certificate draft.');
+  await requestDialog.getByRole('combobox', { name: 'Policy', exact: true }).selectOption(policy.id);
+  await requestDialog.getByLabel('Certificate holder').fill('Fixture certificate holder');
+  await requestDialog.getByLabel('Description').fill('Provide current evidence of coverage.');
   await page.getByLabel('Date needed (optional)').fill('2026-12-01');
   await page.getByRole('button', { name: 'Create Request', exact: true }).click();
   await expect(page.getByText('Requested', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit Certificate' }).getByLabel('Certificate holder')).toBeVisible();
   await page.getByLabel('Certificate status').selectOption('in_review');
   await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
   await expect(page.getByText('In review', { exact: true })).toBeVisible();

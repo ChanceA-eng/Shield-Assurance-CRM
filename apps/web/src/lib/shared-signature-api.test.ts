@@ -5,9 +5,12 @@ import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
 import { PUT as saveAgencySignature } from '../app/api/settings/agency-signature/route';
 import { GET as readPreferences, PATCH as savePreferences } from '../app/api/account/signature-settings/route';
+import { getAgentEmailSender, getAgentSignatureFields, getAgentSignatureTemplate } from './agent-email-sender';
+import { DEFAULT_OUTREACH_SENDER } from '@crm/shared';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn() }));
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
+vi.mock('./agent-email-sender', () => ({ getAgentEmailSender: vi.fn(), getAgentSignatureFields: vi.fn(), getAgentSignatureTemplate: vi.fn() }));
 
 const user: User = { id: '10000000-0000-4000-8000-000000000001', aud: 'authenticated', app_metadata: {},
   user_metadata: { signature: 'My signature' }, created_at: '2026-01-01' };
@@ -19,9 +22,12 @@ const req = (url: string, method: string, body: unknown) => new NextRequest(`htt
 let calls: Array<{ path: string; body: Record<string, unknown> }>;
 let conflict: boolean;
 let personalPreference: boolean;
+let agencyAvailable: boolean;
 
 beforeEach(() => {
-  calls = []; conflict = false; personalPreference = false;
+  calls = []; conflict = false; personalPreference = false; agencyAvailable = true;
+  vi.mocked(getAgentEmailSender).mockResolvedValue({ ...DEFAULT_OUTREACH_SENDER, signature: 'Agency signature' });
+  vi.mocked(getAgentSignatureFields).mockResolvedValue({ agent_name: 'Agent', agent_role: 'Advisor', agency_name: 'Agency', agent_email: 'agent@example.invalid', agent_phone: '555' });
   vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'agency.manage': 'agency' } } });
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
     auth: { persistSession: false }, global: { fetch: async (url, init) => {
@@ -29,7 +35,7 @@ beforeEach(() => {
       calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : {} });
       if (path.endsWith('/rpc/save_agency_email_signature')) return conflict
         ? Response.json({ code: '40001', message: 'Conflict' }, { status: 409 }) : Response.json(2);
-      if (path.endsWith('/agency_email_signature')) return Response.json({ body: '{{agent_name}}', rows, revision: 1 });
+      if (path.endsWith('/agency_email_signature')) return Response.json(agencyAvailable ? { body: '{{agent_name}}', rows, revision: 1 } : null);
       if (path.endsWith('/email_signature_preferences') && init?.method === 'GET') return Response.json({
         use_personal: personalPreference, display_name: '', job_title: '',
       });
@@ -61,11 +67,29 @@ describe('shared signature access', () => {
     expect((await savePreferences(req('/api/account/signature-settings', 'PATCH', preferences))).status).toBe(200);
     expect(calls[0]?.body).toMatchObject({ user_id: user.id, ...preferences });
   });
-  it('lets an agent switch back to the shared signature after their personal signature is cleared', async () => {
+  it('returns the agency fallback when a stale personal preference exists', async () => {
     personalPreference = true;
     vi.mocked(getApiSession).mockResolvedValue({ user: { ...user, user_metadata: {} }, error: null, teamAccess: { mode: 'legacy' } });
     const response = await readPreferences(new NextRequest('http://localhost/api/account/signature-settings'));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ preferences: { use_personal: true }, signatureError: expect.stringContaining('switch') });
+    expect(await response.json()).toMatchObject({ preferences: { use_personal: true }, signature: 'Agency signature' });
+  });
+  it('returns sender fields for a non-cacheable preview', async () => {
+    const response = await readPreferences(new NextRequest('http://localhost/api/account/signature-settings?source=fields'));
+    expect(await response.json()).toMatchObject({ fields: { agent_name: 'Agent', agent_email: 'agent@example.invalid' } });
+    expect(response.headers.get('cache-control')).toContain('no-store');
+  });
+  it('returns unresolved personal signature fields for inserting into a reusable template', async () => {
+    vi.mocked(getAgentSignatureTemplate).mockResolvedValue({ signature: '{{agent_name}}' });
+    const response = await readPreferences(new NextRequest('http://localhost/api/account/signature-settings?source=template'));
+    expect(await response.json()).toEqual({ signature: '{{agent_name}}' });
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(getAgentSignatureTemplate).toHaveBeenCalledWith(expect.anything(), user.id);
+  });
+  it('returns the unfilled agency design without falling back to a personal signature', async () => {
+    const url = new NextRequest('http://localhost/api/account/signature-settings?source=agency');
+    expect(await (await readPreferences(url)).json()).toMatchObject({ signature: '{{agent_name}}', signatureRows: rows });
+    agencyAvailable = false;
+    expect(await (await readPreferences(url)).json()).toMatchObject({ sharedAvailable: false, signature: '' });
   });
 });

@@ -137,8 +137,9 @@ function ClientsContent(): JSX.Element {
         </CardBody>
       </Card>
       {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error} <button onClick={() => void fetchClients()} className="underline">Retry</button></div> : null}
+      {clients.length > 0 ? <p className="mb-2 text-xs text-cui-muted sm:hidden">Swipe horizontally to see more account details and actions.</p> : null}
       {loading || !error ? (
-        <div className="overflow-x-auto rounded-xl border border-cui-border bg-cui-panel shadow-card">
+        <div role="region" aria-label="Accounts table; scroll horizontally for more details and actions" tabIndex={0} className="overflow-x-auto rounded-xl border border-cui-border bg-cui-panel shadow-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary">
             <table className="w-full text-left text-sm" aria-busy={loading}>
               <thead className="bg-cui-light text-cui-muted">
                 <tr>
@@ -184,10 +185,10 @@ function ClientsContent(): JSX.Element {
                     </td>
                     <td className="px-3 py-2">{client.assigned_producer || 'Unassigned'}</td>
                     <td className="px-3 py-2 text-xs">
-                      <button type="button" className="mr-2 font-semibold text-cui-primary-strong hover:underline" onClick={() => { setEditBaseline(JSON.stringify(client)); setEditingClient(client); setError(null); }}>
+                      <button type="button" aria-label={`Edit ${client.full_name}`} className="mr-2 font-semibold text-cui-primary-strong hover:underline" onClick={() => { setEditBaseline(JSON.stringify(client)); setEditingClient(client); setError(null); }}>
                         Edit
                       </button>
-                      <button type="button" className="font-semibold text-[#c23934] hover:underline" onClick={() => void handleRemoveClient(client.id)}>
+                      <button type="button" aria-label={`Remove ${client.full_name}`} className="font-semibold text-[#c23934] hover:underline" onClick={() => void handleRemoveClient(client.id)}>
                         Remove
                       </button>
                     </td>
@@ -220,42 +221,27 @@ function ClientsContent(): JSX.Element {
               <button type="button" onClick={closeEditor} disabled={isSavingEdit} className="rounded-lg p-2 text-cui-muted hover:bg-cui-light" aria-label="Close account editor"><X className="h-4 w-4" /></button></div>
             <Dialog.Description className="sr-only">Update account contact information and communication preferences.</Dialog.Description>
             <form onSubmit={handleUpdateClient} className="space-y-2">
-              <input
-                required
-                type="text"
-                aria-label="Account name"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingClient.full_name}
-                onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, full_name: e.target.value } : prev))}
-              />
-              <input
-                type="text"
-                aria-label="Phone"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingClient.phone || ''}
-                onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, phone: e.target.value } : prev))}
-              />
-              <input
-                type="email"
-                aria-label="Email"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingClient.email || ''}
-                onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, email: e.target.value } : prev))}
-              />
-              <input
-                type="text"
-                aria-label="Address"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingClient.address || ''}
-                onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, address: e.target.value } : prev))}
-              />
-              <input
-                type="text"
-                aria-label="Source"
-                className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingClient.source || ''}
-                onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, source: e.target.value } : prev))}
-              />
+              <label className="block text-sm font-semibold">Account name
+                <input required type="text" className="crm-input mt-1 font-normal"
+                  value={editingClient.full_name}
+                  onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, full_name: e.target.value } : prev))} />
+              </label>
+              <label className="block text-sm font-semibold">Phone
+                <input type="text" className="crm-input mt-1 font-normal" value={editingClient.phone || ''}
+                  onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, phone: e.target.value } : prev))} />
+              </label>
+              <label className="block text-sm font-semibold">Email
+                <input type="email" className="crm-input mt-1 font-normal" value={editingClient.email || ''}
+                  onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, email: e.target.value } : prev))} />
+              </label>
+              <label className="block text-sm font-semibold">Address
+                <input type="text" className="crm-input mt-1 font-normal" value={editingClient.address || ''}
+                  onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, address: e.target.value } : prev))} />
+              </label>
+              <label className="block text-sm font-semibold">Source
+                <input type="text" className="crm-input mt-1 font-normal" value={editingClient.source || ''}
+                  onChange={(e) => setEditingClient((prev) => (prev ? { ...prev, source: e.target.value } : prev))} />
+              </label>
               <label className="flex items-center gap-2 text-sm text-cui-muted">
                 <input
                   type="checkbox"
@@ -273,6 +259,7 @@ function ClientsContent(): JSX.Element {
                 SMS consent
               </label>
               <select
+                aria-label="Preferred contact"
                 className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
                 value={editingClient.preferred_channel || 'email'}
                 onChange={(e) =>

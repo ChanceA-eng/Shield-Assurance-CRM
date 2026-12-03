@@ -11,9 +11,17 @@ export interface EmailFormatting {
 export function emailPlainText(body: string, design?: EmailDesign, formatting: EmailFormatting = {}): string {
   const signature = body.search(/(?:^|\n)-- ?\n/);
   if (!formatting.signatureRows || signature < 0) return emailDesignText(body, design);
-  const rows = parseEmailRows(formatting.signatureRows)!;
+  const rows = parseEmailRows(formatting.signatureRows, { allowMissingBody: true })!;
   const footer = body.slice(signature).replace(/^\n?-- ?\n/, '');
-  return `${emailDesignText(body.slice(0, signature).trimEnd(), design)}\n\n-- \n${emailRowsText(rows, footer)}`;
+  const rendered = emailRowsText(rows, footer);
+  const suffix = signatureSuffix(rows, footer, formatting.signatureDocument);
+  return `${emailDesignText(body.slice(0, signature).trimEnd(), design)}\n\n-- \n${[rendered, suffix].filter(Boolean).join('\n')}`;
+}
+
+function signatureSuffix(rows: EmailRow[], footer: string, document?: EmailDocument): string {
+  if (rows.some((row) => row.columns.some((column) => column.some((block) => block.type === 'body')))) return '';
+  const text = document ? emailDocumentText(document).trim() : emailRowsText(rows, '').trim();
+  return text && footer.startsWith(text) ? footer.slice(text.length).trim() : '';
 }
 
 export function ensureWebsiteLink(body: string): string {
@@ -45,8 +53,9 @@ export function renderEmailHtml(body: string, value?: EmailDesign, formatting: E
   const signature = normalized.search(/(?:^|\n)-- ?\n/);
   const message = signature < 0 ? normalized : normalized.slice(0, signature).trimEnd();
   const footer = signature < 0 ? '' : normalized.slice(signature).replace(/^\n?-- ?\n/, '');
-  let paragraphs = message.split(/\n\s*\n/).map((paragraph) =>
-    `<p style="margin:0 0 18px;line-height:1.65">${linkedText(paragraph)}</p>`).join('');
+  const sections = message.split(/\n\s*\n/);
+  let paragraphs = sections.map((paragraph, index) =>
+    `<p style="margin:0 0 ${design?.rows && index === sections.length - 1 ? 0 : 18}px;line-height:1.65">${linkedText(paragraph)}</p>`).join('');
   const formatted = (text: string, value: EmailDocument | undefined): string | null => {
     const doc = parseEmailDocument(value);
     if (!doc) return null;
@@ -56,7 +65,11 @@ export function renderEmailHtml(body: string, value?: EmailDesign, formatting: E
   };
   paragraphs = formatted(message, formatting.bodyDocument) ?? paragraphs;
   let signatureHtml = formatted(footer, formatting.signatureDocument) ?? linkedText(footer);
-  if (formatting.signatureRows) signatureHtml = emailRowsHtml(parseEmailRows(formatting.signatureRows)!, signatureHtml);
+  if (formatting.signatureRows) {
+    const rows = parseEmailRows(formatting.signatureRows, { allowMissingBody: true })!;
+    const suffix = signatureSuffix(rows, footer, formatting.signatureDocument);
+    signatureHtml = emailRowsHtml(rows, signatureHtml) + (suffix ? `<p>${linkedText(suffix)}</p>` : '');
+  }
   if (design) {
     if (design.rows) return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${design.background_color}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif"><tr><td>${emailRowsHtml(design.rows, paragraphs)}${footer ? `<div style="padding:24px;background:#ffffff">${signatureHtml}</div>` : ''}</td></tr></table></td></tr></table></body></html>`;
     const accent = design.accent_color;

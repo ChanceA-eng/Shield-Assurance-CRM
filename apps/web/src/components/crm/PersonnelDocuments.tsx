@@ -5,6 +5,7 @@ import { finishPersonnelUpload, type PersonnelUpload } from '../../lib/personnel
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import FileDropZone from '../ui/FileDropZone';
 
 interface DocumentRow {
   id: string; member_id: string; file_name: string; content_type: string; file_size: number;
@@ -120,8 +121,8 @@ export default function PersonnelDocuments({ initialMember, fixedMember = false,
     </CardBody></Card>
     {manager && <Card><CardHeader>Upload document</CardHeader><CardBody>
       <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void upload(); }}>
-        <label className="block text-sm font-bold">File<input ref={fileInput} type="file" required={!pending} disabled={busy || Boolean(pending)} accept=".pdf,.jpg,.jpeg,.png,.webp,.txt" className="crm-input mt-1"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label>
+        <FileDropZone ref={fileInput} label="File" required={!pending} disabled={busy || Boolean(pending)} accept=".pdf,.jpg,.jpeg,.png,.webp,.txt"
+          selectedNames={file ? [file.name] : []} onFiles={(files) => setFile(files[0] ?? null)} />
         <label className="block text-sm font-bold">Retain through<input type="date" required disabled={busy || Boolean(pending)} className="crm-input mt-1" value={retain} onChange={(event) => setRetain(event.target.value)} /></label>
         <p className="text-sm text-cui-muted">Choose the retention date required by your organization. Removal is blocked until that date.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || Boolean(pending)} checked={shared} onChange={(event) => setShared(event.target.checked)} />Share this file with the member</label>

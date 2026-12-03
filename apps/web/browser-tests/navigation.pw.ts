@@ -137,8 +137,16 @@ test('refreshing Gmail status preserves unsaved sender edits and their leave war
 
 test('account editing keeps its draft when closing or navigating is cancelled', async ({ page }) => {
   await page.goto('/clients');
-  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Remove Leo Example', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit Test Account 01', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Leo Example', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Edit account', exact: true });
+  for (const name of ['Account name', 'Phone', 'Email', 'Address', 'Source']) {
+    const field = editor.getByRole('textbox', { name, exact: true });
+    await expect(field).toBeVisible();
+    await expect(field.locator('..')).toHaveText(name);
+  }
+  await expect(editor.getByRole('combobox', { name: 'Preferred contact', exact: true })).toBeVisible();
   await editor.getByRole('textbox', { name: 'Account name', exact: true }).fill('Unfinished account edit');
   page.once('dialog', (warning) => { expect(warning.message()).toMatch(/unsaved changes/i); void warning.dismiss(); });
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -146,6 +154,77 @@ test('account editing keeps its draft when closing or navigating is cancelled', 
   page.once('dialog', (warning) => { void warning.accept(); });
   await page.keyboard.press('Escape');
   await expect(editor).toHaveCount(0);
+});
+
+test('mobile account row actions are reachable by keyboard across the scrolling table', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/clients');
+  const region = page.getByRole('region', { name: 'Accounts table; scroll horizontally for more details and actions' });
+  await expect(region).toBeVisible();
+  await region.focus();
+  await expect(region).toBeFocused();
+  const table = page.getByRole('table');
+  const account = table.getByRole('link', { name: 'Leo Example', exact: true });
+  const edit = table.getByRole('button', { name: 'Edit Leo Example', exact: true });
+  await account.focus();
+  await expect(account).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(edit).toBeFocused();
+  await expect(edit).toBeInViewport();
+  expect(await table.locator('..').evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+});
+
+test('account editor shows field labels and remains usable on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/clients');
+  await page.getByRole('button', { name: 'Edit Leo Example', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit account', exact: true });
+  for (const name of ['Account name', 'Phone', 'Email', 'Address', 'Source']) {
+    const field = editor.getByRole('textbox', { name, exact: true });
+    await expect(field.locator('..')).toHaveText(name);
+    await expect(field).toBeVisible();
+  }
+  await editor.getByRole('textbox', { name: 'Email', exact: true }).fill('phone@example.invalid');
+  await editor.getByRole('button', { name: 'Save Changes', exact: true }).scrollIntoViewIfNeeded();
+  await expect(editor.getByRole('button', { name: 'Save Changes', exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await editor.getByRole('button', { name: 'Save Changes', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+});
+
+test('lead editing labels fields and preserves a draft through dismissal and save failure', async ({ page, data }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let fail = true;
+  await page.route('**/api/leads', (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    return route.fulfill(fail
+      ? { status: 503, json: { message: 'Lead update unavailable.' } }
+      : { json: data.lead });
+  });
+  await page.goto('/leads?view=list');
+  const row = page.getByRole('row').filter({ hasText: 'Leo Example' });
+  await expect(row.getByRole('link', { name: 'Client for Leo Example', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Archive Leo Example', exact: true })).toBeVisible();
+  const trigger = row.getByRole('button', { name: 'Edit Leo Example', exact: true });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('dialog', { name: 'Edit Lead', exact: true });
+  await expect(editor).toBeVisible();
+  for (const name of ['Name', 'Phone', 'Email', 'Line of business', 'Source', 'Estimated premium ($)']) {
+    await expect(editor.getByLabel(name, { exact: true })).toBeVisible();
+  }
+  await expect(editor.getByRole('combobox', { name: 'Status', exact: true })).toBeVisible();
+  await editor.getByLabel('Name', { exact: true }).fill('Unfinished lead');
+  page.once('dialog', (warning) => { expect(warning.message()).toMatch(/unsaved changes/i); void warning.dismiss(); });
+  await page.keyboard.press('Escape');
+  await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('Unfinished lead');
+  await editor.getByRole('button', { name: 'Save Changes', exact: true }).click();
+  await expect(editor.getByRole('alert')).toHaveText('Lead update unavailable.');
+  await expect(editor.getByLabel('Name', { exact: true })).toHaveValue('Unfinished lead');
+  fail = false;
+  await editor.getByRole('button', { name: 'Save Changes', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });
 
 test('Dashboard closes the mobile navigation and leaves content usable', async ({ page }) => {
@@ -168,6 +247,25 @@ test('a lead in list view can be opened with the keyboard on mobile', async ({ p
   await expect(page.getByRole('complementary', { name: 'Lead profile' })).toBeVisible();
 });
 
+test('mobile lead row actions are reachable by keyboard across the scrolling table', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/leads?view=list');
+  const region = page.getByRole('region', { name: 'Leads table; scroll horizontally for more details and actions' });
+  await expect(region).toBeVisible();
+  await region.focus();
+  await expect(region).toBeFocused();
+  const table = page.getByRole('table');
+  const lead = table.getByRole('button', { name: 'Leo Example', exact: true });
+  const client = table.getByRole('link', { name: 'Client for Leo Example', exact: true });
+  const scroller = table.locator('..');
+  await lead.focus();
+  await expect(lead).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(client).toBeFocused();
+  await expect(client).toBeInViewport();
+  expect(await scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+});
+
 test('all sidebar destinations resolve without authentication redirects or broken pages', async ({ context }) => {
   test.setTimeout(120_000);
   const destinations = ['/', ...navigationCategories.flatMap((category) => category.sections
@@ -182,6 +280,7 @@ test('all sidebar destinations resolve without authentication redirects or broke
 for (const viewport of [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'mobile', width: 390, height: 844 },
+  { name: 'narrow-mobile', width: 320, height: 640 },
 ] as const) {
   test(`core workspaces load with accessible headings and fit ${viewport.name}`, async ({ page }, testInfo) => {
     test.setTimeout(180_000);

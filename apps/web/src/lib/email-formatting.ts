@@ -16,5 +16,5 @@ export async function signatureFormatting(db: SupabaseClient, actor: string): Pr
   const { data, error } = await db.from('email_signature_designs').select('document,rows').eq('user_id', actor).maybeSingle();
   if (error) throw databaseError(error);
   if (!data) return {};
-  return { signatureDocument: parseEmailDocument(data.document), signatureRows: data.rows ? parseEmailRows(data.rows) : undefined };
+  return { signatureDocument: parseEmailDocument(data.document), signatureRows: data.rows ? parseEmailRows(data.rows, { allowMissingBody: true }) : undefined };
 }

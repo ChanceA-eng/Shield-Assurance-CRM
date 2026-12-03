@@ -9,7 +9,7 @@ import { activeAgencyMember } from './agency-membership';
 
 export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send'];
 export const GMAIL_SEND_ONLY_SCOPES = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/gmail.send'];
-export interface GmailConnection extends GmailConnectionStatus { user_id: string; history_id: string | null; sync_enabled: boolean }
+export interface GmailConnection extends GmailConnectionStatus { user_id: string; history_id: string | null; sync_enabled: boolean; private_read_enabled?: boolean }
 
 export function assertGmailEnabled(): void {
   if (process.env.CRM_GMAIL_ENABLED !== 'true') {
@@ -64,7 +64,7 @@ export async function getOwnGmailConnection(db: SupabaseClient, userId: string):
   assertGmailEnabled();
   await activeAgencyMember(db, userId);
   const { data, error } = await db.from('gmail_connections')
-    .select('id,user_id,email,status,last_sync_at,last_error,watch_expires_at,bootstrap_complete,history_id,sync_enabled')
+    .select('id,user_id,email,status,last_sync_at,last_error,watch_expires_at,bootstrap_complete,history_id,sync_enabled,private_read_enabled')
     .eq('user_id', userId).maybeSingle<GmailConnection>();
   if (error) throw databaseError(error);
   return data;
@@ -73,7 +73,7 @@ export async function getOwnGmailConnection(db: SupabaseClient, userId: string):
 export async function loadGmailConnection(db: SupabaseClient, connectionId: string): Promise<GmailConnection> {
   assertGmailEnabled();
   const { data, error } = await db.from('gmail_connections')
-    .select('id,user_id,email,status,last_sync_at,last_error,watch_expires_at,bootstrap_complete,history_id,sync_enabled')
+    .select('id,user_id,email,status,last_sync_at,last_error,watch_expires_at,bootstrap_complete,history_id,sync_enabled,private_read_enabled')
     .eq('id', connectionId).single<GmailConnection>();
   if (error) throw databaseError(error);
   if (data.status !== 'connected') throw new WorkspaceError('Reconnect this Gmail mailbox before sending or syncing.', 409);

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getAgentEmailSender } from './agent-email-sender';
+import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
+import { isSignatureFields, signatureDesignHasFields } from './signature-fields';
 import { getOwnGmailConnection } from './gmail-provider';
 import { sendAgentEmail } from './agent-email';
 import { resolveOutboundEmailRecipient } from './message-delivery';
@@ -39,7 +40,13 @@ export async function processAgentScheduled(db: SupabaseClient, limit = 50): Pro
       if (!row.agent_user_id || row.channel !== 'email') throw new Error('Legacy or non-email schedule requires review and an explicit agent identity.');
       const sender = await getAgentEmailSender(db, row.agent_user_id);
       const mailbox = await getOwnGmailConnection(db, row.agent_user_id);
-      if (!mailbox || mailbox.id !== row.gmail_connection_id || emailContentKey(sender) !== emailContentKey(row.approved_sender)) throw new Error('Sender profile or mailbox changed. Review and recreate this scheduled message.');
+      const { signatureFields, ...approvedSender } = isRecord(row.approved_sender) ? row.approved_sender : {};
+      if (!mailbox || mailbox.id !== row.gmail_connection_id || emailContentKey(sender) !== emailContentKey(approvedSender)) throw new Error('Sender profile or mailbox changed. Review and recreate this scheduled message.');
+      const design = isRecord(row.sales_template) ? parseEmailDesign(row.sales_template.email_design) : undefined;
+      if (signatureDesignHasFields(design) && (!isSignatureFields(signatureFields)
+        || emailContentKey(await getAgentSignatureFields(db, row.agent_user_id)) !== emailContentKey(signatureFields))) {
+        throw new Error('Signature details changed or were not approved. Review and recreate this scheduled message.');
+      }
       const target = {
         clientId: row.client_id, leadId: row.lead_id,
         ...(!row.client_id && !row.lead_id ? { conversationKey: `unmatched:${row.approved_recipient}` } : {}),
@@ -51,6 +58,7 @@ export async function processAgentScheduled(db: SupabaseClient, limit = 50): Pro
       await sendAgentEmail(db, row.agent_user_id, { to: recipient.recipient.to, subject: row.subject ?? 'Message from Shield Assurance', body: row.body,
         bodyDocument: messageDocument(row.body_document, row.body) },
         { attemptId: row.id, clientId: row.client_id, leadId: row.lead_id ?? null,
+          ...(isSignatureFields(signatureFields) ? { signatureFields } : {}),
           ...(isRecord(row.sales_template) && typeof row.sales_template.id === 'string' && typeof row.sales_template.revision === 'number'
             ? { salesTemplate: { id: row.sales_template.id, revision: row.sales_template.revision,
               ...(row.sales_template.email_design ? { email_design: parseEmailDesign(row.sales_template.email_design) } : {}) } } : {}) },

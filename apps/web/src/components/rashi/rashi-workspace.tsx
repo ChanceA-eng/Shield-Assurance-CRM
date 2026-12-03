@@ -1,4 +1,5 @@
 'use client';
+import FileDropZone from '../ui/FileDropZone';
 
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -421,13 +422,8 @@ export default function RashiWorkspace({ title, description, scope }: RashiWorks
             </label>
             {isPdfMode ? (
               <div className="rounded-xl border border-dashed border-cui-border bg-cui-light p-3">
-                <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-cui-muted">PDF Upload</label>
-                <input
-                  type="file"
-                  accept=".pdf,.txt"
-                  onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)}
-                  className="mt-2 block w-full text-sm text-[#334155] file:mr-4 file:rounded-full file:border-0 file:bg-cui-text file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white"
-                />
+                <FileDropZone label="PDF Upload" accept=".pdf,.txt" selectedNames={uploadFile ? [uploadFile.name] : []}
+                  onFiles={(files) => setUploadFile(files[0] ?? null)} />
                 <p className="mt-2 text-xs leading-5 text-cui-muted">
                   Upload a PDF/TXT file. Optional: paste extracted text below to override file extraction.
                 </p>

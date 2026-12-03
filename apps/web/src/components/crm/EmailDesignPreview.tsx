@@ -1,19 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { renderEmailHtml, emailDesignErrors, documentFromText, ensureWebsiteLink, hasSignatureRow, type EmailDesign, type EmailDocument, type EmailFormatting, type EmailRow } from '@crm/shared';
+import { renderEmailHtml, emailDesignErrors, emailDocumentHtml, emailRowsHtml, documentFromText, ensureWebsiteLink, hasSignatureRow, type EmailDesign, type EmailDocument, type EmailFormatting, type EmailRow } from '@crm/shared';
 import { workspaceFetch } from '../../lib/workspace-fetch';
+import { signatureDesignFields, signatureDesignHasFields, type SignatureFields } from '../../lib/signature-fields';
 
 interface SignatureData { signature: string; signatureDocument?: EmailDocument; signatureRows?: EmailRow[] }
 
-export default function EmailDesignPreview({ body, design, formatting, width, hideWidthControls = false, includeSignature = false }: {
+export default function EmailDesignPreview({ body, design, formatting, width, hideWidthControls = false, includeSignature = false, signatureOnly = false }: {
   body: string; design?: EmailDesign; formatting?: EmailFormatting; width?: 'desktop' | 'mobile'; hideWidthControls?: boolean;
-  includeSignature?: boolean;
+  includeSignature?: boolean; signatureOnly?: boolean;
 }): JSX.Element {
   const [mobile, setMobile] = useState(false);
   const [sender, setSender] = useState<SignatureData | null>(null);
   const [signatureError, setSignatureError] = useState('');
+  const [fields, setFields] = useState<SignatureFields | null>(null);
+  const [fieldsError, setFieldsError] = useState('');
   const ownSignature = hasSignatureRow(design?.rows);
+  const needsFields = signatureDesignHasFields(design);
   useEffect(() => {
     if (!includeSignature || ownSignature) return;
     let active = true;
@@ -22,15 +26,27 @@ export default function EmailDesignPreview({ body, design, formatting, width, hi
       .catch((failure: unknown) => { if (active) setSignatureError(failure instanceof Error ? failure.message : 'The signature could not load.'); });
     return () => { active = false; };
   }, [includeSignature, ownSignature]);
+  useEffect(() => {
+    if (!needsFields) return;
+    let active = true;
+    setFields(null); setFieldsError('');
+    void workspaceFetch<{ fields: SignatureFields }>('/api/account/signature-settings?source=fields')
+      .then((result) => { if (active) setFields(result.fields); })
+      .catch((failure: unknown) => { if (active) setFieldsError(failure instanceof Error ? failure.message : 'Signature details could not load.'); });
+    return () => { active = false; };
+  }, [needsFields]);
   const signature = includeSignature && !ownSignature ? sender?.signature?.trim() : '';
   const previewBody = sender && signature ? ensureWebsiteLink(`${body.trimEnd()}\n-- \n${sender.signature}`) : body;
   const previewFormatting: EmailFormatting | undefined = sender && signature
     ? { ...formatting, signatureDocument: sender.signatureDocument ?? documentFromText(sender.signature), signatureRows: sender.signatureRows } : formatting;
-  const errors = emailDesignErrors(design);
+  const previewDesign = needsFields && fields ? signatureDesignFields(design, fields) : design;
+  const errors = emailDesignErrors(previewDesign, { allowMissingBody: signatureOnly });
   const previewErrors = [...errors];
   let html = '';
   if (!previewErrors.length) {
-    try { html = renderEmailHtml(previewBody, design, previewFormatting); }
+    try { html = signatureOnly && previewDesign?.rows
+      ? emailRowsHtml(previewDesign.rows, emailDocumentHtml(documentFromText(previewBody)))
+      : renderEmailHtml(previewBody, previewDesign, previewFormatting); }
     catch (error) { previewErrors.push(error instanceof Error ? error.message : 'Review the email formatting.'); }
   }
   return <section aria-label="Email design preview" className="min-w-0 space-y-2">
@@ -43,7 +59,8 @@ export default function EmailDesignPreview({ body, design, formatting, width, hi
     </div>
     {includeSignature && !ownSignature && signatureError ? <p role="alert" className="text-xs text-cui-danger">{signatureError}</p> : null}
     {includeSignature && !ownSignature && sender && !signature ? <p role="status" className="text-xs text-cui-muted">No personal signature yet. Add one in Settings to see it here.</p> : null}
-    {previewErrors.length ? <p className="text-xs text-cui-danger">{previewErrors.join(' ')}</p>
+    {needsFields && !fields ? <p role={fieldsError ? 'alert' : 'status'} className="text-xs text-cui-muted">{fieldsError || 'Loading your signature preview...'}</p>
+      : previewErrors.length ? <p className="text-xs text-cui-danger">{previewErrors.join(' ')}</p>
       : <iframe title="Email design preview" sandbox="" referrerPolicy="no-referrer"
         srcDoc={html}
         className="mx-auto h-96 max-w-full rounded border border-cui-border bg-white"

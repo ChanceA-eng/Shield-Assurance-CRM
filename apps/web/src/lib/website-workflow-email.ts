@@ -2,9 +2,12 @@ import { hasSignatureRow } from '@crm/shared';
 import { resendConfiguration, sendResendEmail } from '@crm/shared/resend';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getOutreachSender } from './marketing-profile';
+import { agencyEnabled } from './agency-membership';
+import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
+import { signatureDesignFields, signatureDesignHasFields } from './signature-fields';
 import { marketingEnvelope, requireMarketingConsent } from './marketing-email';
 import { resolveOutboundEmailRecipient } from './message-delivery';
-import { readSharedSignature } from './shared-signature';
+import { agencySignatureFields, readSharedSignature, resolveAgencySignature, signatureRowsFields } from './shared-signature';
 import { listSalesTemplates, renderSalesTemplate } from './sales-templates';
 import { databaseError } from './workspace-api';
 import { WorkspaceError } from './record-scope';
@@ -18,35 +21,36 @@ export async function sendWebsiteWorkflowEmail(
   const template = templates.find((item) => item.id === templateId && item.revision === Number(revisionText) && !item.archived);
   if (!template) throw new WorkspaceError('The selected email template changed or was archived. Update the rule before sending.', 409);
 
-  const lead = await db.from('leads').select('id,full_name,email,business,line_of_business,account_id,archived_at')
+  const lead = await db.from('leads').select('id,full_name,email,business,line_of_business,account_id,archived_at,agent_user_id')
     .eq('id', job.leadId).maybeSingle();
   if (lead.error) throw databaseError(lead.error);
   if (!lead.data || lead.data.archived_at || lead.data.email?.trim().toLowerCase() !== job.email) {
     throw new WorkspaceError('The submitted email no longer matches an active lead.', 409);
   }
   const sender = await getOutreachSender(db);
+  // An assigned agent's own signature is used; otherwise the agency signs.
+  const assigned = lead.data.agent_user_id && agencyEnabled()
+    ? await getAgentEmailSender(db, lead.data.agent_user_id) : null;
   const rendered = renderSalesTemplate(template, 'email', {
     contact_name: lead.data.full_name, business_name: lead.data.business || undefined,
     insurance_interest: lead.data.line_of_business && lead.data.line_of_business !== 'General Request' ? lead.data.line_of_business : undefined,
-    agent_name: sender.name, agency_name: sender.agency,
+    agent_name: assigned?.name ?? sender.agency, agency_name: sender.agency,
   });
   if (rendered.missing.length) throw new WorkspaceError(`The template needs details unavailable from this request: ${rendered.missing.join(', ')}.`, 409);
 
   const shared = await readSharedSignature(db);
   const configuration = resendConfiguration(process.env);
-  let signature = sender.signature;
-  if (shared) {
-    const fields: Record<string, string> = {
-      agent_name: sender.name, agent_role: sender.role, agency_name: sender.agency,
-      agent_email: configuration.replyTo?.trim() ?? '', agent_phone: '',
-    };
-    signature = shared.body.replace(/\{\{\s*(agent_name|agent_role|agency_name|agent_email|agent_phone)\s*\}\}/g,
-      (token, key: string) => {
-        if (!fields[key]) throw new WorkspaceError(`The agency signature needs a value for ${token}.`, 409);
-        return fields[key]!;
-      });
+  let signature = assigned?.signature ?? sender.agency;
+  if (shared && !assigned) {
+    signature = resolveAgencySignature(shared, sender, configuration.replyTo ?? '');
+    if (!signature) throw new WorkspaceError('Add the agency name to the agency signature before sending.', 409);
   }
   const signatureInDesign = hasSignatureRow(template.email_design?.rows);
+  const emailDesign = signatureDesignHasFields(template.email_design)
+    ? signatureDesignFields(template.email_design, assigned && lead.data.agent_user_id
+      ? await getAgentSignatureFields(db, lead.data.agent_user_id)
+      : agencySignatureFields(sender, configuration.replyTo ?? ''))
+    : template.email_design;
   const body = signatureInDesign ? rendered.body : `${rendered.body}\n\n-- \n${signature}`;
   const envelope = marketingEnvelope(job.email, body);
   const recipient = await resolveOutboundEmailRecipient(db, { leadId: job.leadId, to: job.email });
@@ -55,8 +59,9 @@ export async function sendWebsiteWorkflowEmail(
   const accepted = await sendResendEmail({
     to: job.email, subject: rendered.subject, body: envelope.body, headers: envelope.headers,
     purpose: 'marketing', requestId: `workflow:${job.id}`, leadId: job.leadId,
-    clientId: recipient.recipient.clientId ?? undefined, emailDesign: template.email_design,
-    ...(!signatureInDesign && shared ? { signatureRows: shared.rows } : {}),
+    clientId: recipient.recipient.clientId ?? undefined, emailDesign,
+    ...(!signatureInDesign && assigned ? { signatureDocument: assigned.signatureDocument, signatureRows: assigned.signatureRows } : {}),
+    ...(!signatureInDesign && !assigned && shared ? { signatureRows: signatureRowsFields(shared.rows, agencySignatureFields(sender, configuration.replyTo ?? '')) } : {}),
   }, configuration);
 
   const logged = await db.from('communication_log').insert({

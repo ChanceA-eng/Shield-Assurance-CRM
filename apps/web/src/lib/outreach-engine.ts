@@ -23,6 +23,7 @@ import { verifiedReplyCheck } from './email-setup';
 import { databaseError } from './workspace-api';
 import { isUuid } from './workspace-validation';
 import { getAgentEmailSender } from './agent-email-sender';
+import { signatureDesignFields } from './signature-fields';
 import { assertOutreachSendAccess } from './agent-scheduled';
 
 export interface OutreachSettings {
@@ -421,11 +422,13 @@ export async function sendOutboxItem(
     throw new WorkspaceError('Complete the template details before sending.', 400);
   }
   let approvedSalesSender: ReturnType<typeof parseSalesPlan>['sender'] | undefined;
+  let approvedSignatureFields: ReturnType<typeof parseSalesPlan>['signatureFields'];
   if (item.sales_template) {
     const enrollment = await supabase.from('sequence_enrollments').select('sales_plan,enrolled_at').eq('id', item.enrollment_id).single();
     if (enrollment.error) throw databaseError(enrollment.error);
     const plan = parseSalesPlan(enrollment.data.sales_plan);
     approvedSalesSender = plan.sender;
+    approvedSignatureFields = plan.signatureFields;
     if (actorId !== plan.actor) throw new WorkspaceError('Only the sequence owner can approve this sales message.', 403);
     const block = await salesSequenceBlock(supabase, item.lead_id, plan, enrollment.data.enrolled_at);
     if (block) throw new WorkspaceError(block, 409);
@@ -467,6 +470,7 @@ export async function sendOutboxItem(
     try {
       result = await sendAgentEmail(supabase, actorId, { to: target.recipient.to, subject, body, headers: envelope.headers },
         { attemptId: item.id, clientId: target.recipient.clientId, leadId: item.lead_id,
+          ...(approvedSignatureFields ? { signatureFields: approvedSignatureFields } : {}),
           ...(item.sales_template ? { salesTemplate: item.sales_template } : {}) },
         async () => {
           try {
@@ -540,7 +544,8 @@ export async function sendOutboxItem(
   try {
     await requireMarketingConsent(supabase, rechecked.recipient.to);
     provider = await sendOutboundEmail({ to: rechecked.recipient.to, subject, body, headers: envelope.headers,
-      emailDesign: item.sales_template?.email_design,
+      emailDesign: approvedSignatureFields
+        ? signatureDesignFields(item.sales_template?.email_design, approvedSignatureFields) : item.sales_template?.email_design,
       ...(!hasSignatureRow(item.sales_template?.email_design?.rows) && approvedSalesSender ? {
         signatureDocument: approvedSalesSender.signatureDocument, signatureRows: approvedSalesSender.signatureRows,
       } : {}),

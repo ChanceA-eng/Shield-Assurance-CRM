@@ -191,7 +191,7 @@ function Scheduler(): JSX.Element {
         .finally(() => setBusy(false));
     }}>Retry appointment confirmation</button> : null}
     {loading ? <div role="status" aria-label="Loading calendar" className="mb-3 h-2 rounded bg-cui-light" /> : null}
-    <div className="mb-4 flex items-center gap-3"><label htmlFor="event-status" className="text-sm font-semibold">Show</label><select id="event-status" className="crm-input w-auto" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All appointments</option><option value="scheduled">Scheduled</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select><Link href="/account?tab=signature" className="text-sm font-semibold text-cui-primary underline">Connect calendar</Link></div>
+    <div className="mb-4 flex items-center gap-3"><label htmlFor="event-status" className="text-sm font-semibold">Show</label><select id="event-status" className="crm-input w-auto" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All appointments</option><option value="scheduled">Scheduled</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select><Link href="/account?tab=integrations" className="text-sm font-semibold text-cui-primary underline">Connect calendar</Link></div>
     {canEdit && canSend ? <label className="mb-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmEmail} onChange={(event) => setConfirmEmail(event.target.checked)} />Email contacts about cancellations and reschedules</label> : null}
     <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
       <Card><CardBody className="crm-calendar">

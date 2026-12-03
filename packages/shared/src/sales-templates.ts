@@ -176,6 +176,7 @@ export interface SalesSequencePlan {
   assigned_agent: string | null;
   recipient: string;
   sender: OutreachSender & EmailFormatting;
+  signatureFields?: { agent_name: string; agent_role: string; agency_name: string; agent_email: string; agent_phone: string };
   facts: SalesFacts;
   evidence: { type: 'appointment' | 'quote'; id: string; version: string } | null;
   auto_send: boolean;

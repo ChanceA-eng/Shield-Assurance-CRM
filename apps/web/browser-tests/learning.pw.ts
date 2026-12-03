@@ -1,5 +1,40 @@
 import { expect, test } from './workspace-fixtures';
 
+for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 320, height: 640 }] as const) {
+  test(`populated course and lesson remain usable on ${viewport.name} after reload`, async ({ page }, testInfo) => {
+    const course = {
+      id: 'course-audit', title: 'Synthetic course', description: 'Synthetic learning material', level: 'BEGINNER',
+      modules: [{ id: 'module-audit', title: 'Synthetic module', order: 1, lessons: [{ id: 'lesson-audit', title: 'Synthetic lesson', order: 1 }] }],
+    };
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.route('**/api/learning/courses/list', (route) => route.fulfill({ json: { courses: [course] } }));
+    await page.route('**/api/learning/progress/get', (route) => route.fulfill({ json: { progress: [] } }));
+    await page.route('**/api/learning/progress/update', (route) => route.fulfill({ json: { progress: {
+      lessonId: 'lesson-audit', completed: false, percent: 5, score: null, lastViewedAt: '2026-11-02T10:00:00Z',
+    } } }));
+    await page.route('**/api/learning/lessons/get?id=lesson-audit', (route) => route.fulfill({ json: {
+      lesson: { id: 'lesson-audit', title: 'Synthetic lesson', contentType: 'TEXT', contentUrl: null,
+        body: 'Synthetic lesson content.', module: { id: 'module-audit', title: 'Synthetic module',
+          course: { id: 'course-audit', title: 'Synthetic course' } }, quizzes: [], blocks: [] },
+      navigation: { previousLesson: null, nextLesson: null },
+    } }));
+    for (const route of [
+      { path: '/learning/course/course-audit/overview', heading: 'Synthetic course', image: 'course' },
+      { path: '/learning/lesson/lesson-audit', heading: 'Synthetic lesson', image: 'lesson' },
+    ]) {
+      await page.goto(route.path);
+      await expect(page.getByRole('heading', { name: route.heading, exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('heading', { name: route.heading, exact: true })).toBeVisible();
+      if (route.image === 'lesson') {
+        await expect(page.getByRole('heading', { name: route.heading, exact: true }).locator('..')).toHaveCSS('opacity', '1');
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`${route.image}-${viewport.name}.png`), fullPage: true });
+    }
+  });
+}
+
 test('course overview uses the selected database course and resumes the learner lesson', async ({ page }) => {
   const courseId = 'course-dynamic-1';
   await page.route('**/api/learning/courses/list', (route) => route.fulfill({ json: { courses: [
@@ -219,6 +254,129 @@ test('course editor waits for snapshot data before allowing edits after an initi
   await expect(page.getByPlaceholder('Course title')).toHaveCount(0);
   await page.getByRole('button', { name: 'Retry course', exact: true }).click();
   await expect(page.getByPlaceholder('Course title')).toHaveValue('Retry course');
+});
+
+test('populated course and module editor keyboard flows fit desktop and narrow mobile', async ({ page }, testInfo) => {
+  const lesson: {
+    id: string;
+    title: string;
+    order: number;
+    contentType: string;
+    contentUrl: string | null;
+    body: string | null;
+    quizzes: Array<{ id: string; question: string; answer: number; options: unknown }>;
+    blocks: Array<{ id: string; order: number; type: string; title: string | null; content: unknown }>;
+  } = {
+    id: 'lesson-editor-audit', title: 'Synthetic editor lesson', order: 0, contentType: 'TEXT',
+    contentUrl: null, body: 'Synthetic lesson body.',
+    quizzes: [{
+      id: 'quiz-editor-audit', question: 'Synthetic quiz question', answer: 0,
+      options: [{ text: 'Synthetic answer', explanation: 'Synthetic explanation' }, { text: 'Alternate answer', explanation: 'Alternate explanation' }],
+    }],
+    blocks: [{ id: 'block-editor-audit', order: 0, type: 'TEXT', title: 'Synthetic lesson block', content: { body: 'Synthetic block body' } }],
+  };
+  const module = { id: 'module-editor-audit', title: 'Synthetic editor module', order: 0, lessons: [lesson] };
+  const course = {
+    id: 'course-editor-audit', title: 'Synthetic editor course', description: 'Synthetic course description',
+    level: 'BEGINNER', modules: [module],
+  };
+  let snapshots: Array<{ id: string; label: string; createdAt: string }> = [];
+  await page.route('**/api/learning/**', async (route) => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === 'GET') {
+      if (pathname === '/api/learning/courses/list') return route.fulfill({ json: { courses: [course] } });
+      if (pathname === '/api/learning/snapshots/list') return route.fulfill({ json: { snapshots } });
+      throw new Error(`Unexpected Learning API read: ${pathname}`);
+    }
+
+    const body = request.postDataJSON() as Record<string, unknown>;
+    if (pathname === '/api/learning/courses/update') {
+      course.title = String(body.title);
+      course.description = String(body.description);
+      course.level = String(body.level);
+    } else if (pathname === '/api/learning/snapshots/create') {
+      snapshots = [{ id: 'snapshot-editor-audit', label: String(body.label), createdAt: '2026-12-03T10:00:00Z' }];
+    } else if (pathname === '/api/learning/lessons/update') {
+      lesson.title = String(body.title);
+      lesson.contentType = String(body.contentType);
+      lesson.contentUrl = typeof body.contentUrl === 'string' ? body.contentUrl : null;
+      lesson.body = typeof body.body === 'string' ? body.body : null;
+    } else {
+      throw new Error(`Unexpected Learning API mutation: ${pathname}`);
+    }
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 320, height: 640 }] as const) {
+    course.title = 'Synthetic editor course';
+    lesson.title = 'Synthetic editor lesson';
+    snapshots = [];
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/learning/course-builder/course-editor-audit');
+    await expect(page.getByRole('heading', { name: course.title, exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('Course title')).toHaveAccessibleName('Course title');
+    await expect(page.getByPlaceholder('Description')).toHaveAccessibleName('Course description');
+    await expect(page.getByRole('combobox', { name: 'Course level', exact: true })).toHaveAccessibleName('Course level');
+    await expect(page.getByPlaceholder('Snapshot label (optional)')).toHaveAccessibleName('Snapshot label (optional)');
+    await expect(page.getByPlaceholder('New module title')).toHaveAccessibleName('New module title');
+    for (const role of ['textbox', 'combobox', 'spinbutton'] as const) {
+      await expect(page.getByRole(role, { name: '', exact: true })).toHaveCount(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`course-editor-${viewport.name}.png`) });
+
+    await page.getByPlaceholder('Course title').fill(`${viewport.name} edited course`);
+    const saveCourse = page.getByRole('button', { name: 'Save Course Details', exact: true });
+    await saveCourse.focus();
+    await saveCourse.press('Enter');
+    await expect(page.getByText('Course details saved.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: `${viewport.name} edited course`, exact: true })).toBeVisible();
+
+    await page.getByPlaceholder('Snapshot label (optional)').fill(`${viewport.name} snapshot`);
+    await page.getByRole('button', { name: 'Save Snapshot', exact: true }).click();
+    await expect(page.getByRole('button', { name: `Restore: ${viewport.name} snapshot`, exact: true })).toBeVisible();
+    const editLessons = page.getByRole('link', { name: 'Edit Lessons', exact: true });
+    await editLessons.focus();
+    await editLessons.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Synthetic editor module', exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('Lesson title').first()).toHaveAccessibleName('New lesson title');
+    await expect(page.getByRole('combobox', { name: 'New lesson content type', exact: true })).toHaveAccessibleName('New lesson content type');
+    await expect(page.getByRole('combobox', { name: 'Lesson for new knowledge check', exact: true })).toHaveAccessibleName('Lesson for new knowledge check');
+    await expect(page.getByRole('textbox', { name: 'New knowledge check question', exact: true }))
+      .toHaveAccessibleName('New knowledge check question');
+    await expect(page.getByRole('textbox', { name: 'New option 1', exact: true })).toHaveAccessibleName('New option 1');
+    await expect(page.getByRole('textbox', { name: 'Quiz question: Synthetic quiz question', exact: true }))
+      .toHaveAccessibleName('Quiz question: Synthetic quiz question');
+    await expect(page.getByRole('textbox', { name: 'Option 1 for Synthetic quiz question', exact: true }))
+      .toHaveAccessibleName('Option 1 for Synthetic quiz question');
+    await expect(page.getByRole('textbox', { name: 'Explanation for option 1 in Synthetic quiz question', exact: true }))
+      .toHaveAccessibleName('Explanation for option 1 in Synthetic quiz question');
+    await expect(page.getByRole('textbox', { name: 'Block title: Synthetic lesson block', exact: true }))
+      .toHaveAccessibleName('Block title: Synthetic lesson block');
+    await expect(page.getByRole('combobox', { name: 'Block type: Synthetic lesson block', exact: true }))
+      .toHaveAccessibleName('Block type: Synthetic lesson block');
+    await expect(page.getByRole('textbox', { name: 'Block body: Synthetic lesson block', exact: true }))
+      .toHaveAccessibleName('Block body: Synthetic lesson block');
+    await expect(page.getByPlaceholder('Lesson title').nth(1)).toHaveAccessibleName('Lesson title: Synthetic editor lesson');
+    for (const role of ['textbox', 'combobox', 'spinbutton'] as const) {
+      await expect(page.getByRole(role, { name: '', exact: true })).toHaveCount(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    const lessonTitle = page.getByPlaceholder('Lesson title').nth(1);
+    await lessonTitle.fill(`${viewport.name} edited lesson`);
+    const saveLesson = page.getByRole('button', { name: 'Save Lesson', exact: true });
+    await saveLesson.focus();
+    await saveLesson.press('Enter');
+    await expect(page.getByText('Lesson saved.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: `${viewport.name} edited lesson`, exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole('heading', { name: `${viewport.name} edited lesson`, exact: true }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`module-editor-${viewport.name}.png`) });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: `${viewport.name} edited lesson`, exact: true })).toBeVisible();
+  }
 });
 
 test('static assessment results are saved to the agent and remain visible after reload', async ({ page }) => {

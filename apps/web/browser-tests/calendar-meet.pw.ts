@@ -14,7 +14,7 @@ ownerTest('calendar connection is separate from Gmail and supports visible conne
     connectRequests++;
     return route.fulfill({ status: 503, json: { message: 'Google Calendar authorization could not be started.' } });
   });
-  await page.goto('/account?tab=signature');
+  await page.goto('/account?tab=integrations');
   await expect(page.getByRole('button', { name: 'Connect Google Calendar', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Connect Google Calendar', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'authorization could not be started' })).toBeVisible();
@@ -41,7 +41,7 @@ ownerTest('conversation booking includes meeting type and duration, reschedules 
   await popup.getByLabel('Appointment date and time', { exact: false }).fill('2030-01-15T10:30');
   await popup.getByRole('combobox', { name: 'Meeting type', exact: true }).selectOption('google_meet');
   await popup.getByRole('combobox', { name: 'Duration', exact: true }).selectOption('45');
-  await expect(popup.getByRole('link', { name: 'Calendar connection' })).toHaveAttribute('href', '/account?tab=signature');
+  await expect(popup.getByRole('link', { name: 'Calendar connection' })).toHaveAttribute('href', '/account?tab=integrations');
   await popup.getByRole('checkbox', { name: 'Send appointment confirmation from my Gmail after saving.' }).uncheck();
   await popup.getByRole('button', { name: 'Save appointment', exact: true }).click();
   await expect(popup.getByRole('status')).toContainText('saved');

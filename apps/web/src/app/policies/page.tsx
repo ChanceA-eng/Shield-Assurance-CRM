@@ -15,6 +15,7 @@ import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/Workspa
 import { useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import StaffRecordList from '../../components/crm/StaffRecordList';
 import { StaffPolicyInbox } from '../../components/crm/StaffPolicyRequests';
+import * as Dialog from '@radix-ui/react-dialog';
 
 interface Policy {
 	id: string;
@@ -112,8 +113,13 @@ function PoliciesContent(): JSX.Element {
 	const [isCreating, setIsCreating] = useState(false);
 	const [isSavingEdit, setIsSavingEdit] = useState(false);
 	const [editingPolicy, setEditingPolicy] = useState<Policy | null>(null);
+	const [editError, setEditError] = useState<string | null>(null);
+	const editTrigger = useRef<HTMLButtonElement | null>(null);
 	const [policyDirty, setPolicyDirty] = useState(false);
 	const { confirmDiscard, markSaved } = useUnsavedChanges((showNewPolicy || Boolean(editingPolicy)) && (policyDirty || intakeDocuments.length > 0));
+	const closePolicyEditor = (): void => {
+		if (!isSavingEdit && confirmDiscard()) { setEditingPolicy(null); setPolicyDirty(false); setEditError(null); }
+	};
 	const [newPolicy, setNewPolicy] = useState<NewPolicyForm>({
 		account_id: '',
 		lead_id: '',
@@ -316,7 +322,7 @@ function PoliciesContent(): JSX.Element {
 		e.preventDefault();
 		if (!editingPolicy) return;
 		setIsSavingEdit(true);
-		setError(null);
+		setEditError(null);
 
 		try {
 		const res = await fetch('/api/policies', {
@@ -338,19 +344,20 @@ function PoliciesContent(): JSX.Element {
 
 		if (!res.ok) {
 			const payload = (await res.json().catch(() => ({ message: 'Policy could not be updated. Please try again.' }))) as { message?: string };
-			setError(payload.message ?? 'Policy could not be updated. Please try again.');
+			setEditError(payload.message ?? 'Policy could not be updated. Please try again.');
 			setIsSavingEdit(false);
 			return;
 		}
 
 		const saved = await res.json() as { warnings?: string[] };
 		setWarning(saved.warnings?.join(' ') || null);
+		markSaved();
 		setIsSavingEdit(false);
 		setEditingPolicy(null);
 		setPolicyDirty(false);
 		await fetchPolicies();
 		} catch {
-			setError('Policy update could not be confirmed. Retry the update.');
+			setEditError('Policy update could not be confirmed. Retry the update.');
 		} finally {
 			setIsSavingEdit(false);
 		}
@@ -408,7 +415,9 @@ function PoliciesContent(): JSX.Element {
 			{warning ? <div role="status" className="mb-3 rounded-lg border border-cui-warning/40 bg-cui-warning/15 px-3 py-2 text-sm text-cui-text">{warning}</div> : null}
 
 			{!recordMode ? (
-				<div className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm">
+				<>
+				{policies.length > 0 ? <p className="mb-2 text-xs text-cui-muted sm:hidden">Swipe horizontally to see policy details and actions.</p> : null}
+				<div role="region" aria-label="Policies table; scroll horizontally for details and actions" tabIndex={0} className="overflow-x-auto rounded-lg border border-cui-border bg-white shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary">
 					{loading || policies.length > 0 ? (
 						<table className="w-full text-left text-sm" aria-busy={loading}>
 							<thead className="bg-cui-light text-cui-muted">
@@ -440,7 +449,9 @@ function PoliciesContent(): JSX.Element {
 										<td className="px-3 py-2">{policy.renewal_date}</td>
 										<td className="px-3 py-2">{policy.status}</td>
 										<td className="px-3 py-2 text-xs">
-											<button type="button" className="mr-2 font-semibold text-cui-primary-strong hover:underline" onClick={() => setEditingPolicy(policy)}>
+											<button type="button" aria-label={`Edit ${policy.insured_name} policy ${policy.policy_number || policy.id}`} className="mr-2 font-semibold text-cui-primary-strong hover:underline" onClick={(event) => {
+												editTrigger.current = event.currentTarget; setEditError(null); setEditingPolicy(policy);
+											}}>
 												Edit
 											</button>
 											<Link className="mr-2 font-semibold text-cui-primary underline" href={`/clients/${policy.client_id}?context_type=policy&context_id=${policy.id}`}>Open term</Link>
@@ -456,6 +467,7 @@ function PoliciesContent(): JSX.Element {
 						<div className="p-4 text-sm text-cui-muted">No policies found.</div>
 					)}
 				</div>
+				</>
 			) : null}
 
 			{showNewPolicy ? (
@@ -597,33 +609,52 @@ function PoliciesContent(): JSX.Element {
 			) : null}
 
 			{editingPolicy ? (
-				<div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
-					<div className="w-full max-w-md rounded-lg border border-cui-border bg-white p-4 shadow-xl">
-						<h2 className="mb-3 text-lg font-bold text-cui-text">Edit Policy</h2>
+				<Dialog.Root open onOpenChange={(open) => { if (!open) closePolicyEditor(); }}>
+					<Dialog.Portal>
+					<Dialog.Overlay className="fixed inset-0 z-30 bg-black/40" />
+					<Dialog.Content aria-describedby={undefined}
+						className="fixed left-1/2 top-1/2 z-40 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-cui-border bg-white p-4 shadow-xl"
+						onCloseAutoFocus={(event) => { if (editTrigger.current?.isConnected) { event.preventDefault(); editTrigger.current.focus(); } }}>
+						<div className="mb-3 flex items-center justify-between gap-3">
+							<Dialog.Title className="text-lg font-bold text-cui-text">Edit Policy</Dialog.Title>
+							<button type="button" aria-label="Close policy editor" disabled={isSavingEdit} onClick={closePolicyEditor} className="rounded px-2 py-1 text-cui-muted hover:bg-cui-light disabled:opacity-60">×</button>
+						</div>
 						<form onChangeCapture={() => setPolicyDirty(true)} onSubmit={handleUpdatePolicy} className="space-y-2">
-							<input required type="text" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.insured_name} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, insured_name: e.target.value } : prev))} />
-							<input required type="text" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.carrier} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, carrier: e.target.value } : prev))} />
+							<fieldset disabled={isSavingEdit} className="space-y-2">
+							<label className="block text-sm font-semibold">Insured name
+							<input required type="text" className="crm-input mt-1 font-normal" value={editingPolicy.insured_name} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, insured_name: e.target.value } : prev))} /></label>
+							<label className="block text-sm font-semibold">Carrier
+							<input required type="text" className="crm-input mt-1 font-normal" value={editingPolicy.carrier} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, carrier: e.target.value } : prev))} /></label>
+							<label className="block text-sm font-semibold">Line of business
 							<select required className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.line_of_business} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, line_of_business: e.target.value } : prev))}>
 								<option value="Auto">Auto</option>
 								<option value="Home">Home</option>
 								<option value="Life">Life</option>
 								<option value="Commercial">Commercial</option>
-							</select>
-							<input required type="number" min="0" step="0.01" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.premium} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, premium: Number(e.target.value) } : prev))} />
-							<input name="policyNumber" required type="text" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.policy_number || ''} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, policy_number: e.target.value } : prev))} />
-							<input required type="date" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.effective_date} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, effective_date: e.target.value } : prev))} />
-							<input required type="date" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.renewal_date} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, renewal_date: e.target.value } : prev))} />
-							<input required type="text" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={editingPolicy.status} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, status: e.target.value } : prev))} />
+							</select></label>
+							<label className="block text-sm font-semibold">Premium
+							<input required type="number" min="0" step="0.01" className="crm-input mt-1 font-normal" value={editingPolicy.premium} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, premium: Number(e.target.value) } : prev))} /></label>
+							<label className="block text-sm font-semibold">Policy number
+							<input name="policyNumber" required type="text" className="crm-input mt-1 font-normal" value={editingPolicy.policy_number || ''} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, policy_number: e.target.value } : prev))} /></label>
+							<label className="block text-sm font-semibold">Effective date
+							<input required type="date" className="crm-input mt-1 font-normal" value={editingPolicy.effective_date} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, effective_date: e.target.value } : prev))} /></label>
+							<label className="block text-sm font-semibold">Renewal date
+							<input required type="date" className="crm-input mt-1 font-normal" value={editingPolicy.renewal_date} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, renewal_date: e.target.value } : prev))} /></label>
+							<label className="block text-sm font-semibold">Status
+							<input required type="text" className="crm-input mt-1 font-normal" value={editingPolicy.status} onChange={(e) => setEditingPolicy((prev) => (prev ? { ...prev, status: e.target.value } : prev))} /></label>
+							</fieldset>
 
+							{editError ? <p role="alert" className="text-sm text-rose-700">{editError}</p> : null}
 							<button type="submit" disabled={isSavingEdit} className="w-full rounded-lg bg-cui-primary-strong px-3 py-2 text-sm font-semibold text-white hover:bg-cui-primary-hover disabled:opacity-60">
 								{isSavingEdit ? 'Saving Changes...' : 'Save Changes'}
 							</button>
-							<button type="button" onClick={() => { if (confirmDiscard()) { setEditingPolicy(null); setPolicyDirty(false); } }} className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border">
+							<button type="button" disabled={isSavingEdit} onClick={closePolicyEditor} className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border">
 								Cancel
 							</button>
 						</form>
-					</div>
-				</div>
+					</Dialog.Content>
+					</Dialog.Portal>
+				</Dialog.Root>
 			) : null}
 		</SectionLayout>
 	);

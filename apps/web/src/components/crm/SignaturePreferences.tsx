@@ -43,19 +43,13 @@ export default function SignaturePreferences(): JSX.Element {
         setData({ ...data, signatureError: undefined }); setBaseline(JSON.stringify(data.preferences)); setNotice('Signature settings saved.'); setVersion((value) => value + 1);
       }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Signature settings could not save.'))
         .finally(() => setBusy(false));
-    }}>{busy ? 'Saving...' : 'Save signature settings'}</button>}>Sending signature</CardHeader><CardBody>
+    }}>{busy ? 'Saving...' : 'Save signature settings'}</button>}>Signature to send</CardHeader><CardBody>
     {error ? <p role="alert" className="mb-3 text-sm text-cui-danger">{error}</p> : null}
     {data?.signatureError ? <p role="alert" className="mb-3 text-sm text-cui-danger">{data.signatureError}</p> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-cui-success">{notice}</p> : null}
     {data ? <div className="grid gap-4 lg:grid-cols-2">
       <fieldset disabled={busy} className="space-y-3">
-        <label className="block text-xs font-semibold">Signature
-          <select className="crm-input mt-1" value={data.preferences.use_personal ? 'personal' : 'agency'}
-            onChange={(event) => update({ use_personal: event.target.value === 'personal' })}>
-            <option value="agency">{data.sharedAvailable ? 'Agency signature' : 'Default sender signature'}</option>
-            <option value="personal">My personal signature</option>
-          </select>
-        </label>
+        <p className="text-xs text-cui-muted">Your signature is used on your emails. Until you save one, the agency signature is used with the name and role below.</p>
         <label className="block text-xs font-semibold">Name<input className="crm-input mt-1" maxLength={120}
           placeholder={data.fallbackName}
           value={data.preferences.display_name} onChange={(event) => update({ display_name: event.target.value })} /></label>

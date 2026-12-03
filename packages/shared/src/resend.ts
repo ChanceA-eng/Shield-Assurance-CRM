@@ -108,7 +108,7 @@ async function rpc(config: ResendConfiguration, name: string, body: Record<strin
 export async function sendResendEmail(message: ResendMessage, config: ResendConfiguration): Promise<{ providerId: string }> {
   const design = parseEmailDesign(message.emailDesign);
   const formatting = { bodyDocument: parseEmailDocument(message.bodyDocument), signatureDocument: parseEmailDocument(message.signatureDocument),
-    signatureRows: parseEmailRows(message.signatureRows) };
+    signatureRows: parseEmailRows(message.signatureRows, { allowMissingBody: true }) };
   const html = renderEmailHtml(message.body, design, formatting);
   const text = emailPlainText(message.body, design, formatting);
   if ([message.subject, text, html].some(hasUnresolvedSalesFields)) {

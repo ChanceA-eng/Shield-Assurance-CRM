@@ -111,7 +111,7 @@ export default function AppHeader(): JSX.Element {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-cui-border bg-cui-panel px-3 shadow-card sm:gap-3 sm:px-4">
       <a href="#crm-main" className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-3 focus:top-2 focus:rounded-lg focus:bg-cui-panel focus:px-3 focus:py-2 focus:text-cui-text">Skip to content</a>
-      <Link href={full ? '/' : landing} prefetch={full ? undefined : false} className="flex items-center gap-2 pr-2">
+      <Link href={full ? '/' : landing} aria-label="Shield Assurance CRM home" prefetch={full ? undefined : false} className="flex items-center gap-2 pr-2">
         <Shield className="h-6 w-6 text-cui-primary" />
         <span className="hidden text-base font-bold tracking-tight text-cui-text sm:inline">
           Shield <span className="font-normal text-cui-muted">Assurance</span>

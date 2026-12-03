@@ -124,6 +124,18 @@ h1, h2, h3 {
     @apply rounded-lg border-cui-border bg-cui-panel text-cui-text focus:border-cui-primary focus:outline-none focus:ring-2 focus:ring-cui-primary/20;
   }
 
+  .crm-shell input[type='file']:not(.sr-only):not(.hidden) {
+    @apply block w-full cursor-pointer rounded-lg border-2 border-dashed border-cui-border bg-cui-panel p-3 text-sm text-cui-muted transition hover:border-cui-primary;
+  }
+
+  .crm-shell input[type='file']:not(.sr-only):not(.hidden)::file-selector-button {
+    @apply mr-3 cursor-pointer rounded-lg border-0 bg-cui-primary-strong px-3 py-2 text-sm font-semibold text-white;
+  }
+
+  .crm-shell input[type='file']:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+
   .crm-shell :where(button, a, summary):focus-visible {
     @apply outline-none ring-2 ring-cui-primary ring-offset-2;
   }

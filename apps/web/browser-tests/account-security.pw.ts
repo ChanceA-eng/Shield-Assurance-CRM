@@ -99,25 +99,61 @@ async function signInContext(context: BrowserContext, baseURL: string, email: st
 }
 test.setTimeout(90000);
 
+test('personal signature starts from the agency design and saves without changing it', async ({ account }) => {
+  const page = await account.context.newPage();
+  const base = { color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' };
+  const signatureRows = [{ id: 'agency-row', background: '#ffffff', columns: [[
+    { ...base, id: 'body', type: 'body' },
+    { ...base, id: 'text', type: 'text', document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Agency contact' }] }] } },
+  ]] }];
+  let saved: { signature: string; signatureRows: typeof signatureRows; signatureDocument: unknown } | null = null;
+  await page.route('**/api/account/signature-settings?source=fields', (route) => route.fulfill({ json: {
+    fields: { agent_name: 'Signed-in Agent', agent_role: 'Advisor', agency_name: 'Agency', agent_email: 'agent@example.invalid', agent_phone: '555' },
+  } }));
+  await page.route('**/api/account/signature-settings?source=agency', (route) => route.fulfill({ json: { signature: '{{agent_name}}', signatureRows } }));
+  await page.route('**/api/account', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      saved = route.request().postDataJSON();
+      return route.fulfill({ json: { message: 'Your signature was saved.' } });
+    }
+    if (saved) return route.fulfill({ json: { signature: saved.signature, signatureRows: saved.signatureRows, signatureDocument: saved.signatureDocument } });
+    return route.continue();
+  });
+  await page.goto('/account?tab=signature');
+  const canvas = page.getByLabel('Editable email canvas');
+  await expect(canvas.getByLabel('Signature text')).toHaveValue('{{agent_name}}');
+  await expect(canvas.getByText('Agency contact')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const preview = page.frameLocator('iframe[title="Email design preview"]');
+  await expect(preview.getByText('Signed-in Agent', { exact: true })).toBeVisible();
+  await expect(preview.getByText('{{agent_name}}', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit email' }).click();
+  await canvas.getByLabel('Signature text').click();
+  await canvas.getByRole('toolbar', { name: 'Message tools' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Save my signature' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Your signature was saved.' })).toBeVisible();
+  expect(saved).toMatchObject({ signature: 'Agency contact', signatureRows: [{ columns: [[{ id: 'text', type: 'text' }]] }] });
+});
+
 test('invitation without a session gives a next step', async ({ page }) => {
   await page.goto('/auth/accept');
   await expect(page.getByRole('alert').filter({ hasText: 'This invitation could not be verified.' }))
     .toHaveText('This invitation could not be verified. Ask your administrator for a new invitation.');
 });
 
-test('account signature and mailbox load before their tab opens', async ({ account }) => {
+test('account connections load in Integrations and retain their state across tabs', async ({ account }) => {
   const page = await account.context.newPage();
   let calendarReads = 0, gmailReads = 0;
   await page.route('**/api/google-calendar', (route) => { calendarReads++; return route.fulfill({ json: { connection: null } }); });
   await page.route('**/api/gmail', (route) => { gmailReads++; return route.fulfill({ json: { connection: null, review: [] } }); });
   await page.goto('/account?tab=profile');
+  await page.getByRole('tab', { name: 'Integrations' }).click();
   await expect.poll(() => calendarReads > 0 && gmailReads > 0).toBe(true);
-  await page.getByRole('tab', { name: 'Signature / Mailbox' }).click();
   await expect(page.getByRole('button', { name: 'Connect Google Calendar' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect Gmail', exact: true })).toBeVisible();
   const readsAfterLoading = [calendarReads, gmailReads];
   await page.getByRole('tab', { name: 'Profile' }).click();
-  await page.getByRole('tab', { name: 'Signature / Mailbox' }).click();
+  await page.getByRole('tab', { name: 'Integrations' }).click();
   expect([calendarReads, gmailReads]).toEqual(readsAfterLoading);
 });
 
@@ -125,7 +161,7 @@ test('shared agent account loads Gmail status without a runtime error', async ({
   test.skip(process.env.CRM_MULTI_AGENT_ENABLED !== 'true', 'Shared account mode is enabled only for the agency browser pass.');
   const page = await account.context.newPage();
   await page.route('**/api/gmail', (route) => route.fulfill({ json: { connection: null, review: [] } }));
-  await page.goto('/account?tab=signature');
+  await page.goto('/account?tab=integrations');
   await expect(page.getByRole('heading', { name: 'My agent account & Gmail', exact: true })).toBeVisible();
   await expect(page.getByText('No Gmail mailbox connected.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect Gmail', exact: true })).toBeVisible();
@@ -140,9 +176,9 @@ test('account tabs use the server-loaded profile without a duplicate initial req
   });
   await page.goto('/account?tab=profile');
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Account QA');
-  await page.getByRole('tab', { name: 'Security' }).click();
-  await page.getByRole('tab', { name: 'Signature / Mailbox' }).click();
-  await expect(page.getByRole('button', { name: 'Save my signature' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Sign-in and security' }).click();
+  await page.getByRole('dialog', { name: 'Sign-in and security' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('tab', { name: 'Signature', exact: true }).click();
   await page.getByRole('tab', { name: 'Profile' }).click();
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Account QA');
   expect(reads).toBe(0);
@@ -171,52 +207,58 @@ test('real own-Gmail and task metrics APIs remain available without connecting o
 
 test('real account tabs retain drafts, persist profile and personal signature, and fit mobile', async ({ account }) => {
   const page = await account.context.newPage();
+  await page.route('**/api/account/signature-settings?source=agency', (route) => route.fulfill({ json: {
+    signature: '{{agent_name}}',
+    signatureRows: [{
+      id: 'agency-row', background: '#ffffff', columns: [[{
+        id: 'body', type: 'body', color: '#263238', background: '#ffffff',
+        padding: 0, border: 0, radius: 0, align: 'left',
+      }]],
+    }],
+  } }));
   await page.goto('/account');
-  await page.getByRole('tab', { name: 'Signature / Mailbox', exact: true }).click();
-  await page.getByLabel('Signature', { exact: true }).fill('QA unsaved signature');
+  await page.getByRole('tab', { name: 'Signature', exact: true }).click();
+  await page.getByLabel('Signature text', { exact: true }).fill('QA unsaved signature');
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();
   await page.getByLabel('Display name', { exact: true }).fill('QA updated name');
-  await page.getByRole('tab', { name: 'Security', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign-in and security' }).click();
   await expect(page.getByRole('heading', { name: 'Sign-in email', exact: true })).toBeVisible();
-  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Sign-in and security' }).getByRole('button', { name: 'Close' }).click();
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('QA updated name');
   await page.getByRole('button', { name: 'Save my profile', exact: true }).click();
   await expect(page.getByRole('status')).toHaveText('Your account was saved.', { timeout: 15000 });
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await expect(page.getByText('QA updated name', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
-  await page.getByRole('tab', { name: 'Signature / Mailbox', exact: true }).click();
-  await expect(page.getByLabel('Signature', { exact: true })).toHaveText('QA unsaved signature');
+  await page.getByRole('tab', { name: 'Signature', exact: true }).click();
+  await expect(page.getByLabel('Signature text', { exact: true })).toHaveValue('QA unsaved signature');
   const gmail = await account.context.request.get('/api/gmail');
   expect(gmail.status(), await gmail.text()).toBe(200);
-  await expect(page.getByText('Personal Gmail sending', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Connect Gmail', exact: true })).toBeVisible();
-  await page.getByLabel('Signature', { exact: true }).fill('QA agent\nShield Assurance');
+  await page.getByLabel('Signature text', { exact: true }).fill('QA agent\nShield Assurance');
   const saving = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/account' && request.method() === 'PATCH');
   await page.getByRole('button', { name: 'Save my signature', exact: true }).click();
   expect((await saving).postDataJSON()).toMatchObject({ signature: 'QA agent\nShield Assurance', signatureDocument: { type: 'doc' } });
   await expect(page.getByRole('status').filter({ hasText: 'Your signature was saved.' })).toBeVisible();
   expect(await (await account.context.request.get('/api/account')).json()).toMatchObject({ signature: 'QA agent\nShield Assurance' });
   await page.reload();
-  await expect(page.getByLabel('Signature', { exact: true })).toContainText('QA agent', { timeout: 15000 });
-  await expect(page.getByLabel('Signature', { exact: true })).toContainText('Shield Assurance');
+  await expect(page.getByLabel('Signature text', { exact: true })).toHaveValue(/QA agent\nShield Assurance/, { timeout: 15000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'Save my signature', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('tab', { name: 'Signature / Mailbox', exact: true }).focus();
+  await page.getByRole('tab', { name: 'Signature', exact: true }).focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('tab', { name: 'Security', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Profile', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('personal Gmail retains connected status on refresh failure and offers send-only reconnection', async ({ account }) => {
+  test.skip(process.env.CRM_MULTI_AGENT_ENABLED === 'true', 'Send-only account mode requires the shared agency mode to be disabled.');
   const page = await account.context.newPage();
   let failure = false, status = 'connected';
   await page.route('**/api/gmail', (route) => route.fulfill(failure
     ? { status: 503, json: { message: 'Connection status temporarily unavailable.' } }
-    : { json: { connection: { email: 'qa@example.invalid', sync_enabled: false, status, last_error: null }, default_provider: 'resend' } }));
-  await page.goto('/account?tab=signature');
+    : { json: { connection: { email: 'qa@example.invalid', sync_enabled: false, status, last_error: null }, review: [], default_provider: 'resend' } }));
+  await page.goto('/account?tab=integrations');
   await expect(page.getByText('qa@example.invalid', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Signature', { exact: true })).toBeVisible();
   failure = true;
   await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'temporarily unavailable' })).toBeVisible();
@@ -241,7 +283,7 @@ test('real password change requires the old password and persists a usable new p
   await anon.auth.signOut();
 });
 
-test('agent email changes require owner approval and both independent proofs before provider identity changes', async ({ account, owner, admin, baseURL }) => {
+test('agent email changes require owner approval and both independent proofs before provider identity changes', async ({ account, owner, admin, baseURL }, testInfo) => {
   const next = `crm-account-changed-${randomUUID()}@example.invalid`;
   const changed = await account.context.request.post('/api/account/email', { data: { action: 'request', email: next, current_password: account.password } });
   expect(changed.status(), await changed.text()).toBe(200);
@@ -254,6 +296,28 @@ test('agent email changes require owner approval and both independent proofs bef
   expect(queue.status()).toBe(200);
   const ownerPage = await owner.context.newPage();
   await ownerPage.goto('/settings?tab=team');
+  await ownerPage.addStyleTag({ content: 'nextjs-portal { display: none; }' });
+  await ownerPage.setViewportSize({ width: 320, height: 844 });
+  expect(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(ownerPage.getByRole('button', { name: 'Add member', exact: true })).toBeVisible();
+  await ownerPage.screenshot({ path: testInfo.outputPath('team-roster-mobile-320.png') });
+  await ownerPage.getByRole('button', { name: 'Add member', exact: true }).click();
+  const inviteDialog = ownerPage.getByRole('dialog', { name: 'Add team member', exact: true });
+  await expect(inviteDialog).toBeVisible();
+  expect(await inviteDialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(inviteDialog.getByRole('button', { name: 'Review access', exact: true })).toBeVisible();
+  await ownerPage.screenshot({ path: testInfo.outputPath('team-invite-mobile-320.png') });
+  await inviteDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(inviteDialog).toHaveCount(0);
+  await ownerPage.getByRole('button', { name: 'Profile', exact: true }).first().click();
+  const profileDialog = ownerPage.getByRole('dialog', { name: 'Member profile', exact: true });
+  await expect(profileDialog).toBeVisible();
+  expect(await profileDialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(profileDialog.getByRole('button', { name: 'Activity', exact: true })).toBeVisible();
+  await ownerPage.screenshot({ path: testInfo.outputPath('team-profile-mobile-320.png') });
+  await ownerPage.keyboard.press('Escape');
+  await expect(profileDialog).toHaveCount(0);
+  await ownerPage.setViewportSize({ width: 1440, height: 900 });
   const approvalRow = ownerPage.getByText(`${account.email} \u2192 ${next}`, { exact: true }).locator('..');
   await expect(approvalRow).toBeVisible();
   const approvalButton = approvalRow.getByRole('button', { name: 'Approve', exact: true });

@@ -41,7 +41,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       p_expires: new Date(tokens.expiry_date ?? Date.now() + 300000).toISOString(),
     });
     if (saved.error) throw databaseError(saved.error);
-    const response = NextResponse.redirect(new URL('/account?tab=signature&google_calendar=connected', calendarCallbackUrl().origin));
+    const response = NextResponse.redirect(new URL('/account?tab=integrations&google_calendar=connected', calendarCallbackUrl().origin));
     response.cookies.set('crm-calendar-oauth', '', { path: '/api/google-calendar', maxAge: 0 });
     response.headers.set('Cache-Control', 'no-store');
     return response;
