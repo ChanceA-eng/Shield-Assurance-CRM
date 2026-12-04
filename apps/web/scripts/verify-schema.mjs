@@ -35,6 +35,7 @@ const checks = [
   supabase.from('workers_comp_evidence').select('id,lead_id,client_id,revision,evidence,updated_at,updated_by', { head: true }),
   supabase.from('quote_intake_jobs').select('id,client_id,file_id,state,lease_id,result,error_code', { head: true }),
   supabase.from('quote_intake_worker_status').select('id,seen_at', { head: true }),
+  supabase.rpc('renew_quote_intake', { p_id: null, p_lease: null }),
   supabase.from('record_contact_preferences').select('lead_id,client_id,do_not_contact,reason,updated_at,updated_by', { head: true }),
   supabase.rpc('lead_contact_restrictions', { p_leads: [] }),
   supabase.from('prospecting_cadences').select('id,lead_id,agent_user_id,status,context', { head: true }),

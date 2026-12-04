@@ -7,7 +7,8 @@ import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
 import { ACCOUNT_DOCUMENT_BUCKET, storedLocation, type ClientFileRecord } from '../src/lib/account-documents';
 import { QuoteReadError, readQuoteSources, type QuoteReadErrorCode } from '../src/lib/quote-file-extraction';
-import { reconcileQuoteAccount } from '../src/lib/quote-intake-result';
+import { applyLocalQuoteExtraction, reconcileQuoteAccount } from '../src/lib/quote-intake-result';
+import { extractQuoteFieldsLocally, QuoteLocalAiError } from '../src/lib/quote-local-ai';
 
 const run = promisify(execFile);
 const requireHere = createRequire(__filename);
@@ -35,10 +36,30 @@ async function main(): Promise<void> {
   if (claim.error) throw new Error('Quote queue is unavailable. Check the migration and worker configuration.');
   const job = claim.data as { id: string; client_id: string; file_id: string; lease_id: string } | null;
   if (!job) return;
+  let leaseLost = false;
+  let leaseRenewal: Promise<void> | null = null;
+  const renewLease = async (): Promise<void> => {
+    if (leaseLost) throw new Error('Quote processing lease was lost.');
+    if (!leaseRenewal) {
+      leaseRenewal = (async () => {
+        const renewed = await db.rpc('renew_quote_intake', { p_id: job.id, p_lease: job.lease_id });
+        if (renewed.error || renewed.data !== true) {
+          leaseLost = true;
+          throw new Error('Quote processing lease could not be renewed.');
+        }
+      })();
+    }
+    try { await leaseRenewal; } finally { leaseRenewal = null; }
+  };
+  const leaseTimer = setInterval(() => {
+    void renewLease().catch(() => console.error('[quote-worker] Processing lease renewal failed.'));
+  }, 5 * 60 * 1000);
+  leaseTimer.unref();
   let directory: string | null = null;
   let failure: QuoteReadErrorCode | null = null;
   let result: Awaited<ReturnType<typeof readQuoteSources>> | null = null;
   try {
+    await renewLease();
     const file = await db.from('client_files')
       .select('id,client_id,file_name,file_url,file_type,file_size,status,metadata,uploaded_at,created_at')
       .eq('id', job.file_id).eq('client_id', job.client_id).maybeSingle<ClientFileRecord>();
@@ -61,14 +82,25 @@ async function main(): Promise<void> {
       throw new QuoteReadError('processing_failed');
     }
     result = await readQuoteSources(file.data.file_name, bytes);
+    for (const source of result) {
+      applyLocalQuoteExtraction(source, await extractQuoteFieldsLocally(source.pages, async (input, init) => {
+        await renewLease();
+        return fetch(input, init);
+      }));
+    }
     const account = await db.from('clients').select('full_name').eq('id', job.client_id).maybeSingle<{ full_name: string | null }>();
     if (account.error || !account.data) throw new QuoteReadError('storage_unavailable');
     for (const source of result) reconcileQuoteAccount(source, account.data.full_name ?? '');
     if (Buffer.byteLength(JSON.stringify(result), 'utf8') > 3400000) throw new QuoteReadError('too_large');
   } catch (error) {
-    failure = error instanceof QuoteReadError ? error.code : 'processing_failed';
+    failure = error instanceof QuoteReadError || error instanceof QuoteLocalAiError ? error.code : 'processing_failed';
   } finally {
     if (directory) await rm(directory, { recursive: true, force: true });
+  }
+  clearInterval(leaseTimer);
+  if (leaseRenewal) {
+    try { await leaseRenewal; }
+    catch { console.error('[quote-worker] Final lease renewal failed; the database will validate ownership.'); }
   }
   const finished = await db.rpc('finish_quote_intake', {
     p_id: job.id, p_lease: job.lease_id, p_result: result, p_error: failure,

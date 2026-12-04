@@ -76,7 +76,7 @@ async function main() {
     { name: 'cleanup', interval: 60000, command: process.execPath, args: [path.join(__dirname, 'cleanup-prospect-documents.cjs')], timeout: 240000 },
     { name: 'scanner', interval: 60000, command: process.execPath, args: [path.join(__dirname, 'scan-prospect-documents.cjs')], timeout: 1500000 },
     { name: 'quotes', interval: 60000, command: process.execPath,
-      args: [require.resolve('tsx/cli'), path.join(__dirname, 'process-quote-documents.ts')], timeout: 1500000 },
+      args: [require.resolve('tsx/cli'), path.join(__dirname, 'process-quote-documents.ts')], timeout: 7200000 },
   ];
   const active = new Map();
   const tick = async (job) => {

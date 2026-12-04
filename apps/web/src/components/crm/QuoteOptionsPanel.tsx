@@ -7,7 +7,7 @@ import { formatArizonaDateTime } from '../../lib/arizona-time';
 import { workspaceFetch, workspacePages } from '../../lib/workspace-fetch';
 import PlacementDocuments from './PlacementDocuments';
 import QuoteDocumentIntake from './QuoteDocumentIntake';
-import type { QuoteIntakeSource } from '../../lib/quote-intake-result';
+import { quoteIntakeNotes, type QuoteIntakeSource } from '../../lib/quote-intake-result';
 import type { IntakeField } from '../../lib/policy-document-intake';
 import Link from 'next/link';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
@@ -124,7 +124,7 @@ export default function QuoteOptionsPanel({ target, refreshToken, contact, accou
     const details = (field: IntakeField): string => [...new Set(source.fields[field]?.values.map((entry) => entry.value) ?? [])].join('\n');
     const draft = { ...empty(), carrier: value('carrier'), line_of_business: value('line_of_business'), premium: value('premium'),
       effective_date: value('effective_date'), expiration_date: value('expiration_date'),
-      limits: details('coverage_limits'), deductibles: details('deductibles') };
+      limits: details('coverage_limits'), deductibles: details('deductibles'), notes: quoteIntakeNotes(source.fields) };
     setForm(draft); setBaseline(JSON.stringify(draft)); setEditing(null); saveId.current = null; sourceFile.current = fileId;
     setOpen(true); setError('');
   };

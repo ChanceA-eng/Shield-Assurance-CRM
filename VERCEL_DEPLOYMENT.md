@@ -541,26 +541,32 @@ The passing receipt is saved privately in `integration-receipt.json`.
 Quote intake is implemented in the web application and the existing Windows
 worker; it is not enabled by a Vercel deployment alone. Before release:
 
-1. Apply `supabase/migrations/20261204010000_quote_document_intake.sql` to the
+1. Apply `supabase/migrations/20261204010000_quote_document_intake.sql` and
+   `supabase/migrations/20261204020000_quote_intake_lease_renewal.sql` to the
    intended Supabase project and verify the schema. Keep the document bucket
    private. If `ACCOUNT_DOCUMENTS_BUCKET` overrides `account-documents`, allow
    the email MIME types there as well as the existing document types.
 2. Deploy the matching web code, install its locked dependencies on the Windows
-   worker, and restart the existing worker using the controls above. Its
-   FreshClam definitions must be less than 48 hours old; stale or unavailable
-   definitions prevent the worker from claiming quote jobs. Check worker status
-   and confirm the quote heartbeat before using real documents. Do not start a
-   second worker during an unplanned handover.
+   worker, and ensure Ollama with `qwen3.5:4b` is installed and responding on
+   `http://127.0.0.1:11434`; local inference is required for quote jobs and
+   quote text is never sent to a remote AI endpoint. Restart the existing worker
+   using the controls above. Its FreshClam definitions must be less than 48
+   hours old; stale or unavailable definitions prevent the worker from claiming
+   quote jobs. Check worker status and confirm the quote heartbeat before using
+   real documents. Do not start a second worker during an unplanned handover.
 
 On an account, upload an original in Quote options. The worker downloads it from
-private storage, scans it and reads it locally; document text is not sent to an
-external AI or OCR service. PDF, PNG, JPEG, WebP, DOCX, XLSX, XLS, CSV, UTF-8
+private storage, scans it and reads it locally with on-device AI; document text
+is not sent to an external AI or OCR service. PDF, PNG, JPEG, WebP, DOCX, XLSX, XLS, CSV, UTF-8
 text, EML and MSG are supported. Limits include 25 MiB per file, 100 pages or
 sheets, 20 email attachments and 50 MiB expanded ZIP data. Password-protected,
 unsafe, unreadable or oversized files fail visibly. DOCX embedded images need
-review in the original; unreadable email attachments are flagged.
+review in the original; unreadable email attachments are flagged. Local AI
+processes at most 10 text chunks (14,000 characters each); larger extracted
+documents fail visibly and may need to be split before retrying.
 
-Extracted fields, conflicts and source text remain available for review. A
+AI extraction can take several minutes for long documents. Extracted fields,
+conflicts and source text remain available for review. A
 matching named insured, unambiguous required fields and no blocking warnings are
 required to create a draft quote automatically. Otherwise review and save a
 draft manually. Carrier layouts and coverage wording vary, so extraction is

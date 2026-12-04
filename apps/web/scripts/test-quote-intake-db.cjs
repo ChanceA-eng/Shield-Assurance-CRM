@@ -49,6 +49,7 @@ begin
   if not blocked then raise exception 'Quote source deletion was not blocked.'; end if;
   claimed:=public.claim_quote_intake(); lease:=(claimed->>'lease_id')::uuid;
   if (claimed->>'id')::uuid <> jobid or claimed->>'state'<>'processing' then raise exception 'Claim failed.'; end if;
+  if not public.renew_quote_intake(jobid,lease) then raise exception 'A valid quote lease was not renewed.'; end if;
   blocked:=false;
   begin perform public.finish_quote_intake(jobid,lease,null,null); exception when invalid_parameter_value then blocked:=true; end;
   if not blocked then raise exception 'Null result was accepted.'; end if;
@@ -69,6 +70,8 @@ begin
   update public.quote_intake_jobs set lease_until=now()-interval '1 second' where id=jobid;
   reclaimed:=public.claim_quote_intake();
   if reclaimed->>'lease_id'=lease::text then raise exception 'Expired lease was not replaced.'; end if;
+  if public.renew_quote_intake(jobid,lease) then raise exception 'An expired lease was renewed.'; end if;
+  if not public.renew_quote_intake(jobid,(reclaimed->>'lease_id')::uuid) then raise exception 'The replacement lease was not renewed.'; end if;
   blocked:=false;
   begin perform public.finish_quote_intake(jobid,lease,'[]'::jsonb,null); exception when serialization_failure then blocked:=true; end;
   if not blocked then raise exception 'Expired worker could overwrite a later attempt.'; end if;
@@ -100,7 +103,7 @@ async function main() {
     }
     if (!ready) throw new Error('The isolated quote test database did not start.');
     const sql = [bootstrap, migration('20261102170000_manual_quote_options.sql'), placements,
-      migration('20261204010000_quote_document_intake.sql'), fixtures].join('\n');
+      migration('20261204010000_quote_document_intake.sql'), migration('20261204020000_quote_intake_lease_renewal.sql'), fixtures].join('\n');
     const result = spawnSync('docker', ['exec', '-i', name, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres'],
       { input: sql, encoding: 'utf8', windowsHide: true });
     if (result.status !== 0) throw new Error(`Synthetic quote database verification failed:\n${result.stderr}`);

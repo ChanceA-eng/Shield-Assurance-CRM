@@ -24,8 +24,20 @@ async function runCase(scanner, directory, body, accountName) {
     request.on('data', (chunk) => { data += chunk; });
     request.on('end', () => {
       const json = (value) => { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(value)); };
+      if (url.pathname === '/api/chat') {
+      JSON.parse(data);
+        const candidate = (field, value, evidence) => ({ field, value, page: 1, evidence });
+      json({ message: { content: JSON.stringify({ fields: Object.fromEntries([
+          candidate('carrier', 'Example Mutual', 'Carrier: Example Mutual'),
+          candidate('line_of_business', 'Homeowners', 'Line of Business: Homeowners'),
+          candidate('full_name', 'Synthetic LLC', 'Named Insured: Synthetic LLC'),
+          candidate('premium', '1200', 'Total Quote Premium: $1,200'),
+      ].map(({ field, ...candidateValue }) => [field, candidateValue])) }) } });
+        return;
+      }
       if (url.pathname === '/rest/v1/quote_intake_worker_status') { response.writeHead(201); response.end(); return; }
       if (url.pathname === '/rest/v1/rpc/claim_quote_intake') { json({ id: jobId, client_id: clientId, file_id: fileId, lease_id: leaseId }); return; }
+      if (url.pathname === '/rest/v1/rpc/renew_quote_intake') { json(true); return; }
       if (url.pathname === '/rest/v1/client_files') { json([{
         id: fileId, client_id: clientId, file_name: 'synthetic.txt', status: 'stored', file_size: body.length,
         metadata: { source_kind: 'stored', storage: { bucket: 'account-documents', path: 'clients/synthetic/document.txt',
@@ -46,6 +58,7 @@ async function runCase(scanner, directory, body, accountName) {
       cwd: root, windowsHide: true,
       env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${port}`,
         SUPABASE_SERVICE_ROLE_KEY: 'synthetic-test-key', ACCOUNT_DOCUMENTS_BUCKET: 'account-documents',
+        CRM_QUOTE_AI_URL: `http://127.0.0.1:${port}/api/chat`,
         PROSPECT_CLAMSCAN_PATH: scanner, PROSPECT_CLAMAV_DATABASE: '', TEMP: directory, TMP: directory, TMPDIR: directory },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

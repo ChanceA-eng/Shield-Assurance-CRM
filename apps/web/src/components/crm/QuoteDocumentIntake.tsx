@@ -13,8 +13,8 @@ const errorMessages: Record<string, string> = {
   unsupported: 'The file type or its contents are not supported.',
   encrypted: 'The file is encrypted or password-protected.',
   unsafe: 'The private safety scan blocked this file.',
-  too_large: 'The file exceeds a processing limit.',
-  processing_failed: 'The private worker could not process this file.',
+  too_large: 'The file exceeds a processing limit. Review or split the source, then retry.',
+  processing_failed: 'The private worker or on-device AI could not process this file. Check Ollama, then retry.',
   storage_unavailable: 'The original could not be read from private storage.',
   worker_interrupted: 'The private worker was interrupted repeatedly.',
 };
@@ -86,7 +86,7 @@ export default function QuoteDocumentIntake({ accountId, target, onProcessed, on
   };
   return <section aria-label="Quote document intake" className="space-y-3 rounded border border-cui-border bg-white p-3">
     <h4 className="font-semibold text-cui-text">Upload a quote</h4>
-    <p className="text-xs text-cui-muted">The original stays private. The computer worker reads it and saves unambiguous draft quotes; other details remain available for review. No policy is created.</p>
+    <p className="text-xs text-cui-muted">The original stays private. On-device AI reads it on the computer worker and saves only unambiguous draft quotes; review all extracted coverage details. No policy is created.</p>
     {online === false ? <p role="status" className="text-sm text-cui-warning">The private worker is offline or unavailable. Uploads remain queued until it resumes.</p> : null}
     <FileDropZone label="Quote document" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.xls,.csv,.txt,.eml,.msg"
       hint="PDF, image, DOCX, Excel, CSV, text or email; up to 25 MB."
@@ -112,6 +112,9 @@ export default function QuoteDocumentIntake({ accountId, target, onProcessed, on
       </div> : null}
       {job.result?.map((source, index) => <details key={`${job.id}-${index}`} className="mt-2 rounded border border-cui-border p-2">
         <summary className="cursor-pointer text-sm font-semibold">{source.source_name} · {source.quote_id ? 'Draft quote saved' : 'Review needed'}</summary>
+        <p className="mt-1 text-xs text-cui-muted">{source.extraction_method === 'local_ai'
+          ? 'Read by private on-device AI; confirm extracted details against the source.'
+          : 'Basic text scan only; AI extraction did not run.'}</p>
         {source.warnings.map((warning, i) => <p key={i} className="mt-1 text-xs text-cui-warning">{warning}</p>)}
         {!source.quote_id && source.pages.length ? <button type="button" disabled={formOpen}
           onClick={() => onUseSource(source, job.file_id)} className="mt-2 text-xs font-semibold text-cui-primary disabled:opacity-50">
