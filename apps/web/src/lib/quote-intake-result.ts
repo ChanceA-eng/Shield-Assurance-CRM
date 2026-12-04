@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { extractQuoteFields, type QuoteExtraction } from './quote-document-intake';
 import { quoteFields, type QuoteFields } from './quote-options';
 import type { IntakeField, IntakePage } from './policy-document-intake';
@@ -93,7 +92,7 @@ function buildQuoteIntakeDraft(source: QuoteIntakeSource): void {
       limits: details('coverage_limits'), deductibles: details('deductibles'),
       notes: quoteIntakeNotes(fields), status: 'draft',
     });
-    source.quote_id = randomUUID();
+    source.quote_id = globalThis.crypto.randomUUID();
   } catch {
     source.warnings.push('The extracted quote details need review before a quote can be saved.');
   }
