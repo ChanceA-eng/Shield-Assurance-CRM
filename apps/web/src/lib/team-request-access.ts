@@ -236,6 +236,9 @@ function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: 
       && accountRecordScope(access, 'accounts.view') === 'assigned')
     || (pathname === '/api/clients' && method === 'PATCH'
       && accountRecordScope(access, 'accounts.edit') === 'assigned')
+    || (/^\/api\/clients\/[^/]+\/quote-intake$/.test(pathname)
+      && (permission === 'policies.view' && method === 'GET'
+        || permission === 'policies.edit' && ['POST', 'PATCH'].includes(method)))
     || (/^\/api\/clients\/[^/]+\/files(?:\/[^/]+\/download|\/upload(?:\/complete)?)?$/.test(pathname)
       && (permission === 'documents.view' && method === 'GET'
         ? accountDocumentReadScope(access) === 'assigned'

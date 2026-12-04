@@ -407,6 +407,9 @@ export class WorkspaceData {
     }
     if (url.pathname === '/api/record-activity') return { json: [] };
     if (url.pathname === '/api/quote-options' && method === 'GET') return { json: [] };
+    if (/^\/api\/clients\/[^/]+\/quote-intake$/.test(url.pathname) && method === 'GET') {
+      return { json: url.searchParams.get('health') === '1' ? { available: true } : [] };
+    }
     if (url.pathname === '/api/workers-comp' && method === 'GET') return { json: {
       entries: [], record_name: this.account.full_name, record_address: this.account.address,
     } };

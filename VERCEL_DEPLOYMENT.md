@@ -536,6 +536,50 @@ records/objects afterward and sends no email. Do not disable Defender/other
 security software if it independently blocks the harmless antivirus fixture.
 The passing receipt is saved privately in `integration-receipt.json`.
 
+### Private account quote intake
+
+Quote intake is implemented in the web application and the existing Windows
+worker; it is not enabled by a Vercel deployment alone. Before release:
+
+1. Apply `supabase/migrations/20261204010000_quote_document_intake.sql` to the
+   intended Supabase project and verify the schema. Keep the document bucket
+   private. If `ACCOUNT_DOCUMENTS_BUCKET` overrides `account-documents`, allow
+   the email MIME types there as well as the existing document types.
+2. Deploy the matching web code, install its locked dependencies on the Windows
+   worker, and restart the existing worker using the controls above. Its
+   FreshClam definitions must be less than 48 hours old; stale or unavailable
+   definitions prevent the worker from claiming quote jobs. Check worker status
+   and confirm the quote heartbeat before using real documents. Do not start a
+   second worker during an unplanned handover.
+
+On an account, upload an original in Quote options. The worker downloads it from
+private storage, scans it and reads it locally; document text is not sent to an
+external AI or OCR service. PDF, PNG, JPEG, WebP, DOCX, XLSX, XLS, CSV, UTF-8
+text, EML and MSG are supported. Limits include 25 MiB per file, 100 pages or
+sheets, 20 email attachments and 50 MiB expanded ZIP data. Password-protected,
+unsafe, unreadable or oversized files fail visibly. DOCX embedded images need
+review in the original; unreadable email attachments are flagged.
+
+Extracted fields, conflicts and source text remain available for review. A
+matching named insured, unambiguous required fields and no blocking warnings are
+required to create a draft quote automatically. Otherwise review and save a
+draft manually. Carrier layouts and coverage wording vary, so extraction is
+not guaranteed to capture every field; consult the retained original. No policy
+or account asset is created automatically. Failed jobs can be retried from the
+account; queued jobs wait until the worker is healthy. Retained originals cannot
+be deleted while associated with quote intake.
+
+Isolated verification with synthetic data (no real quotes or Supabase project):
+
+```
+node apps\web\scripts\test-quote-worker.cjs
+node apps\web\scripts\test-quote-intake-db.cjs
+```
+
+The worker test uses a synthetic scanner and loopback HTTP server; the database
+test starts and stops its own network-isolated temporary Docker container. Neither
+tests the live ClamAV installation or deploys the migration.
+
 ### Oracle Always Free worker setup (disabled, future option)
 
 The user must first create/sign in to their own Oracle Cloud account and provide

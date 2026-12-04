@@ -109,7 +109,7 @@ if ($Action -eq 'Stop') {
   $temporaryDirectory = Join-Path $root 'temp'
   if (Test-Path -LiteralPath $temporaryDirectory) {
     foreach ($directory in @(Get-ChildItem -LiteralPath $temporaryDirectory -Directory)) {
-      if ($directory.Name.StartsWith('crm-prospect-scan-') -and -not ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      if (($directory.Name.StartsWith('crm-prospect-scan-') -or $directory.Name.StartsWith('crm-quote-scan-')) -and -not ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         Remove-Item -LiteralPath $directory.FullName -Recurse -Force
       }
     }

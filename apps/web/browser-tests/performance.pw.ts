@@ -115,6 +115,6 @@ ownerTest('account overview does not load full communication or hidden tabs unti
   release?.();
   await expect(page.getByRole('status').filter({ hasText: 'Loading complete conversation' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Quotes', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Manual quote options' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Quote options' })).toBeVisible();
   await expect.poll(() => data.requests).toContain('GET /api/quote-options');
 });

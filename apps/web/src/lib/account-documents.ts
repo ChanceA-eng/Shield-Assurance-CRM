@@ -23,6 +23,8 @@ export const ACCOUNT_DOCUMENT_MIME_TYPES: Record<string, DocumentTypeLabel> = {
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'SPREADSHEET',
   'text/csv': 'SPREADSHEET',
   'text/plain': 'TEXT',
+  'message/rfc822': 'OTHER',
+  'application/vnd.ms-outlook': 'OTHER',
 };
 
 const EXTENSION_MIME_TYPES: Record<string, string> = {
@@ -42,6 +44,8 @@ const EXTENSION_MIME_TYPES: Record<string, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   csv: 'text/csv',
   txt: 'text/plain',
+  eml: 'message/rfc822',
+  msg: 'application/vnd.ms-outlook',
 };
 
 export type DocumentTypeLabel = 'PDF' | 'IMAGE' | 'WORD' | 'SPREADSHEET' | 'TEXT' | 'OTHER';
@@ -137,7 +141,7 @@ export function validateUploadRequest(input: {
   }
   const contentType = resolveDocumentContentType(fileName, typeof input.contentType === 'string' ? input.contentType : null);
   if (!contentType) {
-    return { ok: false, status: 415, message: 'Unsupported file type. Upload a PDF, image, Word, Excel, CSV or text file.' };
+    return { ok: false, status: 415, message: 'Unsupported file type. Upload a PDF, image, Word, Excel, CSV, text or email file.' };
   }
   return { ok: true, fileName, contentType, size };
 }

@@ -17,7 +17,7 @@ ownerTest('manual quotes save multiple options, retain failed drafts across tabs
 
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Quotes', exact: true }).click();
-  const panel = page.getByRole('region', { name: 'Manual quote options' });
+  const panel = page.getByRole('region', { name: 'Quote options' });
   await panel.getByRole('button', { name: 'Add quote option' }).click();
   await panel.getByLabel('Carrier', { exact: true }).fill('Carrier One');
   await panel.getByLabel('Line of business', { exact: true }).fill('Commercial Auto');
@@ -69,7 +69,7 @@ for (const workspace of ['account', 'lead'] as const) {
       });
       await page.goto(workspace === 'account' ? `/clients/${data.account.id}` : `/leads?lead=${leadId}`);
       await page.getByRole('button', { name: 'Quotes', exact: true }).click();
-      const panel = page.getByRole('region', { name: 'Manual quote options' });
+      const panel = page.getByRole('region', { name: 'Quote options' });
       await expect(panel.getByRole('heading', { name: 'Revision Carrier · Auto' })).toBeVisible();
       expect(historyRequests).toHaveLength(0);
       await panel.getByRole('button', { name: 'Edit quote from Revision Carrier' }).click();

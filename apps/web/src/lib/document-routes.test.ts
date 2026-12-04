@@ -7,6 +7,7 @@ import { GET } from '../app/api/clients/[clientId]/files/[fileId]/download/route
 import { POST as startUpload } from '../app/api/clients/[clientId]/files/upload/route';
 import { POST as completeUpload } from '../app/api/clients/[clientId]/files/upload/complete/route';
 import { DELETE as deleteDocument, GET as listDocuments, PATCH as updateDocument } from '../app/api/clients/[clientId]/files/route';
+import { GET as listQuoteIntake, POST as enqueueQuoteIntake } from '../app/api/clients/[clientId]/quote-intake/route';
 import { issueUploadConfirmation } from './account-upload-access';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn(), apiActorName: vi.fn(() => 'QA agent') }));
@@ -54,6 +55,42 @@ it('requires both document and account access before requesting any data', async
   expect((await GET(new NextRequest('http://localhost/download'), context)).status).toBe(403);
   expect((await listDocuments(new NextRequest('http://localhost/files'), context)).status).toBe(403);
   expect(calls).toHaveLength(0);
+});
+
+it('requires both policy and document access for quote intake and scopes assigned accounts', async () => {
+  vi.mocked(getApiSession).mockResolvedValue({ user, error: null,
+    teamAccess: { mode: 'restricted', grants: { 'policies.view': 'agency', 'accounts.view': 'agency' } } });
+  expect((await listQuoteIntake(new NextRequest('http://localhost/quote-intake'), context)).status).toBe(403);
+  expect(calls).toHaveLength(0);
+
+  vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted',
+    grants: { 'policies.view': 'assigned', 'documents.view': 'agency', 'accounts.view': 'agency' } } });
+  const fetcher: typeof fetch = async (input) => {
+    const url = new URL(String(input)); calls.push(url);
+    expect(url.pathname).toBe('/rest/v1/clients');
+    expect(url.searchParams.get('agent_user_id')).toBe(`eq.${user.id}`);
+    return Response.json([]);
+  };
+  vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
+    global: { fetch: fetcher }, auth: { persistSession: false },
+  }));
+  expect((await listQuoteIntake(new NextRequest('http://localhost/quote-intake'), context)).status).toBe(404);
+  expect(calls).toHaveLength(1);
+});
+
+it('rejects cross-origin quote enqueueing before accessing documents or the queue', async () => {
+  const fetcher: typeof fetch = async (input) => {
+    const url = new URL(String(input)); calls.push(url);
+    expect(url.pathname).toBe('/rest/v1/clients');
+    return Response.json([{ id: client }]);
+  };
+  vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
+    global: { fetch: fetcher }, auth: { persistSession: false },
+  }));
+  const request = new NextRequest('http://localhost/quote-intake', { method: 'POST',
+    headers: { origin: 'https://other.example', 'content-type': 'application/json' }, body: JSON.stringify({ file_id: file }) });
+  expect((await enqueueQuoteIntake(request, context)).status).toBe(403);
+  expect(calls).toHaveLength(1);
 });
 
 it('applies the narrower assignment scope to lists and downloads before accessing storage', async () => {

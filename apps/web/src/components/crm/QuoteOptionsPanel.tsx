@@ -6,6 +6,9 @@ import { QUOTE_STATUSES, type QuoteOption, type QuoteHistoryEntry } from '../../
 import { formatArizonaDateTime } from '../../lib/arizona-time';
 import { workspaceFetch, workspacePages } from '../../lib/workspace-fetch';
 import PlacementDocuments from './PlacementDocuments';
+import QuoteDocumentIntake from './QuoteDocumentIntake';
+import type { QuoteIntakeSource } from '../../lib/quote-intake-result';
+import type { IntakeField } from '../../lib/policy-document-intake';
 import Link from 'next/link';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 
@@ -81,6 +84,7 @@ export default function QuoteOptionsPanel({ target, refreshToken, contact, accou
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const saveId = useRef<string | null>(null);
+  const sourceFile = useRef<string | null>(null);
   const endpoint = `/api/quote-options?record_type=${target.type}&record_id=${target.id}`;
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -91,23 +95,48 @@ export default function QuoteOptionsPanel({ target, refreshToken, contact, accou
   useEffect(() => { void load(); }, [load, refreshToken]);
   const save = async (): Promise<void> => {
     setBusy(true);
+    let quoteSaved = false;
     try {
       saveId.current ??= crypto.randomUUID();
-      await workspaceFetch<QuoteOption>(endpoint, { method: editing ? 'PATCH' : 'POST',
+      const saved = await workspaceFetch<QuoteOption>(endpoint, { method: editing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...form, id: editing?.id ?? saveId.current, expected_updated_at: editing?.updated_at }) });
-      setOpen(false); setEditing(null); setForm(empty()); saveId.current = null;
+      if (sourceFile.current) {
+        quoteSaved = true;
+        setEditing(saved);
+        await workspaceFetch(`/api/placement-documents?account_id=${saved.client_id}&type=quote&id=${saved.id}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: sourceFile.current }),
+        });
+      }
+      setOpen(false); setEditing(null); setForm(empty()); saveId.current = null; sourceFile.current = null;
       await load();
-    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Quote save failed. Your draft is retained.'); }
+    } catch (failure) {
+      setError(quoteSaved ? 'The quote was saved, but its original could not be attached. Retry to finish.'
+        : failure instanceof Error ? failure.message : 'Quote save failed. Your draft is retained.');
+    }
     finally { setBusy(false); }
   };
-  return <section aria-label="Manual quote options" className="space-y-3">
+  const useSource = (source: QuoteIntakeSource, fileId: string): void => {
+    const value = (field: IntakeField): string => {
+      const candidate = source.fields[field];
+      return candidate?.state === 'found' ? candidate.values[0]?.value ?? '' : '';
+    };
+    const details = (field: IntakeField): string => [...new Set(source.fields[field]?.values.map((entry) => entry.value) ?? [])].join('\n');
+    const draft = { ...empty(), carrier: value('carrier'), line_of_business: value('line_of_business'), premium: value('premium'),
+      effective_date: value('effective_date'), expiration_date: value('expiration_date'),
+      limits: details('coverage_limits'), deductibles: details('deductibles') };
+    setForm(draft); setBaseline(JSON.stringify(draft)); setEditing(null); saveId.current = null; sourceFile.current = fileId;
+    setOpen(true); setError('');
+  };
+  return <section aria-label="Quote options" className="space-y-3">
     <div className="flex items-center justify-between gap-3">
       <div><h3 className="font-semibold text-cui-text">Quote options</h3>
         <p className="text-xs text-cui-muted">Link an account before saving.</p></div>
-      <button type="button" disabled={open || loading} onClick={() => { const draft = { ...empty(), line_of_business: contact.line_of_business ?? '' }; setForm(draft); setBaseline(JSON.stringify(draft)); setEditing(null); saveId.current = null; setOpen(true); }}
+      <button type="button" disabled={open || loading} onClick={() => { const draft = { ...empty(), line_of_business: contact.line_of_business ?? '' }; setForm(draft); setBaseline(JSON.stringify(draft)); setEditing(null); saveId.current = null; sourceFile.current = null; setOpen(true); }}
         className="shrink-0 rounded bg-cui-primary px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Add quote option</button>
     </div>
+    {accountId ? <QuoteDocumentIntake key={`${accountId}:${target.type}:${target.id}`} accountId={accountId}
+      target={target} onProcessed={load} onUseSource={useSource} formOpen={open} /> : null}
     <details className="rounded border border-cui-border bg-white p-3">
       <summary className="cursor-pointer text-sm font-semibold">Quote preparation and missing information</summary>
       <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
@@ -143,7 +172,7 @@ export default function QuoteOptionsPanel({ target, refreshToken, contact, accou
           className="mt-1 w-full rounded border border-cui-border px-2 py-2 text-sm font-normal" rows={2} />
       </label>)}
       <div className="flex gap-2"><button disabled={busy} className="rounded bg-cui-primary px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Saving...' : 'Save quote option'}</button>
-        <button type="button" disabled={busy} onClick={() => { if (!confirmDiscard()) return; setOpen(false); setEditing(null); saveId.current = null; }} className="rounded border border-cui-border px-3 py-2 text-sm">Cancel</button></div>
+        <button type="button" disabled={busy} onClick={() => { if (!confirmDiscard()) return; setOpen(false); setEditing(null); saveId.current = null; sourceFile.current = null; }} className="rounded border border-cui-border px-3 py-2 text-sm">Cancel</button></div>
     </form> : null}
     {loading ? <p className="text-sm text-cui-muted">Loading quote options...</p> : !items.length && !error ? <p className="text-sm text-cui-muted">No saved quote options.</p> : null}
     {items.map((item) => <article key={item.id} className="rounded border border-cui-border bg-white p-3">

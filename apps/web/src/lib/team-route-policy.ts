@@ -47,6 +47,7 @@ routes(['/clients/[clientId]/assets'], { GET: permission('accounts.view'), POST:
 routes(['/clients/[clientId]/client-tasks'], { GET: handler('tasks'), POST: handler('tasks'), PATCH: handler('tasks'), DELETE: handler('tasks') });
 routes(['/clients/[clientId]/files'], { GET: permission('documents.view'), POST: permission('documents.edit'), PATCH: permission('documents.edit'), DELETE: permission('documents.delete') });
 routes(['/clients/[clientId]/files/upload', '/clients/[clientId]/files/upload/complete'], { POST: permission('documents.edit') });
+routes(['/clients/[clientId]/quote-intake'], { GET: permission('policies.view'), POST: permission('policies.edit'), PATCH: permission('policies.edit') });
 routes(['/clients/[clientId]/files/[fileId]/download'], { GET: permission('documents.view') });
 routes(['/clients/[clientId]/tags'], { GET: permission('accounts.view'), POST: permission('accounts.edit'), DELETE: permission('accounts.edit') });
 routes(['/communication/inbox', '/communication-log/delivery', '/communication-log/unread', '/communication-log/unread-by-lead'], { GET: permission('messages.view') });

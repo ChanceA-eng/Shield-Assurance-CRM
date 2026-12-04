@@ -34,7 +34,8 @@ async function main() {
   const env = { ...process.env };
   const temporaryDirectory = path.join(home, 'temp');
   for (const entry of await fs.readdir(temporaryDirectory, { withFileTypes: true })) {
-    if (entry.isDirectory() && !entry.isSymbolicLink() && entry.name.startsWith('crm-prospect-scan-')) {
+    if (entry.isDirectory() && !entry.isSymbolicLink()
+      && (entry.name.startsWith('crm-prospect-scan-') || entry.name.startsWith('crm-quote-scan-'))) {
       await fs.rm(path.join(temporaryDirectory, entry.name), { recursive: true, force: true });
     }
   }
@@ -43,6 +44,7 @@ async function main() {
     if (!process.env[name]) throw new Error(`Local worker requires ${name} in apps/web/.env.local.`);
     env[name] = process.env[name];
   }
+  if (process.env.ACCOUNT_DOCUMENTS_BUCKET) env.ACCOUNT_DOCUMENTS_BUCKET = process.env.ACCOUNT_DOCUMENTS_BUCKET;
   Object.assign(env, {
     CRM_PROSPECT_SCANNER_APPROVED: 'true', CRM_PROSPECT_CLEANUP_APPROVED: 'true',
     PROSPECT_CLAMSCAN_PATH: path.join(settings.bin, 'clamscan.exe'),
@@ -73,6 +75,8 @@ async function main() {
       args: [`--config-file=${path.join(home, 'freshclam.conf')}`], timeout: 300000 },
     { name: 'cleanup', interval: 60000, command: process.execPath, args: [path.join(__dirname, 'cleanup-prospect-documents.cjs')], timeout: 240000 },
     { name: 'scanner', interval: 60000, command: process.execPath, args: [path.join(__dirname, 'scan-prospect-documents.cjs')], timeout: 1500000 },
+    { name: 'quotes', interval: 60000, command: process.execPath,
+      args: [require.resolve('tsx/cli'), path.join(__dirname, 'process-quote-documents.ts')], timeout: 1500000 },
   ];
   const active = new Map();
   const tick = async (job) => {

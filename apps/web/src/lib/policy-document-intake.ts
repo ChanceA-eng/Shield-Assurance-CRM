@@ -51,9 +51,9 @@ const labels = {
   policy_number: '(?:policy\\s*(?:number|num\\.?|no\\.?|#)(?:\\s*[:#])?|policy\\s*[:#])',
   effective_date: '(?:policy effective date|effective date|inception date|effective)',
   expiration_date: '(?:policy expiration date|expiration date|expiry date|expires|expiration)',
-  premium: '(?:(?:total|estimated total)\\s+(?:estimated\\s+)?(?:policy\\s+|annual\\s+|term\\s+)?premium(?:\\s+(?:including (?:taxes and )?fees|and fees))?|(?:estimated )?annual premium|policy premium|written premium|full term premium|premium total|total policy cost|premium)',
-  line_of_business: '(?:line of business|policy type|coverage type|type of (?:policy|insurance)|insurance type|product)',
-  period: '(?:policy period|period of insurance|coverage period)',
+  premium: '(?:(?:total|estimated total)\\s+(?:estimated\\s+)?(?:policy\\s+|quote\\s+|annual\\s+|term\\s+)?premium(?:\\s+(?:including (?:taxes and )?fees|and fees))?|(?:estimated )?annual premium|policy premium|quoted premium|quote premium|written premium|full term premium|premium total|total policy cost|premium)',
+  line_of_business: '(?:line of business|policy type|quote type|coverage type|type of (?:policy|insurance)|insurance type|product)',
+  period: '(?:policy period|quote period|period of insurance|coverage period)',
   third_party: '(?:agent(?: information)?|agency|producer(?: information)?|broker(?: information)?)',
 } as const;
 type FieldMatch = { field: keyof typeof labels; start: number; end: number; x: number };
@@ -247,7 +247,7 @@ function structuredDetails(rows: IntakeTextRow[], page: number): IntakeSuggestio
     } else if (section === 'properties') {
       if (/\d/.test(line) || /\b(?:construction|occupancy|roof|building|location)\b/i.test(line)) add(section, line, line);
     } else if (section === 'coverage_limits' || section === 'deductibles') {
-      if (/\d/.test(line)) add(section, line, line);
+      if (/\d/.test(line) || /\b(?:declined|excluded|not (?:covered|selected|included|provided)|included)\b/i.test(line)) add(section, line, line);
     } else if (line.length < 1000 && /[:\d]/.test(line) && !/\b(?:DOB|licen[cs]e|birth)\b/i.test(line)) add(section, line, line);
   }
   return found;
@@ -277,7 +277,7 @@ export function suggestPolicyFields(pages: IntakePage[]): Pick<LocalIntakeDocume
       if (!matches.length) {
         if (rowIndex < 12 && row.cells.length === 1 && !/\b(?:agency|broker|agent)\b/i.test(line)
           && /^[A-Z][A-Z0-9 &.,'-]+(?:INSURANCE (?:COMPANY|CO\.?|CORPORATION)|INDEMNITY (?:COMPANY|CO\.?)|LLOYD'?S)$/i.test(line)) add('carrier', line, line);
-        const heading = line.match(/^(commercial general liability|general liability|business auto|commercial auto(?:mobile)?|businessowners?|business owners|workers[' ]? compensation(?: and employers[' ]? liability)?|commercial property|homeowners?|home owners|personal auto(?:mobile)?|auto(?:mobile)?|umbrella|motor truck cargo|inland marine|commercial package|professional liability|garage liability)(?:\s+(?:coverage(?: part| form)?|insurance|policy))?(?:\s+declarations|\s+coverage form|\s+policy|$)/i);
+        const heading = line.match(/^(commercial general liability|general liability|business auto|commercial auto(?:mobile)?|businessowners?|business owners|workers[' ]? compensation(?: and employers[' ]? liability)?|commercial property|homeowners?|home owners|renters?|condominium|landlord|personal auto(?:mobile)?|auto(?:mobile)?|umbrella|excess liability|motor truck cargo|inland marine|commercial package|professional liability|cyber liability|cyber|crime|flood|earthquake|garage liability)(?:\s+(?:coverage(?: part| form)?|insurance|policy|quote))?(?:\s+declarations|\s+coverage form|\s+policy|\s+quote|$)/i);
         if (heading) add('line_of_business', heading[1][0].toUpperCase() + heading[1].slice(1).toLowerCase(), line);
       }
       for (const [matchIndex, match] of matches.entries()) {

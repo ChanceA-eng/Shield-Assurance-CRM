@@ -5,6 +5,16 @@ import { canAccessTeamPage } from './team-page-access';
 import { activeNavigationHref, navigationCategories } from '../config/navigation';
 
 describe('restricted team request authorization', () => {
+  it('only admits scoped quote intake for the corresponding policy permission', () => {
+    const viewer = { mode: 'restricted' as const, grants: { 'policies.view': 'assigned' } };
+    const editor = { mode: 'restricted' as const, grants: { 'policies.edit': 'assigned' } };
+    const route = '/api/clients/c71bc0f5-a3df-4b9c-9a7c-5d4f7c24a3ce/quote-intake';
+    expect(permitsTeamRequest(viewer, route, 'GET')).toBe(true);
+    expect(permitsTeamRequest(viewer, route, 'POST')).toBe(false);
+    expect(permitsTeamRequest(editor, route, 'POST')).toBe(true);
+    expect(permitsTeamRequest(editor, route, 'PATCH')).toBe(true);
+    expect(permitsTeamRequest(editor, route, 'GET')).toBe(false);
+  });
   it('allows personal Gmail access and record-scoped linking without granting shared sync', () => {
     const viewer = { mode: 'restricted' as const, grants: {} };
     const sender = { mode: 'restricted' as const, grants: { 'messages.send': 'assigned' } };
