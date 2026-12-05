@@ -7,6 +7,7 @@ import { writeCommunicationLog, writeNotification } from '../../../lib/automatio
 import { sendOutboundEmail } from '../../../lib/email-adapter';
 import { isUuid } from '../../../lib/workspace-validation';
 import { policyConfirmation, type PolicyConfirmation } from '../../../lib/policy-confirmation';
+import { isIntakeDetail, validateReviewedIntakeFields, type IntakeField } from '../../../lib/policy-document-intake';
 
 import { friendlyErrorMessage } from '../../../lib/workspace-api';
 import type { RequestAccess } from '../../../lib/team-request-access';
@@ -94,6 +95,16 @@ async function savePolicy(request: NextRequest, creating: boolean): Promise<Next
     if (creating) {
       if (payload.carrier_confirmed !== true) throw new Error('Confirm that the carrier has bound or issued this coverage before recording a policy.');
       confirmation = policyConfirmation(payload.confirmation);
+      if (payload.reviewed_details !== undefined) {
+        const reviewed = validateReviewedIntakeFields(payload.reviewed_details);
+        if (Object.keys(reviewed).some((field) => !isIntakeDetail(field as IntakeField))) {
+          throw new Error('Only coverage and insured property details can be recorded here.');
+        }
+        if (new TextEncoder().encode(JSON.stringify(reviewed)).length + 2 * Object.keys(reviewed).length > 80000) {
+          throw new Error('Reviewed coverage exceeds the storage limit.');
+        }
+        confirmation.reviewed_details = reviewed;
+      }
       if ('quote_id' in payload && payload.quote_id !== null
         && (!isUuid(payload.quote_id) || typeof payload.quote_version !== 'string' || !Number.isFinite(Date.parse(payload.quote_version)))) {
         throw new Error('Select a valid quote and its last-loaded version.');

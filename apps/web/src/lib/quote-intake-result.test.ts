@@ -65,4 +65,14 @@ describe('quote draft safety', () => {
     expect(result.quote?.notes).toContain('Vehicles:\n2022 Example Sedan');
     expect(result.quote?.notes).toContain('Additional quote details:\nRoadside coverage declined');
   });
+
+  it('retains independently sourced coverage rows when the AI only cites one', () => {
+    const result = source('Total Quote Premium: $1,200\nEach occurrence: $1,000,000\nGeneral aggregate: $2,000,000');
+    applyLocalQuoteExtraction(result, { coverage_limits: { state: 'found', values: [{
+      value: 'Each occurrence: $1,000,000', page: 1, excerpt: 'Each occurrence: $1,000,000',
+    }] } });
+    expect(result.fields.coverage_limits?.values.map((entry) => entry.value)).toEqual([
+      'Each occurrence: $1,000,000', 'General aggregate: $2,000,000',
+    ]);
+  });
 });

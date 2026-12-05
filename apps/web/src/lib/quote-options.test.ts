@@ -18,4 +18,10 @@ describe('manual quote validation', () => {
       expect(() => quoteFields({ ...fields, ...updates })).toThrow();
     }
   });
+  it('validates structured coverage details without overwriting legacy notes', () => {
+    expect(quoteFields({ ...fields, notes: 'Agent note', details: { Vehicles: ' Synthetic sedan ' } }))
+      .toMatchObject({ notes: 'Agent note', details: { Vehicles: 'Synthetic sedan' } });
+    expect(() => quoteFields({ ...fields, details: { unexpected: 'value' } })).toThrow();
+    expect(() => quoteFields({ ...fields, details: { Vehicles: 'x'.repeat(12001) } })).toThrow();
+  });
 });

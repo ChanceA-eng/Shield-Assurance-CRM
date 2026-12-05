@@ -14,7 +14,7 @@ const pages: IntakePage[] = [
 ];
 
 const fieldNames = [
-  'carrier', 'line_of_business', 'full_name', 'address', 'effective_date',
+  'carrier', 'line_of_business', 'full_name', 'address', 'policy_number', 'effective_date',
   'expiration_date', 'premium', 'coverage_limits', 'deductibles', 'vehicles',
   'drivers', 'properties', 'additional_details',
 ];
@@ -101,6 +101,19 @@ describe('private quote AI extraction', () => {
     expect(result.coverage_limits).toBeUndefined();
   });
 
+  it('retains only cited source text when coverage results mix real and invented amounts', async () => {
+    const text = 'Each occurrence liability limit: $1,000,000\nProperty deductible: $1,000';
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response({}))
+      .mockResolvedValueOnce(response({
+        coverage_limits: { value: 'Each occurrence: 1000000\nBuilding: 500000', page: 1, evidence: 'Each occurrence liability limit: $1,000,000' },
+        deductibles: { value: 'Property: 1000\nBuilding: 500000', page: 1, evidence: 'Property deductible: $1,000' },
+      }));
+    const result = await extractQuoteFieldsLocally([{ ...pages[0], text }], fetcher, 'policy');
+    expect(result.coverage_limits?.values[0].value).toBe('Each occurrence liability limit: $1,000,000');
+    expect(result.deductibles?.values[0].value).toBe('Property deductible: $1,000');
+  });
+
   it('rejects a non-loopback AI endpoint rather than sending account documents elsewhere', async () => {
     vi.stubEnv('CRM_QUOTE_AI_URL', 'https://example.com/api/chat');
     const fetcher = vi.fn<typeof fetch>();
@@ -111,6 +124,16 @@ describe('private quote AI extraction', () => {
   it('fails visibly when the local model returns malformed output', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ message: { content: 'not JSON' } }));
     await expect(extractQuoteFieldsLocally(pages.slice(0, 1), fetcher)).rejects.toThrow('invalid structured data');
+  });
+
+  it('extracts an issued policy number using the same private evidence validation', async () => {
+    const policyPages = [{ ...pages[0], text: 'Policy number: SYN-1234\nIssued policy declarations' }];
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response({ policy_number: { value: 'SYN-1234', page: 1, evidence: 'Policy number: SYN-1234' } }))
+      .mockResolvedValueOnce(response({}));
+    const result = await extractQuoteFieldsLocally(policyPages, fetcher, 'policy');
+    expect(result.policy_number?.values[0].value).toBe('SYN-1234');
+    expect(String(fetcher.mock.calls[0][1]?.body)).toContain('policy_number');
   });
 
   it('fails visibly before sending documents that exceed the local AI processing limit', async () => {

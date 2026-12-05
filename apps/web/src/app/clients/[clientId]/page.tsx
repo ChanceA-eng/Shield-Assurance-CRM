@@ -21,7 +21,7 @@ import { agencyDateTimeInput, agencyInputToIso } from '../../../lib/agency-time'
 import IntelligenceDossierPanel from '../../../components/crm/IntelligenceDossierPanel';
 import RecordWorkPanel from '../../../components/crm/RecordWorkPanel';
 import QuoteOptionsPanel from '../../../components/crm/QuoteOptionsPanel';
-import PolicyQuoteProvenance from '../../../components/crm/PolicyQuoteProvenance';
+import PlacementDocuments from '../../../components/crm/PlacementDocuments';
 import PolicyServiceRequests from '../../../components/crm/PolicyServiceRequests';
 import { accountLifecycle } from '../../../lib/account-lifecycle';
 import { workspaceFetch, workspacePages, workspacePage } from '../../../lib/workspace-fetch';
@@ -1252,7 +1252,6 @@ export default function ClientWorkspacePage(): JSX.Element {
                       <p className="text-xs text-cui-muted">Expires {safeDateOnly(policy.expiration_date)} · Billing {policy.billing_type || 'Not recorded'}</p>
                       <Link className="mt-2 inline-block text-xs font-semibold text-cui-primary underline"
                         href={`/clients/${clientId}?context_type=policy&context_id=${encodeURIComponent(policy.id)}`}>View policy term details</Link>
-                      <PolicyQuoteProvenance snapshot={policy.quote_snapshot} />
                     </article>
                   ))}
                 </div>
@@ -1271,6 +1270,10 @@ export default function ClientWorkspacePage(): JSX.Element {
 
               {profileTab === 'files' ? (
                 <div className="space-y-4">
+                  {(searchParams.get('placement_type') === 'policy' || searchParams.get('placement_type') === 'quote')
+                    && searchParams.get('placement_id') ? <PlacementDocuments accountId={clientId}
+                      type={searchParams.get('placement_type') === 'policy' ? 'policy' : 'quote'}
+                      recordId={searchParams.get('placement_id')!} /> : null}
                   <section className="rounded-lg border border-cui-light bg-cui-panel p-3">
                     <h4 className="text-sm font-semibold text-cui-text">Documents & References</h4>
                     <p className="mt-1 text-xs text-cui-muted">Upload a private file (up to 25 MB), or save a web reference.</p>

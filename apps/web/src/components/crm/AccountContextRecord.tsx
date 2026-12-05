@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody, CardHeader } from '../ui/Card';
-import PolicyQuoteProvenance from './PolicyQuoteProvenance';
 import PolicyTermDetails from './PolicyTermDetails';
 
 export default function AccountContextRecord({ clientId, type, id }: { clientId: string; type: string; id: string }): JSX.Element {
@@ -23,6 +22,5 @@ export default function AccountContextRecord({ clientId, type, id }: { clientId:
       : <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
       {Object.entries(record).filter(([key, value]) => value !== null && typeof value !== 'object' && !['id', 'client_id', 'account_id', 'policy_id'].includes(key)).map(([key, value]) => <div key={key}><dt className="text-xs font-semibold uppercase text-cui-muted">{key.replace(/_/g, ' ')}</dt><dd className="mt-1 break-words text-cui-text">{String(value)}</dd></div>)}
     </dl>}
-    {type === 'policy' && record ? <PolicyQuoteProvenance snapshot={record.quote_snapshot} /> : null}
   </CardBody></Card>;
 }

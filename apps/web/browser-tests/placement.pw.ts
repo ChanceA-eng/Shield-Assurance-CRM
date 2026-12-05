@@ -138,9 +138,7 @@ ownerTest('selected accepted quote prefills quoted terms, keeps confirmation off
     premium: 1700.55, policy_number: 'CARRIER-CONFIRMED', status: 'issued', effective_date: '2026-11-02',
     renewal_date: '2027-11-02', quote_snapshot: { carrier: 'Original quoted carrier', limits: '$1m', deductibles: '$500' } });
   await page.goto(`/clients/${data.account.id}?tab=policies`);
-  await page.getByText('Original quote at placement', { exact: true }).click();
-  await expect(page.getByText('Original quoted carrier', { exact: true })).toBeVisible();
-  await expect(page.getByText('$1m', { exact: true })).toBeVisible();
+  await expect(page.getByText('Original quote at placement', { exact: true })).toHaveCount(0);
 });
 
 ownerTest('policy term starts a safe renewal with verified account context and blank new-term dates', async ({ page, data }) => {
@@ -219,45 +217,26 @@ ownerTest('rewrite workspace selects an exact prior term without cancellation or
   await expect(page.getByLabel('Lead to complete', { exact: true })).toBeDisabled();
 });
 
-test('policy history and documents load on demand and retry attachment with the same file', async ({ page, data }) => {
+test('policy history loads on demand and documents are in the account documents section', async ({ page, data }) => {
   const policyId = '168413e9-a6a4-4dff-a8bf-8f8df83dace6';
-  const fileId = 'c3db2f75-a682-4d14-8c76-693b4f123456';
   await page.route('**/api/clients/*/context?*', (route) => route.fulfill({ json: { type: 'policy', record: {
     id: policyId, client_id: data.account.id, insured_name: 'Document insured', policy_number: 'TERM-1',
     confirmation_evidence: { confirmation: { confirmed_on: '2026-01-01', reference: 'PORTAL-123', attested: true },
       recorded_by: 'QA operator', recorded_at: '2026-01-01T12:00:00Z' },
   } } }));
-  await page.route('**/api/clients/*/files?**', (route) => route.fulfill({ json: [{
-    id: fileId, client_id: data.account.id, file_name: 'Carrier-evidence.pdf', source_kind: 'stored', status: 'stored',
-  }] }));
-  let reads = 0, attachments = 0;
+  let reads = 0;
   await page.route('**/api/policies/history?**', (route) => {
     reads++;
     return route.fulfill({ json: [{ id: '9007199254740993', event: 'recorded', snapshot: { policy_number: 'TERM-1' },
       recorded_by: 'QA history operator', recorded_at: '2026-01-01T12:00:00Z' }] });
   });
-  await page.route('**/api/placement-documents?**', (route) => {
-    if (route.request().method() === 'POST') {
-      attachments++;
-      expect(route.request().postDataJSON()).toEqual({ file_id: fileId });
-      return route.fulfill(attachments === 1 ? { status: 503, json: { message: 'Attachment temporarily unavailable.' } } : { status: 201, json: { id: fileId } });
-    }
-    return route.fulfill({ json: attachments > 1 ? [{
-      id: fileId, file_id: fileId, file_snapshot: { file_name: 'Carrier-evidence.pdf' }, added_by: 'QA operator', added_at: '2026-01-01T12:00:00Z',
-    }] : [] });
-  });
   await page.goto(`/clients/${data.account.id}?context_type=policy&context_id=${policyId}`);
-  await expect(page.getByText('Carrier reference: PORTAL-123')).toBeVisible();
+  await expect(page.getByText('Carrier reference: PORTAL-123')).toHaveCount(0);
   expect(reads).toBe(0);
   await page.getByRole('button', { name: 'View policy record history', exact: true }).click();
   await expect(page.getByText(/QA history operator/)).toBeVisible();
   expect(reads).toBe(1);
-  await page.getByRole('button', { name: 'View policy documents', exact: true }).click();
-  await page.getByLabel('Uploaded account document', { exact: true }).selectOption(fileId);
-  await page.getByRole('button', { name: 'Link document to policy', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Attachment temporarily unavailable.' })).toBeVisible();
-  await expect(page.getByLabel('Uploaded account document', { exact: true })).toHaveValue(fileId);
-  await page.getByRole('button', { name: 'Link document to policy', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Carrier-evidence.pdf', exact: true })).toBeVisible();
-  expect(attachments).toBe(2);
+  await expect(page.getByRole('button', { name: 'View policy documents', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Account documents', exact: true }))
+    .toHaveAttribute('href', `/clients/${data.account.id}?tab=files&placement_type=policy&placement_id=${policyId}`);
 });

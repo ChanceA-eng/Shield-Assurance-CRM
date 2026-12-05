@@ -1,7 +1,9 @@
 import { test, ownerTest, expect, leadId } from './workspace-fixtures';
 import type { QuoteHistoryEntry } from '../src/lib/quote-options';
 
-ownerTest('manual quotes save multiple options, retain failed drafts across tabs and do not establish coverage', async ({ page, data }) => {
+ownerTest('manual quotes save multiple options, retain failed drafts and do not establish coverage', async ({ page, data }) => {
+  data.linked = true;
+  data.lead.account_id = data.account.id;
   const quotes: Array<Record<string, unknown>> = [];
   const saves: Array<Record<string, unknown>> = [];
   let fail = true;
@@ -18,24 +20,25 @@ ownerTest('manual quotes save multiple options, retain failed drafts across tabs
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Quotes', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Quote options' });
-  await panel.getByRole('button', { name: 'Add quote option' }).click();
-  await panel.getByLabel('Carrier', { exact: true }).fill('Carrier One');
-  await panel.getByLabel('Line of business', { exact: true }).fill('Commercial Auto');
-  await panel.getByLabel('Premium', { exact: true }).fill('1500.55');
-  await panel.getByLabel('Quote status').selectOption('accepted');
-  await panel.getByRole('button', { name: 'Save quote option' }).click();
-  await expect(panel.getByRole('alert')).toContainText('Quote save failed');
-  await page.getByRole('button', { name: 'Overview', exact: true }).click();
-  await page.getByRole('button', { name: 'Quotes', exact: true }).click();
-  await expect(panel.getByLabel('Carrier', { exact: true })).toHaveValue('Carrier One');
-  await panel.getByRole('button', { name: 'Save quote option' }).click();
+  await panel.getByRole('button', { name: 'Add quote' }).click();
+  await page.getByRole('button', { name: 'Commercial', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Carrier', { exact: true }).fill('Carrier One');
+  await dialog.getByLabel('Line of business', { exact: true }).fill('Commercial Auto');
+  await dialog.getByLabel('Premium', { exact: true }).fill('1500.55');
+  await dialog.getByLabel('Quote status').selectOption('accepted');
+  await dialog.getByRole('button', { name: 'Save quote option' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Quote save failed');
+  await expect(dialog.getByLabel('Carrier', { exact: true })).toHaveValue('Carrier One');
+  await dialog.getByRole('button', { name: 'Save quote option' }).click();
   await expect(panel.getByRole('heading', { name: 'Carrier One · Commercial Auto' })).toBeVisible();
   expect(saves[0].id).toBe(saves[1].id);
-  await panel.getByRole('button', { name: 'Add quote option' }).click();
-  await panel.getByLabel('Carrier', { exact: true }).fill('Carrier Two');
-  await panel.getByLabel('Line of business', { exact: true }).fill('Commercial Auto');
-  await panel.getByLabel('Premium', { exact: true }).fill('1650');
-  await panel.getByRole('button', { name: 'Save quote option' }).click();
+  await panel.getByRole('button', { name: 'Add quote' }).click();
+  await page.getByRole('button', { name: 'Commercial', exact: true }).click();
+  await dialog.getByLabel('Carrier', { exact: true }).fill('Carrier Two');
+  await dialog.getByLabel('Line of business', { exact: true }).fill('Commercial Auto');
+  await dialog.getByLabel('Premium', { exact: true }).fill('1650');
+  await dialog.getByRole('button', { name: 'Save quote option' }).click();
   await expect(panel.getByRole('heading', { name: 'Carrier Two · Commercial Auto' })).toBeVisible();
   expect(quotes).toHaveLength(2);
   expect(data.lead.status).toBe('new');
@@ -43,7 +46,7 @@ ownerTest('manual quotes save multiple options, retain failed drafts across tabs
 });
 
 for (const workspace of ['account', 'lead'] as const) {
-    (workspace === 'lead' ? ownerTest : test)(`${workspace} quote history loads on demand, preserves revisions and retries older pages without losing an edit draft`, async ({ page, data }) => {
+    (workspace === 'lead' ? ownerTest : test)(`${workspace} quote history loads on demand, preserves revisions and retries older pages`, async ({ page, data }) => {
       const quote = { id: '39ea3a88-b8e1-4b4f-af28-08c1e5f79c53', client_id: data.account.id, lead_id: leadId,
         carrier: 'Revision Carrier', line_of_business: 'Auto', premium: 1500, effective_date: '2026-11-02', expiration_date: '2027-11-02',
         limits: 'Current limits', deductibles: 'Current deductible', notes: 'Current notes', status: 'accepted' as const,
@@ -72,8 +75,6 @@ for (const workspace of ['account', 'lead'] as const) {
       const panel = page.getByRole('region', { name: 'Quote options' });
       await expect(panel.getByRole('heading', { name: 'Revision Carrier · Auto' })).toBeVisible();
       expect(historyRequests).toHaveLength(0);
-      await panel.getByRole('button', { name: 'Edit quote from Revision Carrier' }).click();
-      await panel.locator('form[aria-label="Quote option form"] textarea').nth(2).fill('Unsaved draft stays here');
       await panel.getByRole('button', { name: 'View history for Revision Carrier' }).click();
       const history = panel.getByRole('region', { name: 'Quote history for Revision Carrier' });
       await expect(history.getByRole('alert')).toContainText('Saved history temporarily unavailable');
@@ -95,7 +96,8 @@ for (const workspace of ['account', 'lead'] as const) {
       await panel.getByRole('button', { name: 'Hide history for Revision Carrier' }).click();
       await panel.getByRole('button', { name: 'View history for Revision Carrier' }).click();
       expect(historyRequests).toHaveLength(4);
-      await expect(panel.locator('form[aria-label="Quote option form"] textarea').nth(2)).toHaveValue('Unsaved draft stays here');
+      await panel.getByRole('button', { name: 'Edit quote from Revision Carrier' }).click();
+      await expect(page.getByRole('dialog').getByLabel('Notes')).toHaveValue('Current notes');
       expect(data.policies).toHaveLength(0);
     });
   }

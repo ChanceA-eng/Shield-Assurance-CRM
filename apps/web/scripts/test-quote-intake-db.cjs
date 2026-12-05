@@ -18,6 +18,10 @@ create role anon; create role authenticated; create role service_role;
 create table public.clients(id uuid primary key, full_name text);
 create table public.leads(id uuid primary key, account_id uuid references public.clients(id));
 create table public.client_files(id uuid primary key,client_id uuid references public.clients(id),file_name text,status text,metadata jsonb);
+create table public.policy_confirmation_evidence(policy_id uuid primary key,request_id uuid unique,confirmation jsonb,recorded_by text);
+create table public.policy_issue_operations(request_id uuid primary key);
+create function public.issue_policy_with_assets_atomic(uuid,uuid,uuid,jsonb,uuid[],uuid,timestamptz)
+returns jsonb language sql as $$ select jsonb_build_object('policy',jsonb_build_object('id',$4->>'id'),'created',true) $$;
 `;
 const placements = `
 create table public.placement_documents(
@@ -31,10 +35,24 @@ const fixtures = `
 do $$
 declare account uuid:=gen_random_uuid(); lead uuid:=gen_random_uuid(); file1 uuid:=gen_random_uuid();
   file2 uuid:=gen_random_uuid(); file3 uuid:=gen_random_uuid(); job jsonb; claimed jsonb; reclaimed jsonb;
-  jobid uuid; lease uuid; quoteid uuid:=gen_random_uuid(); blocked boolean;
+  jobid uuid; lease uuid; quoteid uuid:=gen_random_uuid(); policyid uuid:=gen_random_uuid(); requestid uuid:=gen_random_uuid(); blocked boolean;
+  evidence jsonb:=jsonb_build_object('confirmed_on','2020-01-01','reference','Synthetic confirmation','attested',true,
+    'reviewed_details',jsonb_build_object('coverage_limits','Synthetic limit','vehicles','Synthetic vehicle'));
 begin
   insert into public.clients values(account,'Synthetic account');
   insert into public.leads values(lead,account);
+  perform public.record_policy_placement_atomic(requestid,account,null,jsonb_build_object('id',policyid),'{}'::uuid[],evidence,'Test agent');
+  perform public.record_policy_placement_atomic(requestid,account,null,jsonb_build_object('id',policyid),'{}'::uuid[],evidence,'Test agent');
+  if (select confirmation->'reviewed_details'->>'vehicles' from public.policy_confirmation_evidence where policy_id=policyid) <> 'Synthetic vehicle' then
+    raise exception 'Reviewed policy details were not saved with the policy.'; end if;
+  blocked:=false;
+  begin perform public.record_policy_placement_atomic(requestid,account,null,jsonb_build_object('id',policyid),'{}'::uuid[],
+    jsonb_set(evidence,'{reviewed_details,vehicles}','"Changed"'::jsonb),'Test agent'); exception when unique_violation then blocked:=true; end;
+  if not blocked then raise exception 'Policy retry accepted changed reviewed details.'; end if;
+  blocked:=false;
+  begin perform public.record_policy_placement_atomic(gen_random_uuid(),account,null,jsonb_build_object('id',gen_random_uuid()),'{}'::uuid[],
+    jsonb_set(evidence,'{reviewed_details}','{"unexpected":"value"}'::jsonb),'Test agent'); exception when invalid_parameter_value then blocked:=true; end;
+  if not blocked then raise exception 'Unsupported reviewed policy details were accepted.'; end if;
   insert into public.client_files values
     (file1,account,'synthetic.txt','stored','{"source_kind":"stored","storage":{"path":"synthetic"}}'),
     (file2,account,'synthetic2.txt','stored','{"source_kind":"stored","storage":{"path":"synthetic2"}}'),
@@ -56,12 +74,21 @@ begin
   perform public.finish_quote_intake(jobid,lease,jsonb_build_array(jsonb_build_object(
     'quote_id',quoteid,'quote',jsonb_build_object('carrier','Synthetic carrier','line_of_business','Auto','premium',100,
       'effective_date','2027-01-01','expiration_date','2028-01-01','limits','Limit','deductibles','Deductible'))),null);
-  if not exists(select 1 from public.quote_options where id=quoteid and client_id=account and status='draft') then
-    raise exception 'Draft quote was not created.';
+  if exists(select 1 from public.quote_options where id=quoteid) then
+    raise exception 'Unreviewed extraction created a quote.';
   end if;
-  if not exists(select 1 from public.placement_documents where quote_id=quoteid and file_id=file1) then
-    raise exception 'Original was not linked atomically.';
+  blocked:=false;
+  begin perform public.mark_insurance_intake_reviewed(account,jobid,0,quoteid); exception when check_violation then blocked:=true; end;
+  if not blocked then raise exception 'Review was marked before saving the quote.'; end if;
+  insert into public.quote_options(id,client_id,carrier,line_of_business,premium,status,created_by,updated_by)
+    values(quoteid,account,'Synthetic carrier','Auto',100,'draft','Test agent','Test agent');
+  perform public.attach_placement_document(account,null,quoteid,file1,'Test agent');
+  if not public.mark_insurance_intake_reviewed(account,jobid,0,quoteid) then
+    raise exception 'Saved quote review failed.';
   end if;
+  perform public.mark_insurance_intake_reviewed(account,jobid,0,quoteid);
+  if (select reviewed_sources from public.quote_intake_jobs where id=jobid) <> array[0] then
+    raise exception 'Review was not idempotent.'; end if;
   blocked:=false;
   begin perform public.finish_quote_intake(jobid,lease,'[]'::jsonb,null); exception when serialization_failure then blocked:=true; end;
   if not blocked then raise exception 'A completed lease was accepted twice.'; end if;
@@ -77,9 +104,38 @@ begin
   if not blocked then raise exception 'Expired worker could overwrite a later attempt.'; end if;
   perform public.finish_quote_intake(jobid,(reclaimed->>'lease_id')::uuid,'[{"quote":null}]'::jsonb,null);
   if (select count(*) from public.quote_options)<>1 then raise exception 'Incomplete extraction created a quote.'; end if;
-  job:=public.enqueue_quote_intake(account,null,file3,'Test agent'); jobid:=(job->>'id')::uuid;
+  job:=public.enqueue_insurance_intake(account,null,file3,'Test agent','policy'); jobid:=(job->>'id')::uuid;
+  if job->>'purpose' <> 'policy' then raise exception 'Policy purpose was not retained.'; end if;
+  blocked:=false;
+  begin perform public.enqueue_insurance_intake(account,null,file3,'Test agent',null); exception when invalid_parameter_value then blocked:=true; end;
+  if not blocked then raise exception 'Null purpose was accepted.'; end if;
+  blocked:=false;
+  begin perform public.enqueue_insurance_intake(account,null,file3,'Test agent','quote'); exception when check_violation then blocked:=true; end;
+  if not blocked then raise exception 'An existing job changed purpose.'; end if;
   claimed:=public.claim_quote_intake();
-  update public.quote_intake_jobs set attempts=3,lease_until=now()-interval '1 second' where id=jobid;
+  perform public.finish_quote_intake(jobid,(claimed->>'lease_id')::uuid,'[{"quote":null}]'::jsonb,null);
+  blocked:=false;
+  begin perform public.mark_insurance_intake_reviewed(account,jobid,null,policyid); exception when check_violation then blocked:=true; end;
+  if not blocked then raise exception 'Null source index was accepted.'; end if;
+  blocked:=false;
+  begin perform public.mark_insurance_intake_reviewed(gen_random_uuid(),jobid,0,policyid); exception when check_violation then blocked:=true; end;
+  if not blocked then raise exception 'Wrong account was accepted.'; end if;
+  blocked:=false;
+  begin perform public.mark_insurance_intake_reviewed(account,jobid,1,policyid); exception when check_violation then blocked:=true; end;
+  if not blocked then raise exception 'Out-of-range source index was accepted.'; end if;
+  blocked:=false;
+  begin perform public.mark_insurance_intake_reviewed(account,jobid,0,quoteid); exception when check_violation then blocked:=true; end;
+  if not blocked then raise exception 'Wrong policy record was accepted.'; end if;
+  insert into public.placement_documents(policy_id,file_id,file_snapshot,added_by) values(policyid,file3,'{}','Test agent');
+  perform public.mark_insurance_intake_reviewed(account,jobid,0,policyid);
+  perform public.mark_insurance_intake_reviewed(account,jobid,0,policyid);
+  if (select reviewed_sources from public.quote_intake_jobs where id=jobid) <> array[0] then
+    raise exception 'Policy review was not idempotent.'; end if;
+  insert into public.placement_documents(policy_id,file_id,file_snapshot,added_by) values(quoteid,file3,'{}','Test agent');
+  blocked:=false;
+  begin perform public.mark_insurance_intake_reviewed(account,jobid,0,quoteid); exception when unique_violation then blocked:=true; end;
+  if not blocked then raise exception 'A reviewed source was reassigned to another policy.'; end if;
+  update public.quote_intake_jobs set state='processing',attempts=3,lease_until=now()-interval '1 second' where id=jobid;
   perform public.claim_quote_intake();
   if not exists(select 1 from public.quote_intake_jobs where id=jobid and state='failed' and error_code='worker_interrupted') then
     raise exception 'Repeated interruption did not become visible.';
@@ -103,7 +159,8 @@ async function main() {
     }
     if (!ready) throw new Error('The isolated quote test database did not start.');
     const sql = [bootstrap, migration('20261102170000_manual_quote_options.sql'), placements,
-      migration('20261204010000_quote_document_intake.sql'), migration('20261204020000_quote_intake_lease_renewal.sql'), fixtures].join('\n');
+      migration('20261204010000_quote_document_intake.sql'), migration('20261204020000_quote_intake_lease_renewal.sql'),
+      migration('20261204150000_insurance_intake_review.sql'), fixtures].join('\n');
     const result = spawnSync('docker', ['exec', '-i', name, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres'],
       { input: sql, encoding: 'utf8', windowsHide: true });
     if (result.status !== 0) throw new Error(`Synthetic quote database verification failed:\n${result.stderr}`);

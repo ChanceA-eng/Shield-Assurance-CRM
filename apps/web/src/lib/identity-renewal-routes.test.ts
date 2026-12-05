@@ -89,6 +89,14 @@ describe('policy identity and placement', () => {
     expect(calls[0].path).toContain('/record_policy_placement_atomic');
     expect(calls[0].body).toMatchObject({ p_account_id: account, p_asset_ids: [assetId] });
   });
+  it('passes only validated reviewed coverage to atomic policy issuance', async () => {
+    const result = await issue(request({ ...policy, reviewed_details: { vehicles: 'Synthetic vehicle', coverage_limits: 'Liability $100,000' } }));
+    expect(result.status).toBe(201);
+    expect(calls[0].body).toMatchObject({ p_confirmation: { reviewed_details: { vehicles: 'Synthetic vehicle', coverage_limits: 'Liability $100,000' } } });
+    calls.length = 0;
+    expect((await issue(request({ ...policy, reviewed_details: { carrier: 'Wrong field' } }))).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
   it.each([[['invalid']], [[lead, lead]], [Array.from({ length: 101 }, () => lead)]])('rejects invalid or repeated insured assets before issuance', async (assetIds) => {
     const result = await issue(request({ ...policy, insured_asset_ids: assetIds }));
     expect(result.status).toBe(400);

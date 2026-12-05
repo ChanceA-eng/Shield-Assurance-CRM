@@ -64,7 +64,9 @@ async function handle(request: NextRequest, method: 'GET' | 'POST' | 'PATCH'): P
       return NextResponse.json(result.data, { status: 201 });
     }
     if (typeof body.expected_updated_at !== 'string') throw new WorkspaceError('The last-loaded quote version is required.', 400);
-    const { data, error } = await supabase.from('quote_options').update({ ...fields, updated_by: actor, updated_at: new Date().toISOString() })
+    const { data, error } = await supabase.from('quote_options').update({ ...fields,
+      ...(body.details !== undefined && !fields.details ? { details: {} } : {}),
+      updated_by: actor, updated_at: new Date().toISOString() })
       .eq('id', body.id).eq('client_id', scope.clientId).eq('updated_at', body.expected_updated_at).select('*').maybeSingle<QuoteOption>();
     if (error) throw databaseError(error);
     if (!data) throw new WorkspaceError('This quote changed or is no longer available. Refresh before saving; your draft is retained.', 409);

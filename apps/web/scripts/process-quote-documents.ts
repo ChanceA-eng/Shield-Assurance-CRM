@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
 import { ACCOUNT_DOCUMENT_BUCKET, storedLocation, type ClientFileRecord } from '../src/lib/account-documents';
 import { QuoteReadError, readQuoteSources, type QuoteReadErrorCode } from '../src/lib/quote-file-extraction';
-import { applyLocalQuoteExtraction, reconcileQuoteAccount } from '../src/lib/quote-intake-result';
+import { applyLocalQuoteExtraction, mergeLocalInsuranceFields, reconcileQuoteAccount } from '../src/lib/quote-intake-result';
 import { extractQuoteFieldsLocally, QuoteLocalAiError } from '../src/lib/quote-local-ai';
 
 const run = promisify(execFile);
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   heartbeatTimer.unref();
   const claim = await db.rpc('claim_quote_intake');
   if (claim.error) throw new Error('Quote queue is unavailable. Check the migration and worker configuration.');
-  const job = claim.data as { id: string; client_id: string; file_id: string; lease_id: string } | null;
+  const job = claim.data as { id: string; client_id: string; file_id: string; lease_id: string; purpose?: 'quote' | 'policy' } | null;
   if (!job) return;
   let leaseLost = false;
   let leaseRenewal: Promise<void> | null = null;
@@ -83,10 +83,15 @@ async function main(): Promise<void> {
     }
     result = await readQuoteSources(file.data.file_name, bytes);
     for (const source of result) {
-      applyLocalQuoteExtraction(source, await extractQuoteFieldsLocally(source.pages, async (input, init) => {
+      const ai = await extractQuoteFieldsLocally(source.pages, async (input, init) => {
         await renewLease();
         return fetch(input, init);
-      }));
+      }, job.purpose ?? 'quote');
+      if (job.purpose === 'policy') {
+        source.fields = mergeLocalInsuranceFields(source.fields, ai);
+        source.extraction_method = 'local_ai'; source.quote = null; source.quote_id = null;
+        source.warnings = source.warnings.filter((warning) => !warning.includes('quote'));
+      } else applyLocalQuoteExtraction(source, ai);
     }
     const account = await db.from('clients').select('full_name').eq('id', job.client_id).maybeSingle<{ full_name: string | null }>();
     if (account.error || !account.data) throw new QuoteReadError('storage_unavailable');

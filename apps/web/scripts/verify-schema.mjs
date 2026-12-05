@@ -33,7 +33,8 @@ const checks = [
   supabase.from('agent_email_attempts').select('email_formatting').limit(0),
   supabase.from('active_workspace_tasks').select('id,related_type,related_id,status').limit(0),
   supabase.from('workers_comp_evidence').select('id,lead_id,client_id,revision,evidence,updated_at,updated_by', { head: true }),
-  supabase.from('quote_intake_jobs').select('id,client_id,file_id,state,lease_id,result,error_code', { head: true }),
+  supabase.from('quote_intake_jobs').select('id,client_id,file_id,purpose,reviewed_sources,reviewed_records,state,lease_id,result,error_code', { head: true }),
+  supabase.from('quote_options').select('id,details', { head: true }),
   supabase.from('quote_intake_worker_status').select('id,seen_at', { head: true }),
   supabase.rpc('renew_quote_intake', { p_id: null, p_lease: null }),
   supabase.from('record_contact_preferences').select('lead_id,client_id,do_not_contact,reason,updated_at,updated_by', { head: true }),
@@ -216,6 +217,14 @@ for (const name of ['get_opportunity_context', 'get_opportunity_operations', 'op
 }
 const questionnaireContract = await supabase.rpc('public_opportunity_questionnaire', { p_hash: '0'.repeat(64), p_response: null, p_consent: false });
 if (questionnaireContract.error?.code !== 'P0002') throw new Error(`Questionnaire schema contract failed: ${questionnaireContract.error?.message ?? 'An unknown token was accepted.'}`);
+
+for (const [name, args, expected] of [
+  ['enqueue_insurance_intake', { p_account: null, p_lead: null, p_file: null, p_actor: null, p_purpose: 'invalid' }, '22023'],
+  ['mark_insurance_intake_reviewed', { p_account: null, p_job: null, p_index: -1, p_record: null }, '23514'],
+]) {
+  const result = await supabase.rpc(name, args);
+  if (result.error?.code !== expected) throw new Error(`Insurance intake schema contract failed (${name}).`);
+}
 
 const socialReviewContract = await supabase.rpc('team_can_review_social', { p_actor: null, p_action: 'submit' });
 if (socialReviewContract.error || socialReviewContract.data !== false) {

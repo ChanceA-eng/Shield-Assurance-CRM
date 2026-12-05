@@ -13,7 +13,7 @@ import { GET as getBriefing } from '../app/api/briefing/route';
 import { GET as getRecent } from '../app/api/recent/route';
 import { GET as getAttention, PATCH as acknowledgeAttention } from '../app/api/leads/attention/route';
 import { GET as getDirectory } from '../app/api/clients/directory/route';
-import { GET as getQuotes } from '../app/api/quote-options/route';
+import { GET as getQuotes, PATCH as updateQuote } from '../app/api/quote-options/route';
 import { GET as getAccountContext } from '../app/api/clients/[clientId]/context/route';
 import { GET as getInsuredAssets } from '../app/api/policies/insured-assets/route';
 import { GET as getPolicyHistory } from '../app/api/policies/history/route';
@@ -63,6 +63,21 @@ beforeEach(() => {
 
 describe('Workspace route contracts', () => {
   afterEach(() => vi.unstubAllEnvs());
+
+  it('preserves omitted quote details and permits explicit clearing', async () => {
+    respond = (url, _method, body) => url.pathname.endsWith('/clients')
+      ? json({ id: leadId, full_name: 'Synthetic account' })
+      : json({ ...body, id: itemId, client_id: leadId });
+    const body = { id: itemId, expected_updated_at: now, carrier: 'Example', line_of_business: 'Auto',
+      premium: 100, status: 'draft' };
+    const path = `/api/quote-options?record_type=client&record_id=${leadId}`;
+    expect((await updateQuote(request(path, 'PATCH', body))).status).toBe(200);
+    expect(calls.at(-1)?.body).not.toHaveProperty('details');
+    expect((await updateQuote(request(path, 'PATCH', { ...body, details: {} }))).status).toBe(200);
+    expect(calls.at(-1)?.body).toMatchObject({ details: {} });
+    expect((await updateQuote(request(path, 'PATCH', { ...body, details: { Vehicles: 'Synthetic car' } }))).status).toBe(200);
+    expect(calls.at(-1)?.body).toMatchObject({ details: { Vehicles: 'Synthetic car' } });
+  });
 
   it('limits personal task lists to the member’s unlinked tasks', async () => {
     vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'tasks.view': 'self' } } });

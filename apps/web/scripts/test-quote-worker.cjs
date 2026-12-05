@@ -15,7 +15,7 @@ const text = [
   'Line of Business: Homeowners', 'Total Quote Premium: $1,200',
 ].join('\n');
 
-async function runCase(scanner, directory, body, accountName) {
+async function runCase(scanner, directory, body, accountName, purpose = 'quote') {
   let finished;
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
@@ -32,11 +32,12 @@ async function runCase(scanner, directory, body, accountName) {
           candidate('line_of_business', 'Homeowners', 'Line of Business: Homeowners'),
           candidate('full_name', 'Synthetic LLC', 'Named Insured: Synthetic LLC'),
           candidate('premium', '1200', 'Total Quote Premium: $1,200'),
+          candidate('policy_number', 'SYN-1234', 'Policy Number: SYN-1234'),
       ].map(({ field, ...candidateValue }) => [field, candidateValue])) }) } });
         return;
       }
       if (url.pathname === '/rest/v1/quote_intake_worker_status') { response.writeHead(201); response.end(); return; }
-      if (url.pathname === '/rest/v1/rpc/claim_quote_intake') { json({ id: jobId, client_id: clientId, file_id: fileId, lease_id: leaseId }); return; }
+      if (url.pathname === '/rest/v1/rpc/claim_quote_intake') { json({ id: jobId, client_id: clientId, file_id: fileId, lease_id: leaseId, purpose }); return; }
       if (url.pathname === '/rest/v1/rpc/renew_quote_intake') { json(true); return; }
       if (url.pathname === '/rest/v1/client_files') { json([{
         id: fileId, client_id: clientId, file_name: 'synthetic.txt', status: 'stored', file_size: body.length,
@@ -97,6 +98,11 @@ async function main() {
     const blocked = await runCase(scanner, directory, Buffer.from('SYNTHETIC_BLOCK'), 'Synthetic LLC');
     assert.equal(blocked.p_error, 'unsafe');
     assert.equal(blocked.p_result, null);
+    const policy = await runCase(scanner, directory, Buffer.from(`${text}\nPolicy Number: SYN-1234`), 'Synthetic LLC', 'policy');
+    assert.equal(policy.p_error, null);
+    assert.equal(policy.p_result[0].quote, null);
+    assert.equal(policy.p_result[0].quote_id, null);
+    assert.equal(policy.p_result[0].fields.policy_number.values[0].value, 'SYN-1234');
     console.log('Private worker upload, scan, extraction, account matching and blocked-file behavior verified with synthetic data.');
   } finally { await rm(directory, { recursive: true, force: true }); }
 }

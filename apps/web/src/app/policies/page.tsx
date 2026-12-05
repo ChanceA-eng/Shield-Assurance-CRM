@@ -7,8 +7,11 @@ import { workspacePages } from '../../lib/workspace-fetch';
 import Link from 'next/link';
 import AccountPolicyIntake from '../../components/crm/AccountPolicyIntake';
 import PolicyCoverageEvidence from '../../components/crm/PolicyCoverageEvidence';
+import QuoteDocumentIntake from '../../components/crm/QuoteDocumentIntake';
 import NewAccountIntakeForm from '../../components/crm/NewAccountIntakeForm';
-import type { LocalIntakeDocument, ReviewedIntakeFields } from '../../lib/policy-document-intake';
+import { INTAKE_DETAIL_FIELDS, INTAKE_FIELDS, type IntakeField, type LocalIntakeDocument, type ReviewedIntakeFields } from '../../lib/policy-document-intake';
+import type { QuoteIntakeSource } from '../../lib/quote-intake-result';
+import { workspaceFetch } from '../../lib/workspace-fetch';
 import { saveReviewedIntakeDocuments } from '../../lib/account-document-client';
 import { policyConfirmation } from '../../lib/policy-confirmation';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
@@ -55,6 +58,18 @@ interface NewPolicyForm {
 }
 
 interface InsuredAssetChoice { id: string; title: string; asset_type: string; value: string | null; metadata: Record<string, unknown> }
+const policyIntakeProcessed = (): void => {};
+const policyDetailPrompts: Record<string, Partial<Record<typeof INTAKE_DETAIL_FIELDS[number], string>>> = {
+	Auto: { vehicles: 'Year, make, model and VIN for each vehicle', drivers: 'Listed drivers',
+		coverage_limits: 'Liability, medical payments, uninsured motorist and vehicle coverage limits',
+		deductibles: 'Collision and comprehensive deductibles for each vehicle', additional_details: 'Other coverage and conditions' },
+	Home: { properties: 'Property address and dwelling details',
+		coverage_limits: 'Coverage A-F and other property or liability limits',
+		deductibles: 'All perils, wind / hail and other deductibles', additional_details: 'Other coverage and conditions' },
+	Commercial: { properties: 'Insured locations and property',
+		coverage_limits: 'Liability, building, business property and business income limits',
+		deductibles: 'Deductibles for each coverage', additional_details: 'Business operations, exclusions and other conditions' },
+};
 
 export default function PoliciesPage(): JSX.Element {
 	if (useStaffWorkspace() !== 'full') return <Suspense fallback={null}><RestrictedPolicies /></Suspense>;
@@ -108,6 +123,9 @@ function PoliciesContent(): JSX.Element {
 	const [creatingAccount, setCreatingAccount] = useState(false);
 	const [intakeDocuments, setIntakeDocuments] = useState<LocalIntakeDocument[]>([]);
 	const [intakeFields, setIntakeFields] = useState<ReviewedIntakeFields>({});
+	const [policyReview, setPolicyReview] = useState<{ source: QuoteIntakeSource; fileId: string; jobId: string; index: number; accountId: string } | null>(null);
+	const [intakeMode, setIntakeMode] = useState<'upload' | 'manual' | null>(null);
+	const [reviewAttested, setReviewAttested] = useState(false);
 	const uploadedIntakeDocuments = useRef(new Map<string, string>());
 	const [uploadingEvidence, setUploadingEvidence] = useState(false);
 	const [isCreating, setIsCreating] = useState(false);
@@ -195,7 +213,7 @@ function PoliciesContent(): JSX.Element {
 				setRenewalTerms(payload.prior_policy_id ? { policyNumber: payload.prior_policy_number ?? 'Previous term',
 					expirationDate: payload.prior_expiration_date ?? '' } : null);
 				setRequestId(crypto.randomUUID());
-				setIntakeDocuments([]); setIntakeFields({}); uploadedIntakeDocuments.current.clear(); setCreatingAccount(false);
+				setIntakeDocuments([]); setIntakeFields({}); setPolicyReview(null); setIntakeMode(null); setReviewAttested(false); uploadedIntakeDocuments.current.clear(); setCreatingAccount(false);
 				setShowNewPolicy(true);
 			}).catch((failure: unknown) => {
 				if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Policy prefill failed.');
@@ -253,9 +271,14 @@ function PoliciesContent(): JSX.Element {
 			setError('Confirm carrier binding or issuance before saving this policy.');
 			return;
 		}
+		if (policyReview && (!reviewAttested || policyReview.accountId !== newPolicy.account_id)) {
+			setError('Review the original policy and confirm it belongs to the selected account.');
+			return;
+		}
 		setIsCreating(true);
 		setError(null);
 
+		let policySaved = false;
 		try {
 		if (intakeDocuments.length) await saveReviewedIntakeDocuments(newPolicy.account_id, intakeDocuments, intakeFields, uploadedIntakeDocuments.current);
 		const res = await fetch('/api/policies', {
@@ -265,6 +288,8 @@ function PoliciesContent(): JSX.Element {
 				...newPolicy,
 				insured_asset_ids: selectedInsuredAssetIds,
 				confirmation: policyConfirmation(confirmation),
+				reviewed_details: Object.fromEntries(INTAKE_DETAIL_FIELDS.flatMap((field) =>
+					intakeFields[field]?.trim() ? [[field, intakeFields[field]]] : [])),
 				request_id: requestId,
 				lead_id: newPolicy.lead_id || null,
 				policyNumber: newPolicy.policy_number,
@@ -278,10 +303,21 @@ function PoliciesContent(): JSX.Element {
 			return;
 		}
 
-		const saved = await res.json() as { warnings?: string[] };
+		const saved = await res.json() as { id: string; warnings?: string[] };
+		policySaved = true;
+		if (policyReview) {
+			await workspaceFetch(`/api/placement-documents?account_id=${newPolicy.account_id}&type=policy&id=${saved.id}`, {
+				method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: policyReview.fileId }),
+			});
+			await workspaceFetch(`/api/clients/${newPolicy.account_id}/quote-intake`, {
+				method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ action: 'reviewed', id: policyReview.jobId, source_index: policyReview.index, record_id: saved.id }),
+			});
+		}
 		setConfirmation({ confirmed_on: '', reference: '', file_id: '', attested: false });
 		setWarning(saved.warnings?.join(' ') || null);
 		setShowNewPolicy(false);
+		setPolicyReview(null); setIntakeMode(null); setReviewAttested(false);
 		setPolicyDirty(false);
 		setQuoteTerms(null);
 		setRenewalTerms(null);
@@ -312,7 +348,10 @@ function PoliciesContent(): JSX.Element {
 			if (!saved.warnings?.length) back();
 		} else await fetchPolicies();
 		} catch (failure) {
-			setError(failure instanceof Error ? failure.message : 'Policy save could not be confirmed. Retry this form; the issuance ID prevents duplicate creation.');
+			const detail = failure instanceof Error ? failure.message : 'The operation could not be confirmed.';
+			setError(policySaved
+				? `The policy was saved, but its document review could not be completed. ${detail} Retry without changing the saved policy details to finish without creating a duplicate.`
+				: `${detail} Retry this form; the issuance ID prevents duplicate creation.`);
 		} finally {
 			setIsCreating(false);
 		}
@@ -398,7 +437,7 @@ function PoliciesContent(): JSX.Element {
 					onClick={() => { setRequestId(crypto.randomUUID()); setWarning(null); setError(null);
 						setConfirmation({ confirmed_on: '', reference: '', file_id: '', attested: false });
 						setQuoteTerms(null); setRenewalTerms(null); setSelectedInsuredAssetIds([]);
-						setIntakeDocuments([]); setIntakeFields({}); uploadedIntakeDocuments.current.clear(); setCreatingAccount(false);
+						setIntakeDocuments([]); setIntakeFields({}); setPolicyReview(null); setIntakeMode(null); setReviewAttested(false); uploadedIntakeDocuments.current.clear(); setCreatingAccount(false);
 						setNewPolicy((previous) => ({ ...previous, carrier_confirmed: false, prior_policy_id: null, quote_id: null, quote_version: null, source: 'Policy Issuance' })); setShowNewPolicy(true); }}
 					className="rounded-lg border border-cui-primary-hover bg-cui-primary-strong px-3 py-2 text-sm font-semibold text-white hover:bg-cui-primary-hover"
 				>
@@ -492,11 +531,14 @@ function PoliciesContent(): JSX.Element {
 							setAccounts((previous) => [account, ...previous.filter((row) => row.id !== account.id)]);
 							setNewPolicy((previous) => ({ ...previous, account_id: account.id, insured_name: account.full_name,
 								phone: account.phone ?? '', email: account.email ?? '', address: account.address ?? '',
+								...(policyReview ? { carrier: '', policy_number: '', effective_date: '', renewal_date: '', premium: '', line_of_business: '' } : {}),
 								lead_id: '', carrier_confirmed: false, quote_id: null, quote_version: null,
 								prior_policy_id: null, source: 'Policy Issuance' }));
 							setAccountSearch(account.full_name); setRequestId(crypto.randomUUID());
 							setQuoteTerms(null); setRenewalTerms(null); setSelectedInsuredAssetIds([]);
 							setConfirmation({ confirmed_on: '', reference: '', file_id: '', attested: false });
+							setPolicyReview(null); setIntakeMode(null); setIntakeFields({}); setIntakeDocuments([]); setReviewAttested(false);
+							uploadedIntakeDocuments.current.clear();
 							setCreatingAccount(false);
 						}} />
 					</> : <>
@@ -519,9 +561,13 @@ function PoliciesContent(): JSX.Element {
 							</label>
 							<select required aria-label="Account" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={newPolicy.account_id} onChange={(e) => {
 								const account = accounts.find((row) => row.id === e.target.value);
-								setNewPolicy((prev) => ({ ...prev, account_id: e.target.value, lead_id: '', insured_name: account?.full_name ?? prev.insured_name, carrier_confirmed: false, quote_id: null, quote_version: null, prior_policy_id: null, source: 'Policy Issuance' }));
+								setNewPolicy((prev) => ({ ...prev, account_id: e.target.value, lead_id: '', insured_name: account?.full_name ?? '',
+									phone: account?.phone ?? '', email: account?.email ?? '',
+									...(policyReview ? { address: '', carrier: '', policy_number: '', effective_date: '', renewal_date: '', premium: '', line_of_business: '' } : {}),
+									carrier_confirmed: false, quote_id: null, quote_version: null, prior_policy_id: null, source: 'Policy Issuance' }));
 								setRequestId(crypto.randomUUID()); setQuoteTerms(null); setRenewalTerms(null); setSelectedInsuredAssetIds([]);
 								setConfirmation({ confirmed_on: '', reference: '', file_id: '', attested: false });
+								setPolicyReview(null); setIntakeMode(null); setReviewAttested(false); setIntakeFields({}); setIntakeDocuments([]); uploadedIntakeDocuments.current.clear();
 							}}>
 								<option value="">Select existing account</option>
 								{newPolicy.account_id && !accounts.some((row) => row.id === newPolicy.account_id) ? <option value={newPolicy.account_id}>Selected account ({newPolicy.account_id})</option> : null}
@@ -531,6 +577,50 @@ function PoliciesContent(): JSX.Element {
 								disabled={Boolean(newPolicy.quote_id || newPolicy.prior_policy_id)}
 								onClick={() => setCreatingAccount(true)}>Create a new account here</button>
 							<p className="text-xs text-cui-muted">Choose an existing account to avoid duplicates. Contact fields below belong only to this policy.</p>
+							{newPolicy.account_id && !intakeMode ? <fieldset className="rounded border border-cui-border p-3">
+								<legend className="px-1 text-sm font-semibold">Add policy</legend>
+								<div className="flex flex-wrap gap-2">
+									<button type="button" className="crm-button crm-button-primary" onClick={() => setIntakeMode('upload')}>Upload a policy</button>
+									<button type="button" className="crm-button" onClick={() => setIntakeMode('manual')}>Enter manually</button>
+								</div>
+							</fieldset> : null}
+							{intakeMode ? <button type="button" className="text-xs font-semibold text-cui-primary underline" onClick={() => {
+								if (!confirmDiscard()) return;
+								setIntakeMode(null); setPolicyReview(null); setIntakeFields({}); setReviewAttested(false);
+								setConfirmation({ confirmed_on: '', reference: '', file_id: '', attested: false });
+								if (policyReview) setNewPolicy((previous) => ({ ...previous, carrier: '', policy_number: '', effective_date: '',
+									renewal_date: '', premium: '', line_of_business: '', address: '', carrier_confirmed: false }));
+							}}>Choose another entry method</button> : null}
+							{newPolicy.account_id && intakeMode === 'upload' && !policyReview ? <div className="rounded border border-cui-border p-3">
+								<QuoteDocumentIntake key={newPolicy.account_id} accountId={newPolicy.account_id}
+									target={{ type: 'client', id: newPolicy.account_id }} purpose="policy" formOpen={false}
+									onProcessed={policyIntakeProcessed} onUseSource={(source, fileId, jobId, index) => {
+										const fields: ReviewedIntakeFields = {};
+										for (const [field, candidate] of Object.entries(source.fields) as Array<[IntakeField, NonNullable<typeof source.fields[IntakeField]>]>) {
+											if (candidate.state === 'found') fields[field] = [...new Set(candidate.values.map((entry) => entry.value))].join('\n');
+										}
+										setIntakeFields(fields); setPolicyReview({ source, fileId, jobId, index, accountId: newPolicy.account_id }); setReviewAttested(false);
+										setNewPolicy((previous) => ({ ...previous, insured_name: fields.full_name ?? previous.insured_name,
+											address: fields.address ?? previous.address, carrier: fields.carrier ?? previous.carrier,
+											policy_number: fields.policy_number ?? previous.policy_number, effective_date: fields.effective_date ?? previous.effective_date,
+											renewal_date: fields.expiration_date ?? previous.renewal_date, premium: fields.premium ?? previous.premium,
+											line_of_business: fields.line_of_business ?? previous.line_of_business, carrier_confirmed: false }));
+										setConfirmation((previous) => ({ ...previous, file_id: fileId, attested: false }));
+									}} />
+							</div> : null}
+							{policyReview ? <fieldset className="space-y-2 rounded border border-cui-border p-3">
+								<legend className="px-1 text-sm font-semibold">Review extracted policy</legend>
+								{policyReview.source.warnings.map((message, index) => <p key={index} className="text-xs text-cui-warning">{message}</p>)}
+								<details><summary className="cursor-pointer text-xs font-semibold text-cui-primary">Source evidence</summary>
+									{policyReview.source.pages.map((page, index) => <details key={index} className="mt-2 text-xs">
+										<summary className="cursor-pointer">Page {page.page}</summary>
+										<pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words">{page.text}</pre>
+									</details>)}
+								</details>
+								<label className="flex items-start gap-2 text-xs"><input type="checkbox" required checked={reviewAttested}
+									onChange={(event) => setReviewAttested(event.target.checked)} />I checked these details against the original policy.</label>
+							</fieldset> : null}
+							{intakeMode && (intakeMode === 'manual' || policyReview) ? <>
 							{intakeDocuments.length ? <button type="button" disabled={!newPolicy.account_id || uploadingEvidence}
 								className="text-xs font-semibold text-cui-primary underline disabled:opacity-50" onClick={() => {
 									void (async () => {
@@ -580,6 +670,21 @@ function PoliciesContent(): JSX.Element {
 								<option value="Life">Life</option>
 								<option value="Commercial">Commercial</option>
 							</select>
+							<fieldset className="space-y-2 rounded border border-cui-border p-3">
+								<legend className="px-1 text-sm font-semibold">Coverage and insured property</legend>
+								{(() => {
+									const line = newPolicy.line_of_business;
+									const kind = /commercial/i.test(line) ? 'Commercial' : /auto/i.test(line) ? 'Auto' : /home/i.test(line) ? 'Home' : '';
+									const prompts = policyDetailPrompts[kind];
+									return INTAKE_DETAIL_FIELDS.filter((field) => !prompts || field in prompts || Boolean(intakeFields[field])).map((field) =>
+										<label key={field} className="block text-xs font-semibold">{INTAKE_FIELDS[field]}
+											<textarea className="crm-input mt-1 font-normal" rows={2} placeholder={prompts?.[field]}
+												value={intakeFields[field] ?? ''} onChange={(event) => {
+													setIntakeFields((previous) => ({ ...previous, [field]: event.target.value })); setReviewAttested(false);
+												}} />
+										</label>);
+								})()}
+							</fieldset>
 							<input required type="number" min="0" step="0.01" placeholder="Premium" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={newPolicy.premium} onChange={(e) => setNewPolicy((prev) => ({ ...prev, premium: e.target.value }))} />
 							<input name="policyNumber" required type="text" placeholder="Policy Number" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={newPolicy.policy_number} onChange={(e) => setNewPolicy((prev) => ({ ...prev, policy_number: e.target.value }))} />
 							<input required aria-label="Effective date" type="date" className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm" value={newPolicy.effective_date} onChange={(e) => setNewPolicy((prev) => ({ ...prev, effective_date: e.target.value }))} />
@@ -602,6 +707,8 @@ function PoliciesContent(): JSX.Element {
 							<button type="button" onClick={() => { if (recordMode) { back(); return; } if (confirmDiscard()) { setShowNewPolicy(false); setPolicyDirty(false); } }} className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border">
 								Cancel
 							</button>
+							</> : <button type="button" onClick={() => { if (recordMode) { back(); return; } if (confirmDiscard()) { setShowNewPolicy(false); setPolicyDirty(false); } }}
+								className="w-full rounded-lg bg-cui-body px-3 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border">Cancel</button>}
 							</fieldset>
 						</form>
 					</>}

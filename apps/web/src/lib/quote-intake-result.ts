@@ -1,6 +1,6 @@
 import { extractQuoteFields, type QuoteExtraction } from './quote-document-intake';
 import { quoteFields, type QuoteFields } from './quote-options';
-import type { IntakeField, IntakePage } from './policy-document-intake';
+import { INTAKE_DETAIL_FIELDS, type IntakeField, type IntakePage } from './policy-document-intake';
 
 export interface QuoteIntakeSource {
   source_name: string;
@@ -41,6 +41,8 @@ export interface QuoteIntakeJob {
   created_at: string;
   updated_at: string;
   file: { file_name: string } | null;
+  purpose?: 'quote' | 'policy';
+  reviewed_sources?: number[];
 }
 
 export function makeQuoteIntakeSource(sourceName: string, pages: IntakePage[], warnings: string[] = []): QuoteIntakeSource {
@@ -59,8 +61,25 @@ export function quoteIntakeNotes(fields: QuoteExtraction): string {
   }).join('\n\n');
 }
 
+export function mergeLocalInsuranceFields(existing: QuoteExtraction, ai: QuoteExtraction): QuoteExtraction {
+  const merged: QuoteExtraction = { ...existing, ...ai };
+  for (const field of INTAKE_DETAIL_FIELDS) {
+    if (field === 'additional_details' || !existing[field] || !ai[field]) continue;
+    const values = [...existing[field].values];
+    for (const candidate of ai[field].values) {
+      const normalize = (value: string): string => value.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!values.some((entry) => entry.page === candidate.page
+        && (normalize(entry.excerpt) === normalize(candidate.excerpt) || normalize(entry.value) === normalize(candidate.value)))) {
+        values.push(candidate);
+      }
+    }
+    merged[field] = { state: 'found', values };
+  }
+  return merged;
+}
+
 export function applyLocalQuoteExtraction(source: QuoteIntakeSource, fields: QuoteExtraction): void {
-  source.fields = { ...source.fields, ...fields };
+  source.fields = mergeLocalInsuranceFields(source.fields, fields);
   source.extraction_method = 'local_ai';
   source.warnings = source.warnings.filter((warning) => !extractionWarnings.includes(warning));
   source.quote_id = null;

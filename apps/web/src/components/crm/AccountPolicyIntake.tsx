@@ -34,11 +34,11 @@ export default function AccountPolicyIntake({ intent, children, onReviewed, disa
     <section role="dialog" aria-modal="true" aria-label={title}
       className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded border border-cui-border bg-white p-4 shadow-xl">
       <h2 className="mb-3 text-lg font-bold text-cui-text">{title}</h2>
-      <PolicyDocumentIntake disabled={disabled || saving} onProcessingChange={setProcessing} onSourcesChanged={() => {
+      {intent === 'account' ? <PolicyDocumentIntake disabled={disabled || saving} onProcessingChange={setProcessing} onSourcesChanged={() => {
         setFields({}); setDocuments([]); onReviewed?.({}, []);
       }} onReviewed={(values, files) => {
         setFields(values); setDocuments(files); onReviewed?.(values, files);
-      }} />
+      }} /> : null}
       <IntakeContext.Provider value={{ fields, documents, setSaving, uploadedDocuments: uploadedDocuments ?? localUploads.current }}>
         <fieldset disabled={disabled || saving || processing} className="min-w-0">{children}</fieldset>
       </IntakeContext.Provider>

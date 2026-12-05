@@ -1,5 +1,27 @@
 # Vercel Deployment Checklist
 
+## Private quote and policy review
+
+Apply `20261204150000_insurance_intake_review.sql` after the quote intake and
+lease-renewal migrations. Verify the hosted schema before deploying the matching
+web application and private worker. Do not replay unrelated migration-history
+gaps. Keep the worker stopped while updating its code and the database, and
+restart it only after the web release is ready.
+
+Uploads remain in private account Documents. The local worker scans and reads
+quote and policy files using the loopback-only Ollama endpoint; customer
+documents are not sent to hosted AI services. Completed extractions must be
+reviewed against the source in the popup before a record is saved. Recording
+an issued policy still requires carrier confirmation. Reviewed or manually
+entered coverage is saved atomically with the policy confirmation for that
+term; older policies can use their linked document snapshots. Manual quote
+coverage details are stored separately from agent notes.
+Existing automatically created quote drafts remain available for review.
+
+Validate the pipeline with synthetic data; model output can omit or misread
+fields, so source verification remains necessary. The worker must be running
+on the private Windows host with its scanner and local model available.
+
 ## Rich email workspace
 
 Hosted schema preparation on November 19, 2026 applied eight reviewed

@@ -6,7 +6,7 @@ const MAX_CHUNKS = 10;
 const MAX_CHUNK_CHARS = 14000;
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:11434/api/chat';
 const quoteFields = [
-  'carrier', 'line_of_business', 'full_name', 'address', 'effective_date',
+  'carrier', 'line_of_business', 'full_name', 'address', 'policy_number', 'effective_date',
   'expiration_date', 'premium', 'coverage_limits', 'deductibles', 'vehicles',
   'drivers', 'properties', 'additional_details',
 ] as const satisfies readonly IntakeField[];
@@ -141,11 +141,15 @@ function parseCandidates(content: string, pages: IntakePage[], allowedFields: re
     const sourceNumbers = new Set(numericTokens(sourceEvidence));
     const candidateNumbers = numericTokens(value);
     const hasSourcePremium = /\$\s*\d[\d,]*(?:\.\d{1,2})?/.test(sourceEvidence);
-    if (field !== 'premium' && candidateNumbers.some((number) => !sourceNumbers.has(number))) continue;
+    let groundedValue = value.trim();
+    if (field !== 'premium' && candidateNumbers.some((number) => !sourceNumbers.has(number))) {
+      if (!['coverage_limits', 'deductibles'].includes(field) || !candidateNumbers.some((number) => sourceNumbers.has(number))) continue;
+      groundedValue = sourceEvidence;
+    }
     if (field === 'premium' && !hasSourcePremium && candidateNumbers.some((number) => !sourceNumbers.has(number))) continue;
     const candidatesForValue = normalizeCandidateValues(
       field,
-      field === 'additional_details' ? sourceEvidence : value.trim(),
+      field === 'additional_details' ? sourceEvidence : groundedValue,
       page.page,
       sourceEvidence,
     );
@@ -225,6 +229,7 @@ function localEndpoint(): string {
 export async function extractQuoteFieldsLocally(
   pages: IntakePage[],
   fetcher: typeof fetch = fetch,
+  purpose: 'quote' | 'policy' = 'quote',
 ): Promise<QuoteExtraction> {
   const chunks = pageChunks(pages.filter((page) => page.text.trim()));
   if (!chunks.length) throw new QuoteLocalAiError('processing_failed', 'There is no readable quote text for the local AI.');
@@ -235,7 +240,12 @@ export async function extractQuoteFieldsLocally(
   const output: QuoteExtraction = {};
   const endpoint = localEndpoint();
   for (const chunk of chunks) {
-    for (const pass of extractionPasses) {
+    const passes = purpose === 'policy' ? [
+      { ...extractionPasses[0], fields: [...extractionPasses[0].fields, 'policy_number' as const],
+        prompt: `${extractionPasses[0].prompt.replaceAll('quote', 'policy')} policy_number: the issued policy number exactly as shown, not a quote or application number.` },
+      { ...extractionPasses[1], prompt: extractionPasses[1].prompt.replaceAll('quote', 'policy') },
+    ] : extractionPasses;
+    for (const pass of passes) {
       const response = await fetcher(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

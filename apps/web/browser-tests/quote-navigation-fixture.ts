@@ -1,6 +1,6 @@
 export function useWorkspaceNavigation() {
-  return { navigate: () => undefined };
+  return { navigate: () => undefined, back: () => undefined };
 }
 export function useUnsavedChanges() {
-  return { confirmDiscard: () => true };
+  return { confirmDiscard: () => true, markSaved: () => undefined };
 }

@@ -39,9 +39,11 @@ async function handle(request: NextRequest, context: { params: Promise<{ clientI
       }
       const page = Number(request.nextUrl.searchParams.get('page') ?? 0);
       if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw new WorkspaceError('Invalid quote document page.', 400);
+      const purpose = request.nextUrl.searchParams.get('purpose') ?? 'quote';
+      if (purpose !== 'quote' && purpose !== 'policy') throw new WorkspaceError('Choose a valid document type.', 400);
       const result = await db.from('quote_intake_jobs')
-        .select('id,client_id,lead_id,file_id,state,attempts,result,error_code,created_at,updated_at,file:client_files!quote_intake_jobs_file_id_fkey(file_name)')
-        .eq('client_id', clientId).order('created_at', { ascending: false }).order('id')
+        .select('id,client_id,lead_id,file_id,purpose,reviewed_sources,state,attempts,result,error_code,created_at,updated_at,file:client_files!quote_intake_jobs_file_id_fkey(file_name)')
+        .eq('client_id', clientId).eq('purpose', purpose).order('created_at', { ascending: false }).order('id')
         .range(page * 100, page * 100 + 99);
       if (result.error) throw unavailable();
       return NextResponse.json(result.data ?? [], { headers: { 'Cache-Control': 'private, no-store' } });
@@ -56,6 +58,18 @@ async function handle(request: NextRequest, context: { params: Promise<{ clientI
     if (denied) return denied;
     const body = await workspaceBody(request);
     if (method === 'PATCH') {
+      if (body.action === 'reviewed') {
+        if (!isUuid(body.id) || !isUuid(body.record_id) || typeof body.source_index !== 'number'
+          || !Number.isSafeInteger(body.source_index) || body.source_index < 0) throw new WorkspaceError('Select a valid reviewed document.', 400);
+        const marked = await db.rpc('mark_insurance_intake_reviewed', {
+          p_account: clientId, p_job: body.id, p_index: body.source_index, p_record: body.record_id,
+        });
+        if (marked.error?.code === '23505') {
+          throw new WorkspaceError('This document source was already reviewed for another record. Check the saved records before continuing.', 409);
+        }
+        if (marked.error || marked.data !== true) throw new WorkspaceError('The record was saved, but document review could not be completed. Retry.', 409);
+        return NextResponse.json({ reviewed: true });
+      }
       if (!isUuid(body.id)) throw new WorkspaceError('Select a quote document to retry.', 400);
       const result = await db.from('quote_intake_jobs').update({ state: 'queued', attempts: 0, error_code: null, updated_at: new Date().toISOString() })
         .eq('id', body.id).eq('client_id', clientId).eq('state', 'failed').select('id').maybeSingle();
@@ -69,8 +83,10 @@ async function handle(request: NextRequest, context: { params: Promise<{ clientI
     if (file.error) throw unavailable();
     if (!file.data || file.data.status !== 'stored' || !storedLocation(file.data)) throw new WorkspaceError('Choose a stored document on this account.', 404);
     if (!extensions.test(file.data.file_name)) throw new WorkspaceError('Use a PDF, PNG, JPEG, WebP, DOCX, XLSX, XLS, CSV, TXT, EML or MSG file.', 415);
-    const result = await db.rpc('enqueue_quote_intake', {
-      p_account: clientId, p_lead: body.lead_id ?? null, p_file: body.file_id, p_actor: apiActorName(session.user),
+    const purpose = body.purpose ?? 'quote';
+    if (purpose !== 'quote' && purpose !== 'policy') throw new WorkspaceError('Choose a valid document type.', 400);
+    const result = await db.rpc('enqueue_insurance_intake', {
+      p_account: clientId, p_lead: body.lead_id ?? null, p_file: body.file_id, p_actor: apiActorName(session.user), p_purpose: purpose,
     });
     if (result.error) {
       if (result.error.code === '23514') throw new WorkspaceError('The document or linked lead is no longer available on this account.', 409);

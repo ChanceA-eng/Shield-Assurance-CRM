@@ -1,11 +1,13 @@
 import { isRecord, isUuid } from './workspace-validation';
 import { arizonaDateTimeInput } from './arizona-time';
+import type { ReviewedIntakeFields } from './policy-document-intake';
 
 export interface PolicyConfirmation {
   confirmed_on: string;
   reference: string;
   file_id: string | null;
   attested: true;
+  reviewed_details?: ReviewedIntakeFields;
 }
 
 export function policyConfirmation(value: unknown): PolicyConfirmation {

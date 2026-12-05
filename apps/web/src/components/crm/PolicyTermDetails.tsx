@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isRecord } from '../../lib/workspace-validation';
-import PlacementDocuments from './PlacementDocuments';
 import PolicyTermHistory from './PolicyTermHistory';
-import { downloadAccountDocument } from '../../lib/account-document-client';
+import { INTAKE_FIELDS, INTAKE_DETAIL_FIELDS, type ReviewedIntakeFields } from '../../lib/policy-document-intake';
+import { workspacePages } from '../../lib/workspace-fetch';
 
 function text(record: Record<string, unknown>, key: string): string | null {
   const value = record[key];
@@ -31,7 +31,44 @@ function priorTerm(record: Record<string, unknown>, clientId: string): JSX.Eleme
 }
 
 export default function PolicyTermDetails({ record, clientId }: { record: Record<string, unknown>; clientId: string }): JSX.Element {
-  const [downloadError, setDownloadError] = useState('');
+  const [coverage, setCoverage] = useState<ReviewedIntakeFields | null>(null);
+  const [coverageError, setCoverageError] = useState('');
+  const evidence = isRecord(record.confirmation_evidence) ? record.confirmation_evidence : null;
+  const confirmation = evidence && isRecord(evidence.confirmation) ? evidence.confirmation : null;
+  const policyId = typeof record.id === 'string' ? record.id : '';
+  useEffect(() => {
+    let active = true;
+    setCoverage(null); setCoverageError('');
+    if (confirmation && isRecord(confirmation.reviewed_details)) {
+      const reviewed: ReviewedIntakeFields = {};
+      for (const field of INTAKE_DETAIL_FIELDS) {
+        const value = confirmation.reviewed_details[field];
+        if (typeof value === 'string' && value.trim()) reviewed[field] = value;
+      }
+      setCoverage(reviewed);
+      return () => { active = false; };
+    }
+    if (policyId) {
+      void workspacePages<{ file_snapshot: unknown }>(`/api/placement-documents?account_id=${clientId}&type=policy&id=${policyId}`, 100, 'page')
+      .then((links) => {
+        const snapshots = links.map((link) => link.file_snapshot);
+        if (confirmation && isRecord(confirmation.file_snapshot)) snapshots.push(confirmation.file_snapshot);
+        const reviewed = snapshots.flatMap((snapshot) => {
+          if (!isRecord(snapshot) || !isRecord(snapshot.metadata) || !isRecord(snapshot.metadata.intake_review)) return [];
+          return [snapshot.metadata.intake_review];
+        });
+        const combined: ReviewedIntakeFields = {};
+        for (const field of INTAKE_DETAIL_FIELDS) {
+          const values = [...new Set(reviewed.map((review) => review[field]).filter((value): value is string => typeof value === 'string' && Boolean(value.trim())))];
+          if (values.length) combined[field] = values.join('\n');
+        }
+        if (active) setCoverage(combined);
+      }).catch((failure: unknown) => {
+        if (active) setCoverageError(failure instanceof Error ? failure.message : 'Reviewed coverage could not be loaded.');
+      });
+    }
+    return () => { active = false; };
+  }, [clientId, confirmation, policyId]);
   const premium = typeof record.premium === 'number' || typeof record.premium === 'string' ? Number(record.premium) : Number.NaN;
   const amount = Number.isFinite(premium)
     ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(premium)
@@ -47,12 +84,9 @@ export default function PolicyTermDetails({ record, clientId }: { record: Record
     ['Renewal date', date(text(record, 'renewal_date'))],
     ['Expiration date', date(text(record, 'expiration_date'))],
     ['Billing type', text(record, 'billing_type') ?? 'Not recorded'],
-    ['Recorded source', text(record, 'source') ?? 'Not recorded'],
   ];
   const schedule = Array.isArray(record.insured_asset_schedule) ? record.insured_asset_schedule
     .filter(isRecord) : [];
-  const evidence = isRecord(record.confirmation_evidence) ? record.confirmation_evidence : null;
-  const confirmation = evidence && isRecord(evidence.confirmation) ? evidence.confirmation : null;
   const nextTerms = Array.isArray(record.related_next_terms) ? record.related_next_terms.filter(isRecord) : [];
   return <section aria-label="Policy term details" className="mb-4 rounded-lg border border-cui-border bg-cui-body/40 p-4">
     <h3 className="mb-3 text-sm font-semibold text-cui-text">Policy term</h3>
@@ -73,21 +107,16 @@ export default function PolicyTermDetails({ record, clientId }: { record: Record
         ? <div className="sm:col-span-2"><dt className="text-xs font-semibold text-cui-muted">Previous policy term</dt>
           <dd className="text-sm text-cui-muted">The linked term is not available on this account.</dd></div> : null}
     </dl>
-    <section aria-label="Carrier confirmation evidence" className="mt-4 border-t border-cui-border pt-3">
-      <h4 className="text-sm font-semibold">Carrier confirmation evidence</h4>
-      {confirmation ? <div className="mt-2 text-sm">
-        <p>Carrier confirmation date: {text(confirmation, 'confirmed_on')}</p>
-        {text(confirmation, 'reference') ? <p>Carrier reference: {text(confirmation, 'reference')}</p> : null}
-        {text(confirmation, 'file_id') ? <p><button type="button" className="font-semibold text-cui-primary underline" onClick={() => {
-          setDownloadError('');
-          void downloadAccountDocument({ file_name: 'Carrier confirmation document',
-            download_url: `/api/clients/${clientId}/files/${text(confirmation, 'file_id')}/download` })
-            .then((result) => { if (!result.ok) setDownloadError(result.message); });
-        }}>Download carrier confirmation document</button></p> : null}
-        {downloadError ? <p role="alert" className="mt-1 text-xs text-cui-danger">{downloadError}</p> : null}
-        <p className="mt-1 text-xs text-cui-muted">Recorded by {text(evidence ?? {}, 'recorded_by')} on {text(evidence ?? {}, 'recorded_at')}.</p>
-      </div> : <p className="mt-2 text-sm text-cui-muted">No structured carrier confirmation evidence was recorded for this legacy term.</p>}
-    </section>
+    {coverageError ? <p role="alert" className="mt-3 text-sm text-cui-danger">{coverageError}</p> : null}
+    {coverage && INTAKE_DETAIL_FIELDS.some((field) => coverage[field]) ? <section aria-label="Reviewed coverage details" className="mt-4 border-t border-cui-border pt-3">
+      <h4 className="text-sm font-semibold">Coverage and insured property</h4>
+      <dl className="mt-2 grid gap-3 text-sm sm:grid-cols-2">
+        {INTAKE_DETAIL_FIELDS.map((field) => coverage[field] ? <div key={field}>
+          <dt className="text-xs font-semibold text-cui-muted">{INTAKE_FIELDS[field]}</dt>
+          <dd className="whitespace-pre-wrap break-words">{coverage[field]}</dd>
+        </div> : null)}
+      </dl>
+    </section> : null}
     {nextTerms.length ? <section aria-label="Recorded successor terms" className="mt-3">
       <h4 className="text-sm font-semibold">Recorded successor terms</h4>
       <ul className="mt-2 space-y-1 text-sm">{nextTerms.map((term) => <li key={String(term.id)}><Link className="text-cui-primary underline"
@@ -113,10 +142,9 @@ export default function PolicyTermDetails({ record, clientId }: { record: Record
         })}
       </ul>}
     </section>
-    <PlacementDocuments key={`documents:${clientId}:${String(record.id)}`} accountId={clientId} type="policy" recordId={String(record.id)} />
     <PolicyTermHistory key={`history:${clientId}:${String(record.id)}`} accountId={clientId} policyId={String(record.id)} />
     <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-cui-primary">
-      <Link href={`/clients/${clientId}?tab=files`}>Account documents</Link>
+      <Link href={`/clients/${clientId}?tab=files&placement_type=policy&placement_id=${encodeURIComponent(String(record.id))}`}>Account documents</Link>
       <Link href={`/clients/${clientId}?tab=tasks`}>Account tasks</Link>
       <Link href={`/clients/${clientId}?tab=policies`}>Account policies and servicing</Link>
     </div>
