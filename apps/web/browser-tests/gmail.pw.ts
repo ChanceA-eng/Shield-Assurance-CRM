@@ -1,6 +1,58 @@
 import { ownerTest, expect, leadId } from './workspace-fixtures';
 
 const replyId = '168413e9-a6a4-4dff-a8bf-8f8df83dace6';
+ownerTest('private Gmail reads formatted conversations and keeps linking explicit on mobile', async ({ page, settingsOwner }) => {
+  void settingsOwner;
+  const shared: unknown[] = [];
+  let imageRequests = 0;
+  await page.route('https://images.example.invalid/**', (route) => {
+    imageRequests++;
+    return route.fulfill({ contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64') });
+  });
+  await page.route('**/api/gmail/private**', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'POST') {
+      shared.push(route.request().postDataJSON());
+      return route.fulfill({ json: { linked: 2 } });
+    }
+    if (url.searchParams.has('contacts')) return route.fulfill({ json: { contacts: [{ kind: 'lead', id: leadId, name: 'Taylor Client', email: 'client@example.invalid' }] } });
+    if (url.searchParams.has('thread')) return route.fulfill({ json: { messages: [
+      { id: 'm1', from: 'Old Sender', to: 'agent@example.invalid', date: '2026-10-01T12:00:00Z', text: 'Old message', html: '', attachments: [] },
+      { id: 'm2', from: 'New Sender', to: 'agent@example.invalid', date: '2026-10-02T12:00:00Z', text: 'Plain message',
+        html: '<p>Hello <b>formatted</b></p><img src="https://images.example.invalid/tracker.gif" alt="Logo">',
+        attachments: [{ name: 'policy.pdf' }] },
+    ] } });
+    return route.fulfill({ json: { email: 'agent@example.invalid', sharedSync: false, nextPageToken: null,
+      threads: [{ id: 't1', from: 'New Sender', subject: 'Policy update', date: '2026-10-02T12:00:00Z', snippet: 'Quick update', unread: true, isContact: true }] } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/communication', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('tab', { name: 'My Gmail' }).click();
+  const inbox = page.getByRole('region', { name: 'Private Gmail inbox' });
+  await expect(inbox.getByText('Quick update')).toBeVisible();
+  await inbox.getByRole('button', { name: /New Sender/ }).click();
+  await expect(inbox.locator('details').nth(0)).not.toHaveAttribute('open');
+  await expect(inbox.locator('details').nth(1)).toHaveAttribute('open');
+  await expect(inbox.frameLocator('iframe').getByText('formatted')).toBeVisible();
+  expect(imageRequests).toBe(0);
+  await inbox.getByRole('button', { name: /Show external images/ }).click();
+  await expect.poll(() => imageRequests).toBe(1);
+  await inbox.getByRole('button', { name: 'Show plain text' }).click();
+  await expect(inbox.getByText('Plain message')).toBeVisible();
+  await expect(inbox.getByText(/policy.pdf/)).toBeVisible();
+  await inbox.getByRole('button', { name: 'Link to record' }).click();
+  await inbox.getByLabel('Find a lead or account').fill('Taylor');
+  await inbox.getByRole('button', { name: 'Find', exact: true }).click();
+  await inbox.getByLabel('Record to link').selectOption(`lead:${leadId}`);
+  page.once('dialog', (dialog) => dialog.accept());
+  await inbox.getByRole('button', { name: 'Link to record', exact: true }).last().click();
+  await expect(inbox.getByRole('status')).toContainText('2 message(s) linked');
+  expect(shared).toMatchObject([{ thread: 't1', type: 'lead', record: leadId, confirmShare: true }]);
+  await inbox.getByRole('button', { name: 'Back' }).click();
+  await expect(inbox.getByText('Quick update')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 ownerTest('Gmail reply shows own sender, safe imported content and retries with the same send ID', async ({ page, settingsOwner }) => {
   void settingsOwner;
   const requests: Array<Record<string, unknown>> = [];

@@ -37,6 +37,9 @@ export function gmailMessages(value: unknown): GmailMessage[] {
       typeof message.internalDate !== 'string' || !Number.isFinite(Number(message.internalDate)) || !isRecord(message.payload)) {
       throw new WorkspaceError('Gmail returned an invalid message.', 503);
     }
+    if (message.labelIds !== undefined && (!Array.isArray(message.labelIds) || message.labelIds.some((label: unknown) => typeof label !== 'string'))) {
+      throw new WorkspaceError('Gmail returned invalid message labels.', 503);
+    }
     // Validate recursive parts before consuming untrusted provider fields.
     function part(raw: Record<string, unknown>): GmailPart {
       if (raw.mimeType !== undefined && typeof raw.mimeType !== 'string' || raw.filename !== undefined && typeof raw.filename !== 'string') throw new WorkspaceError('Invalid Gmail MIME type.', 503);
@@ -52,7 +55,7 @@ export function gmailMessages(value: unknown): GmailMessage[] {
       if (body.data !== undefined && typeof body.data !== 'string' || body.size !== undefined && typeof body.size !== 'number') throw new WorkspaceError('Invalid Gmail MIME body.', 503);
       return { mimeType: raw.mimeType, filename: raw.filename, headers, parts: children, body: { data: body.data, size: body.size } };
     }
-    return { id: message.id, threadId: message.threadId, internalDate: message.internalDate, payload: part(message.payload) };
+    return { id: message.id, threadId: message.threadId, internalDate: message.internalDate, labelIds: message.labelIds, payload: part(message.payload) };
   });
 }
 async function renewSync(db: SupabaseClient, connection: SyncConnection): Promise<void> {
@@ -61,7 +64,9 @@ async function renewSync(db: SupabaseClient, connection: SyncConnection): Promis
   if (!renewed.data) throw new WorkspaceError('Gmail synchronization lease expired; retry safely.', 409);
 }
 
-export function gmailContent(part: GmailPart): { text: string; attachments: Array<{ name: string; size: number; imported: false }> } {
+export function gmailContent(part: GmailPart, options: { includeHtml: true }): { text: string; html: string; attachments: Array<{ name: string; size: number; imported: false }> };
+export function gmailContent(part: GmailPart): { text: string; attachments: Array<{ name: string; size: number; imported: false }> };
+export function gmailContent(part: GmailPart, options?: { includeHtml: true }): { text: string; html?: string; attachments: Array<{ name: string; size: number; imported: false }> } {
   const attachments: Array<{ name: string; size: number; imported: false }> = [];
   const plain: string[] = [];
   const html: string[] = [];
@@ -83,10 +88,11 @@ export function gmailContent(part: GmailPart): { text: string; attachments: Arra
     for (const child of item.parts ?? []) visit(child);
   }
   visit(part);
-  // Persist/display plain text only; never render remote HTML or load tracking URLs.
   const text = plain.length ? plain.join('\n') : emailHtmlToText(html.join('\n'));
   if (text.length > 2000000) throw new WorkspaceError('A matched Gmail message exceeds the supported text size. Review it in Gmail.', 422);
-  return { text, attachments };
+  const htmlBody = html.join('\n');
+  if (htmlBody.length > 2000000) throw new WorkspaceError('A Gmail message exceeds the supported HTML size. Review it in Gmail.', 422);
+  return options?.includeHtml ? { text, html: htmlBody, attachments } : { text, attachments };
 }
 
 async function contacts(db: SupabaseClient): Promise<Map<string, Contact[]>> {

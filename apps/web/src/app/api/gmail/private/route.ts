@@ -3,6 +3,7 @@ import { getApiSession } from '../../../../lib/api-auth';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { getOwnGmailConnection, gmailRequest, type GmailConnection } from '../../../../lib/gmail-provider';
 import { gmailAddresses, gmailContent, gmailHeader, gmailMessages } from '../../../../lib/gmail-sync';
+import { sanitizeGmailHtml } from '../../../../lib/gmail-html';
 import { WorkspaceError } from '../../../../lib/record-scope';
 import { isRecord, isUuid } from '../../../../lib/workspace-validation';
 import { databaseError, workspaceApiError, workspaceBody } from '../../../../lib/workspace-api';
@@ -38,11 +39,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (thread) {
       if (!threadId(thread)) throw new WorkspaceError('Choose a valid Gmail conversation.', 400);
       const messages = gmailMessages(await gmailRequest(db, connection.id, `/threads/${encodeURIComponent(thread)}?format=full`));
-      const rows = messages.map((message) => ({
-        id: message.id, from: gmailHeader(message, 'From'), to: gmailHeader(message, 'To'),
-        subject: gmailHeader(message, 'Subject'), date: new Date(Number(message.internalDate)).toISOString(),
-        ...gmailContent(message.payload),
-      }));
+      const rows = messages.map((message) => {
+        const content = gmailContent(message.payload, { includeHtml: true });
+        return { id: message.id, from: gmailHeader(message, 'From'), to: gmailHeader(message, 'To'),
+          subject: gmailHeader(message, 'Subject'), date: new Date(Number(message.internalDate)).toISOString(),
+          ...content, html: sanitizeGmailHtml(content.html) };
+      });
       return NextResponse.json({ messages: rows }, { headers });
     }
     const token = request.nextUrl.searchParams.get('pageToken') ?? '';
@@ -55,7 +57,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       || (page.nextPageToken !== undefined && typeof page.nextPageToken !== 'string')) {
       throw new WorkspaceError('Gmail returned an invalid inbox.', 503);
     }
-    const threads: Array<{ id: string; from: string; subject: string; date: string; participants: string[] }> = [];
+    const threads: Array<{ id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; participants: string[] }> = [];
     for (const item of page.threads ?? []) {
       if (!isRecord(item) || typeof item.id !== 'string' || !threadId(item.id)) throw new WorkspaceError('Gmail returned an invalid conversation.', 503);
       const messages = gmailMessages(await gmailRequest(db, connection.id, `/threads/${encodeURIComponent(item.id)}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject`));
@@ -63,7 +65,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       if (!latest) throw new WorkspaceError('Gmail returned an empty conversation.', 503);
       const participants = [...new Set(messages.flatMap((message) => ['From', 'To', 'Cc']
         .flatMap((field) => gmailAddresses(gmailHeader(message, field)))).filter((address) => address !== connection.email))];
-      threads.push({ id: item.id, from: gmailHeader(latest, 'From'), subject: gmailHeader(latest, 'Subject'), date: new Date(Number(latest.internalDate)).toISOString(), participants });
+      threads.push({ id: item.id, from: gmailHeader(latest, 'From'), subject: gmailHeader(latest, 'Subject'),
+        date: new Date(Number(latest.internalDate)).toISOString(), snippet: typeof item.snippet === 'string' ? item.snippet.slice(0, 500) : '',
+        unread: messages.some((message) => message.labelIds?.includes('UNREAD')), participants });
     }
     const addresses = [...new Set(threads.flatMap((item) => item.participants))];
     if (addresses.length > 200) throw new WorkspaceError('This inbox page has too many participants. Search Gmail to narrow the results.', 422);

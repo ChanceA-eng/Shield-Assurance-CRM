@@ -5,6 +5,7 @@ import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
 import { getOwnGmailConnection, gmailRequest } from './gmail-provider';
 import { GET, POST } from '../app/api/gmail/private/route';
+import { sanitizeGmailHtml } from './gmail-html';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn() }));
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
@@ -52,6 +53,33 @@ it('does not read a send-only mailbox or an unauthenticated mailbox', async () =
   expect(gmailRequest).not.toHaveBeenCalled();
   vi.mocked(getApiSession).mockResolvedValueOnce({ user: null, error: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }) });
   expect((await GET(req())).status).toBe(401);
+});
+it('returns sanitized formatted mail only for the private reader without changing linked content', async () => {
+  const html = '<p style="color:red;background-image:url(https://tracker.invalid/pixel)">Hello <b>there</b></p><script>bad()</script><img src="https://tracker.invalid/pixel" onerror="bad()"><a href="javascript:bad()">bad</a>';
+  vi.mocked(gmailRequest).mockResolvedValueOnce({ messages: [{ ...message, payload: { ...message.payload, parts: [
+    { mimeType: 'text/html', body: { data: Buffer.from(html).toString('base64url') } },
+  ] } }] });
+  const response = await GET(req('?thread=t1'));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.messages[0].html).toContain('<b>there</b>');
+  expect(result.messages[0].html).toContain('https://tracker.invalid/pixel');
+  expect(result.messages[0].html).not.toMatch(/script|onerror|background-image|javascript/i);
+  expect(result.messages[0].text).toBe('Hello');
+  expect(rpcCalls).toHaveLength(0);
+});
+it('returns thread snippets and unread state from Gmail metadata', async () => {
+  vi.mocked(gmailRequest).mockImplementation(async (_db, _id, path) => path.startsWith('/threads?')
+    ? { threads: [{ id: 't1', snippet: 'A quick update' }] } : { messages: [{ ...message, labelIds: ['INBOX', 'UNREAD'] }] });
+  const response = await GET(req());
+  expect(await response.json()).toMatchObject({ threads: [{ id: 't1', snippet: 'A quick update', unread: true }] });
+});
+it('allows safe inline images and links but removes active and relative content', () => {
+  const html = sanitizeGmailHtml('<img src="data:image/png;base64,AAAA"><img src="data:image/svg+xml;base64,AAAA"><img src="//tracker.invalid/x"><a href="/api/logout">relative</a><a href="https://example.invalid">safe</a><iframe src="https://example.invalid"></iframe>');
+  expect(html).toContain('data:image/png;base64,AAAA');
+  expect(html).not.toMatch(/svg|tracker|logout|iframe/);
+  expect(html).toContain('href="https://example.invalid"');
+  expect(html).toContain('rel="noopener noreferrer"');
 });
 it('requires explicit sharing and links only provider-fetched messages for the signed-in actor', async () => {
   const data = { thread: 't1', type: 'lead', record };
