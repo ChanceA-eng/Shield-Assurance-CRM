@@ -30,12 +30,16 @@ succeeds only while the record has no producer, so the first claimant wins, and
 it is written to `agency_audit` as `record_claimed`. Members limited to
 `assigned` access cannot see or claim the pool.
 
-`20261211040000_visibility_presets.sql` adds two Team presets:
-**Collaborative agency (see all, edit own)** and **Isolated books (own records
-only)**. Use them as a starting preset when inviting a member, or open the
-member's Access tab and choose **Apply a preset**, then save. The agency does
-not have one global visibility switch: access is granted per member, so nothing
-changes for anyone until you save their access.
+`20261211060000_team_roles.sql` replaces the earlier visibility presets with
+**Roles**: Producer, CSR, Marketing, Admin and Read-only reviewer. In Settings >
+Team, pick a role when adding a member, or open a member's Access tab and pick
+one; its permissions and role title are filled in and every permission stays
+editable before you save. Choosing another role asks before replacing edits, and
+nothing changes for an existing member until you save. Producer and CSR can see
+the whole book but edit only records they own (producer or CSR); change a
+permission's scope to **Agency-wide** or **Assigned only** to widen or narrow
+that. Roles are templates edited under **Manage roles**. The agency does not
+have one global visibility switch: access is granted per member.
 
 ## Private quote and policy review
 

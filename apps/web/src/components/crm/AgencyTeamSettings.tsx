@@ -39,6 +39,10 @@ function formatActivityDate(value: string): string {
   return Number.isNaN(date.getTime()) ? 'Date unavailable' : formatArizonaDateTime(value);
 }
 const permissionKeys = Object.keys(TEAM_PERMISSIONS) as TeamPermission[];
+const sameAccess = (left: TeamAccess, right: TeamAccess): boolean => {
+  const keys = Object.keys(left) as TeamPermission[];
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+};
 const permissionGroups = [...new Set(permissionKeys.map((key) => TEAM_PERMISSIONS[key].group))];
 type MemberProfileSection = 'profile' | 'access' | 'security' | 'documents' | 'activity';
 const setupPending = (member: TeamMember): boolean => member.setup_state === 'pending' || member.setup_state === 'delivery_failed' || member.setup_state === 'sent';
@@ -209,7 +213,7 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
       <h2 className="text-2xl font-bold text-cui-text">Team access</h2>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="crm-button" disabled={busy} onClick={() => void run()}>Reload team</button>
-        <button type="button" className="crm-button" disabled={busy || !team} onClick={() => setManagingPresets(true)}>Manage presets</button>
+        <button type="button" className="crm-button" disabled={busy || !team} onClick={() => setManagingPresets(true)}>Manage roles</button>
         <button type="button" className="crm-button-primary" disabled={busy || !team} onClick={() => setInviting(true)}>Add member</button>
       </div>
     </div>
@@ -292,18 +296,18 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
           {!reviewingInvite ? <><fieldset disabled={busy || Boolean(team?.invitationIssue)} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-bold">Name<input required className="crm-input mt-1" maxLength={120} placeholder="Full name" value={name} onChange={(event) => setName(event.target.value)} /></label>
             <label className="text-sm font-bold">Email<input required type="email" className="crm-input mt-1" maxLength={254} placeholder="name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-            <label className="text-sm font-bold">Starting preset<select className="crm-input mt-1" value={selectedPreset} onChange={(event) => {
+            <label className="text-sm font-bold">Role<select className="crm-input mt-1" value={selectedPreset} onChange={(event) => {
               const next = event.target.value;
               if ((title || Object.keys(grants).length) && !window.confirm('Replace the current role title and selected permissions?')) return;
               const preset = team?.presets.find((item) => item.id === next && item.active);
               setSelectedPreset(next); setTitle(preset?.name ?? ''); setGrants(preset ? { ...preset.grants } : {});
             }}>
-              <option value="">Other (choose permissions)</option>
+              <option value="">Custom (choose permissions)</option>
               {team?.presets.filter((preset) => preset.active).map((preset) => <option value={preset.id} key={preset.id}>{preset.name}</option>)}
             </select></label>
             <label className="text-sm font-bold">Role title<input required className="crm-input mt-1" maxLength={80} placeholder="Type any role title" value={title} onChange={(event) => setTitle(event.target.value)} /></label>
           </fieldset>
-          <PermissionGrid heading="Starting permissions" disabled={busy || Boolean(team?.invitationIssue)} value={grants} onChange={setGrants} ceiling={team?.managerGrants} />
+          <PermissionGrid heading="Permissions (filled in by the role; change any of them)" disabled={busy || Boolean(team?.invitationIssue)} value={grants} onChange={setGrants} ceiling={team?.managerGrants} />
           </> : <section aria-label="Invitation review" className="space-y-3">
             <h3 className="font-bold">Review invitation</h3>
             <p className="text-sm">{name} · {email} · {title}</p>
@@ -326,33 +330,33 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
     }}><Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-[100] bg-slate-950/60" />
       <Dialog.Content className="crm-shell fixed left-1/2 top-1/2 z-[101] max-h-[90dvh] w-[min(94vw,48rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-cui-border bg-cui-panel p-5 text-cui-text shadow-panel">
-        <Dialog.Title className="text-lg font-bold">Permission presets</Dialog.Title>
-        <Dialog.Description className="mb-4 text-sm text-cui-muted">Presets copy permissions into new invitations or onto a member from their Access tab; editing a preset does not change existing members. Collaborative agency lets a member see every account, lead and policy but change only their own. Isolated books limits a member to the records they own.</Dialog.Description>
+        <Dialog.Title className="text-lg font-bold">Roles</Dialog.Title>
+        <Dialog.Description className="mb-4 text-sm text-cui-muted">Picking a role fills in its permissions for a new member or from a member&apos;s Access tab, and you can still change any of them before saving. Editing a role does not change existing members. A permission set to Agency-wide lets a member see every record; Assigned only limits them to records they own as producer or CSR.</Dialog.Description>
         {!presetDraft ? <div className="space-y-3">
-          <button type="button" className="crm-button-primary" disabled={busy} onClick={() => setPresetDraft({ preset: null, name: '', grants: {}, active: true })}>Create preset</button>
+          <button type="button" className="crm-button-primary" disabled={busy} onClick={() => setPresetDraft({ preset: null, name: '', grants: {}, active: true })}>Create role</button>
           {team?.presets.length ? <ul className="divide-y divide-cui-border">{team.presets.map((preset) => <li key={preset.id} className="flex items-center justify-between gap-3 py-3 text-sm">
             <span>{preset.name} <span className="text-cui-muted">{preset.active ? 'Active' : 'Disabled'}</span></span>
             <button type="button" className="crm-button" disabled={busy} onClick={() => {
               setError(''); setPresetDraft({ preset, name: preset.name, grants: { ...preset.grants }, active: preset.active });
             }}>Edit {preset.name}</button>
-          </li>)}</ul> : <p className="text-sm text-cui-muted">No presets yet. Create one to reuse a permission selection.</p>}
+          </li>)}</ul> : <p className="text-sm text-cui-muted">No roles yet. Create one to reuse a permission selection.</p>}
           {error && <p role="alert" className="text-sm text-cui-danger">{error}</p>}
           <div className="flex justify-end"><Dialog.Close asChild><button type="button" className="crm-button" disabled={busy}>Close</button></Dialog.Close></div>
         </div> : <form className="space-y-4" onSubmit={(event) => {
           event.preventDefault();
           void run({ action: 'preset', id: presetDraft.preset?.id ?? null, version: presetDraft.preset?.version ?? null,
-            name: presetDraft.name, grants: presetDraft.grants, active: presetDraft.active }, 'Preset saved.', () => setPresetDraft(null));
+            name: presetDraft.name, grants: presetDraft.grants, active: presetDraft.active }, 'Role saved.', () => setPresetDraft(null));
         }}>
-          <label className="block text-sm font-bold">Preset name<input required maxLength={80} disabled={busy} className="crm-input mt-1"
+                      <label className="block text-sm font-bold">Role name<input required maxLength={80} disabled={busy} className="crm-input mt-1"
             value={presetDraft.name} onChange={(event) => setPresetDraft({ ...presetDraft, name: event.target.value })} /></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy}
-            checked={presetDraft.active} onChange={(event) => setPresetDraft({ ...presetDraft, active: event.target.checked })} />Available for new invitations</label>
-          <PermissionGrid heading="Preset permissions" disabled={busy} value={presetDraft.grants}
+                        checked={presetDraft.active} onChange={(event) => setPresetDraft({ ...presetDraft, active: event.target.checked })} />Available when adding or editing members</label>
+                      <PermissionGrid heading="Role permissions" disabled={busy} value={presetDraft.grants}
             onChange={(value) => setPresetDraft({ ...presetDraft, grants: value })} ceiling={team?.managerGrants} />
           {error && <p role="alert" className="text-sm text-cui-danger">{error}</p>}
           <div className="flex justify-end gap-2"><button type="button" className="crm-button" disabled={busy}
             onClick={() => { if (confirmDiscard()) { setPresetDraft(null); setError(''); } }}>Back</button>
-            <button type="submit" className="crm-button-primary" disabled={busy}>Save preset</button></div>
+            <button type="submit" className="crm-button-primary" disabled={busy}>Save role</button></div>
         </form>}
       </Dialog.Content>
     </Dialog.Portal></Dialog.Root>
@@ -469,12 +473,15 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
               active: editing.active, version: editing.member.access_version }, 'Member access updated.', () => setEditing(null));
           }}>
             {!editing.member.direct_grants && <p className="text-sm text-cui-muted">Saving replaces this member&apos;s existing access with only the permissions you select below.</p>}
-            <label className="block text-sm font-bold">Apply a preset<select className="crm-input mt-1" disabled={busy} value="" onChange={(event) => {
-              const preset = team?.presets.find((item) => item.id === event.target.value && item.active);
-              if (!preset || (Object.keys(editing.grants).length && !window.confirm(`Replace the selected permissions with "${preset.name}"? Nothing changes until you save.`))) return;
-              setEditing({ ...editing, grants: { ...preset.grants } });
-            }}>
-              <option value="">Choose a preset to copy its permissions</option>
+            <label className="block text-sm font-bold">Role<select className="crm-input mt-1" disabled={busy}
+              value={team?.presets.find((item) => item.active && sameAccess(item.grants, editing.grants))?.id ?? ''} onChange={(event) => {
+                const preset = team?.presets.find((item) => item.id === event.target.value && item.active);
+                if (!preset) return;
+                if (Object.keys(editing.grants).length && !window.confirm(`Replace the selected permissions with the ${preset.name} role? Nothing changes until you save.`)) return;
+                const replaceTitle = !editing.title.trim() || team?.presets.some((item) => item.name === editing.title);
+                setEditing({ ...editing, grants: { ...preset.grants }, title: replaceTitle ? preset.name : editing.title });
+              }}>
+              <option value="">Custom permissions</option>
               {team?.presets.filter((preset) => preset.active).map((preset) => <option value={preset.id} key={preset.id}>{preset.name}</option>)}
             </select></label>
             <label className="block text-sm font-bold">Role title<input required maxLength={80} disabled={busy} className="crm-input mt-1" placeholder="Type any role title"
