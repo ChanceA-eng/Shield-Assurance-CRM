@@ -122,7 +122,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const bodyWithSignature = signatureInDesign || body.endsWith(sender.signature) || body.includes(`-- \n${sender.signature}`)
       ? body : `${body}\n\n-- \n${sender.signature}`;
     const signed: OutboundEmail = {
-      to, subject, body: ensureWebsiteLink(bodyWithSignature),
+      to, subject, body: ensureWebsiteLink(bodyWithSignature, {
+        preserveText: Boolean(bodyDocument || (!signatureInDesign && sender.signatureDocument)),
+      }),
       ...(bodyDocument ? { bodyDocument } : {}),
       ...(!signatureInDesign && sender.signatureDocument ? { signatureDocument: sender.signatureDocument } : {}),
       ...(!signatureInDesign && sender.signatureRows ? { signatureRows: sender.signatureRows } : {}),

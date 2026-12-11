@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
-import { DEFAULT_EMAIL_DESIGN } from '@crm/shared';
+import { DEFAULT_EMAIL_DESIGN, documentFromText } from '@crm/shared';
 import { GET as getPrivateGmail } from '../app/api/gmail/private/route';
 import { POST as sendPrivateGmail } from '../app/api/gmail/private/send/route';
 import { getApiSession } from './api-auth';
@@ -90,7 +90,17 @@ beforeEach(() => {
 it('provides a mailbox-derived reply preview with exact RFC metadata', async () => {
   const response = await getPrivateGmail(new NextRequest('https://crm.example.invalid/api/gmail/private?thread=thread-1'));
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ replyPreview: preview });
+  expect(await response.json()).toMatchObject({ replyPreview: preview, messages: [{ outbound: false }] });
+});
+
+it('marks messages from the connected mailbox as outbound', async () => {
+  const outgoing = { messages: thread.messages.map((message) => ({
+    ...message, payload: { ...message.payload, headers: message.payload.headers.map((header) =>
+      header.name === 'From' ? { ...header, value: 'Agent <agent@example.invalid>' } : header) },
+  })) };
+  vi.mocked(gmailRequest).mockResolvedValueOnce(outgoing);
+  const response = await getPrivateGmail(new NextRequest('https://crm.example.invalid/api/gmail/private?thread=thread-1'));
+  expect(await response.json()).toMatchObject({ messages: [{ outbound: true }] });
 });
 
 it('uses a single valid Reply-To address for inbound messages', async () => {
@@ -208,6 +218,20 @@ it('sends a new email without a CRM record and rejects multi-recipient input', a
     requestId, mode: 'new', to: 'client@example.invalid,other@example.invalid', subject: 'Private', body: 'Hello.',
   }));
   expect(invalid.status).toBe(400);
+});
+
+it('sends a formatted signature containing the plain agency website', async () => {
+  const signature = 'Agent\nwww.shield-assurance.com';
+  vi.mocked(getAgentEmailSender).mockResolvedValue({
+    name: 'Agent', signature, agency: 'Shield Assurance', signatureDocument: documentFromText(signature),
+  } as Awaited<ReturnType<typeof getAgentEmailSender>>);
+  const response = await sendPrivateGmail(privateRequest({
+    requestId, mode: 'new', to: 'client@example.invalid', subject: 'Hello', body: 'Hello.',
+  }));
+  expect(response.status).toBe(200);
+  const send = vi.mocked(gmailRequest).mock.calls.find((call) => call[3]?.method === 'POST');
+  const raw = Buffer.from(String(JSON.parse(String(send?.[3]?.body)).raw), 'base64url').toString();
+  expect(decodedMime(raw)).toContain('https://www.shield-assurance.com');
 });
 
 it('preserves validated rich formatting and does not allow an unverified template design override', async () => {

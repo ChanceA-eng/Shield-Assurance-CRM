@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { DEFAULT_EMAIL_DESIGN, emailDesignErrors, emailDesignText, ensureWebsiteLink, parseEmailDesign, renderEmailHtml } from '@crm/shared';
+import { DEFAULT_EMAIL_DESIGN, documentFromText, emailDesignErrors, emailDesignText, ensureWebsiteLink, parseEmailDesign, renderEmailHtml } from '@crm/shared';
 import { agentMime } from './agent-email';
 import { appendPersonalSignature, appendAgencySignature } from './agency-signature';
 
@@ -66,6 +66,13 @@ describe('recipient email presentation', () => {
       expect(ensureWebsiteLink(body)).toBe(body);
       expect(body.match(/https:\/\/www\.shield-assurance\.com/g)).toHaveLength(1);
     }
+  });
+  it('preserves formatted signature text when adding a clickable agency website', () => {
+    const signature = 'Agent\nwww.shield-assurance.com';
+    const body = ensureWebsiteLink(`Hello\n\n-- \n${signature}`, { preserveText: true });
+    expect(body).toContain(signature);
+    expect(renderEmailHtml(body, undefined, { signatureDocument: documentFromText(signature) }))
+      .toContain('href="https://www.shield-assurance.com"');
   });
   it.each([false, true])('uses a real multipart alternative with plain text, safe HTML and preserved attachments (%s)', (attachments) => {
     const mime = agentMime({ to: 'qa@example.invalid', subject: 'A quote', body: 'Hello\n\n-- \nAgent\nhttps://www.shield-assurance.com',

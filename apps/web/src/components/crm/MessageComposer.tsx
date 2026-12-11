@@ -15,7 +15,7 @@ export const composerDraftClass = 'inline-flex items-center justify-center gap-2
 export default function MessageComposer({ subject, body, onSubjectChange, onBodyChange, disabled,
   channel = 'email', subjectLabel = 'Message subject', bodyLabel = 'Message body', bodyPlaceholder = 'Write a message',
   templates, sender, children, actions, footer, tools, reply, draftAction, attachments, summary, draftFeedback, attachmentsSelected = false, schedule,
-  emailProvider, onEmailProviderChange, emailDesign, expanded = false, bodyDocument, onDocumentChange, conversationKey, subjectReadOnly = false, includeSignaturePreview = false,
+  emailProvider, onEmailProviderChange, emailDesign, expanded = false, bodyDocument, onDocumentChange, conversationKey, subjectReadOnly = false, subjectHidden = false, compact = false, includeSignaturePreview = false,
 }: {
   subject: string; body: string; onSubjectChange: (value: string) => void; onBodyChange: (value: string) => void;
   disabled: boolean; channel?: 'email' | 'sms'; subjectLabel?: string; bodyLabel?: string; bodyPlaceholder?: string;
@@ -30,6 +30,8 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
   bodyDocument?: EmailDocument; onDocumentChange?: (document: EmailDocument) => void;
   conversationKey?: string;
   subjectReadOnly?: boolean;
+  subjectHidden?: boolean;
+  compact?: boolean;
   includeSignaturePreview?: boolean;
 }): JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
@@ -79,10 +81,10 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
     <div id={editorId} hidden={collapsed} className="space-y-1">
     <div role="toolbar" aria-label="Conversation actions" className="flex flex-wrap items-center sm:gap-x-1" data-conversation-toolbar>
       {templates}
-      {conversationKey ? <MessageTagTool key={conversationKey} conversation={conversationKey} disabled={disabled} onInsert={insertDetail} /> : null}
+      {conversationKey ? <MessageTagTool key={`tags:${conversationKey}`} conversation={conversationKey} disabled={disabled} onInsert={insertDetail} /> : null}
       {channel === 'email' && onDocumentChange ? <button type="button" className="crm-button h-9 min-w-8 px-1 py-1 text-[11px] sm:h-8 sm:px-2 sm:text-xs"
         aria-pressed={formatting} disabled={disabled} onClick={() => setFormatting(!formatting)}>Format email</button> : null}
-      {channel === 'email' && (emailDesign || bodyDocument) ? <ConversationTool label="Preview" title="Branded email preview" large>
+      {channel === 'email' && (emailDesign || bodyDocument || includeSignaturePreview) ? <ConversationTool label="Preview" title="Branded email preview" large>
         <EmailDesignPreview body={body} design={emailDesign} formatting={{ bodyDocument }} includeSignature={includeSignaturePreview} />
       </ConversationTool> : null}
       {draftAction || children ? <ConversationTool label="Draft" title="Draft with AI">
@@ -94,7 +96,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
       {attachments ? <ConversationTool label="Attach" title="Attachments" large selected={attachmentsSelected}>{attachments}</ConversationTool> : null}
       {summary ? <ConversationTool label="Summary" title="Conversation summary">{summary}</ConversationTool> : null}
     </div>
-    {channel === 'email' ? <label className="block text-xs font-semibold text-cui-muted"><span className="sr-only">{subjectLabel}</span>
+    {channel === 'email' && !subjectHidden ? <label className="block text-xs font-semibold text-cui-muted"><span className="sr-only">{subjectLabel}</span>
       <input ref={subjectInput} aria-label={subjectLabel} disabled={disabled} readOnly={subjectReadOnly} value={subject} placeholder="Subject"
         onFocus={(event) => remember('subject', event.currentTarget)} onSelect={(event) => remember('subject', event.currentTarget)}
         onBlur={(event) => remember('subject', event.currentTarget)}
@@ -109,7 +111,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
         onFocus={(event) => remember('body', event.currentTarget)} onSelect={(event) => remember('body', event.currentTarget)}
         onBlur={(event) => remember('body', event.currentTarget)}
         onChange={(event) => onBodyChange(event.target.value)}
-        className={`mt-1 ${expanded ? 'h-[clamp(7rem,20dvh,14rem)]' : 'h-[clamp(6rem,17dvh,10rem)]'} [@media(max-height:640px)]:h-20 resize-none overflow-y-auto leading-6 ${fieldClass}`} />
+        className={`mt-1 ${compact ? 'h-16' : expanded ? 'h-[clamp(7rem,20dvh,14rem)]' : 'h-[clamp(6rem,17dvh,10rem)]'} ${compact ? '' : '[@media(max-height:640px)]:h-20'} resize-none overflow-y-auto leading-6 ${fieldClass}`} />
     </label>}
     {actions || schedule ? <div className="flex items-center gap-2 bg-white" data-composer-send-actions>{actions}{schedule}</div> : null}
     </div>

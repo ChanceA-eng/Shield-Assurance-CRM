@@ -37,19 +37,19 @@ export default function PrivateGmailComposer({ from, recipient, replySubject, se
   const validAddress = /^[^\s@<>(),;"]+@[^\s@<>(),;"]+\.[^\s@<>(),;"]+$/.test(to.trim());
   const conversation = validAddress ? `unmatched:${to.trim().toLowerCase()}` : '';
 
-  return <div className="shrink-0 border-t border-cui-border bg-white p-3">
-    <div className="mx-auto mb-2 flex max-w-4xl items-center justify-between gap-2 text-sm">
-      <strong>{recipient ? 'Reply' : 'New email'}</strong>
+  return <div className="shrink-0 border-t border-cui-border bg-white p-2 sm:px-3">
+    {!recipient ? <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 text-xs">
+      <span className="min-w-0 truncate text-cui-muted">{`New email · From ${from}`}</span>
       <button type="button" className="crm-button" disabled={busy} onClick={onClose}><X size={15} aria-hidden="true" /> Close</button>
-    </div>
-    <div className="mx-auto mb-1 max-w-4xl text-xs text-cui-muted">From: {from}</div>
-    <label className="mx-auto mb-1 block max-w-4xl text-xs font-semibold text-cui-muted">To
+    </div> : null}
+    {!recipient ? <label className="mx-auto mb-1 block max-w-4xl text-xs font-semibold text-cui-muted">To
       <input aria-label="Email recipient" type="email" className="crm-input mt-1 w-full" value={to} readOnly={Boolean(recipient)}
         disabled={busy} onChange={(event) => setTo(event.target.value)} />
-    </label>
+    </label> : null}
     {error ? <p role="alert" className="mx-auto mb-1 max-w-4xl text-sm text-cui-danger">{error}</p> : null}
     <MessageComposer subject={subject} body={body} onSubjectChange={setSubject} onBodyChange={setBody}
-      disabled={busy} bodyPlaceholder="Write your email..." subjectReadOnly={Boolean(recipient)} includeSignaturePreview
+      disabled={busy} bodyPlaceholder="Write your reply..." subjectReadOnly={Boolean(recipient)} subjectHidden={Boolean(recipient)} compact={Boolean(recipient)} includeSignaturePreview
+      sender={recipient ? <span className="block truncate text-xs text-cui-muted">{`Reply to ${recipient} · From ${from}`}</span> : undefined}
       bodyDocument={bodyDocument} onDocumentChange={setBodyDocument} emailDesign={template?.email_design}
       conversationKey={conversation || undefined}
       templates={conversation ? <SalesTemplatePicker key={conversation} conversation={conversation} disabled={busy}

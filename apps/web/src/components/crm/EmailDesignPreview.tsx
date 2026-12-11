@@ -36,7 +36,7 @@ export default function EmailDesignPreview({ body, design, formatting, width, hi
     return () => { active = false; };
   }, [needsFields]);
   const signature = includeSignature && !ownSignature ? sender?.signature?.trim() : '';
-  const previewBody = sender && signature ? ensureWebsiteLink(`${body.trimEnd()}\n-- \n${sender.signature}`) : body;
+  const previewBody = sender && signature ? ensureWebsiteLink(`${body.trimEnd()}\n-- \n${sender.signature}`, { preserveText: true }) : body;
   const previewFormatting: EmailFormatting | undefined = sender && signature
     ? { ...formatting, signatureDocument: sender.signatureDocument ?? documentFromText(sender.signature), signatureRows: sender.signatureRows } : formatting;
   const previewDesign = needsFields && fields ? signatureDesignFields(design, fields) : design;

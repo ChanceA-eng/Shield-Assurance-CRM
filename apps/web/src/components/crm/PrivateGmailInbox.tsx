@@ -5,16 +5,18 @@ import Link from 'next/link';
 import { ArrowLeft, ExternalLink, Inbox, Link2, Paperclip, PenLine, Reply, Search, X } from 'lucide-react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import ConversationHistory from './ConversationHistory';
+import ConversationMessage from './ConversationMessage';
+import EmailMessageBody from './EmailMessageBody';
 import PrivateGmailComposer, { type PrivateGmailDraft } from './PrivateGmailComposer';
 import type { PrivateGmailReplyPreview } from '../../lib/private-gmail-send';
 
 type Thread = { id: string; from: string; subject: string; date: string; snippet: string; unread: boolean; isContact: boolean };
-type Message = { id: string; from: string; to: string; subject: string; date: string; text: string; html: string; attachments: Array<{ name: string }> };
+type Message = { id: string; from: string; to: string; subject: string; date: string; text: string; html: string; outbound: boolean; attachments: Array<{ name: string }> };
 type Contact = { kind: 'lead' | 'client'; id: string; name: string; email: string | null };
 type Page = { email: string; sharedSync: boolean; threads: Thread[]; nextPageToken: string | null };
 
 function EmailBody({ message }: { message: Message }): JSX.Element {
-  const [plain, setPlain] = useState(!message.html);
+  const [plain, setPlain] = useState(Boolean(message.text) || !message.html);
   const [images, setImages] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
@@ -23,14 +25,14 @@ function EmailBody({ message }: { message: Message }): JSX.Element {
   const csp = `default-src 'none'; img-src data:${images ? ' https:' : ''}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
   const srcDoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>body{margin:0;font:14px/1.5 Arial,sans-serif}img{max-width:100%;height:auto}</style></head><body>${message.html}</body></html>`;
 
-  return <div className="mt-4">
+  return <div>
     {message.html ? <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
       <button type="button" className="text-cui-primary-strong underline" onClick={() => setPlain(!plain)}>{plain ? 'Show formatted email' : 'Show plain text'}</button>
       {hasRemoteImages && !plain ? <button type="button" className="text-cui-primary-strong underline" onClick={() => setImages(!images)}>
         {images ? 'Block external images' : 'Show external images (may track opens)'}
       </button> : null}
     </div> : null}
-    {plain ? <div className="whitespace-pre-wrap break-words text-sm">{message.text || 'This message has no text.'}</div>
+    {plain ? <EmailMessageBody body={message.text || 'This message has no text.'} />
       : <div role="region" aria-label="Formatted email, scroll horizontally if needed" tabIndex={0} className="max-w-full overflow-x-auto"><iframe ref={frame} title={`Email from ${message.from || 'sender'}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer" srcDoc={srcDoc} className="block w-full border-0 bg-white" style={{ height: 100, minWidth: 600 }}
         onLoad={() => {
@@ -46,21 +48,15 @@ function EmailBody({ message }: { message: Message }): JSX.Element {
   </div>;
 }
 
-function ConversationMessage({ message, initiallyOpen }: { message: Message; initiallyOpen: boolean }): JSX.Element {
-  const [expanded, setExpanded] = useState(initiallyOpen);
-  return <details data-history-id={message.id} open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)} className="min-w-0 overflow-hidden rounded border border-cui-border bg-white p-3 text-cui-text">
-    <summary className="flex cursor-pointer list-none items-start gap-3 rounded hover:bg-cui-light">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cui-primary/10 text-sm font-semibold text-cui-primary-strong" aria-hidden="true">{(message.from.trim()[0] || '?').toUpperCase()}</span>
-      <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{message.from || 'Unknown sender'}</span><span className="block truncate text-xs text-cui-muted">To: {message.to || 'Unknown recipient'}</span></span>
-      <time className="shrink-0 text-xs text-cui-muted" dateTime={message.date}>{new Date(message.date).toLocaleString()}</time>
-    </summary>
-    <div className="min-w-0 sm:pl-12">
-      <EmailBody message={message} />
+function GmailMessage({ message }: { message: Message }): JSX.Element {
+  return <ConversationMessage messageId={message.id} outbound={message.outbound} channel="email"
+    header={<><span className="font-bold">{message.from || 'Unknown sender'}</span>
+      <time dateTime={message.date}>{new Date(message.date).toLocaleString()}</time></>}
+    bodyContent={<EmailBody message={message} />}>
       {message.attachments.length ? <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-cui-muted">
         <Paperclip size={15} aria-hidden="true" /><span>{message.attachments.map((item) => item.name).join(', ')}</span><span>Open in Gmail to view attachments.</span>
       </div> : null}
-    </div>
-  </details>;
+  </ConversationMessage>;
 }
 
 export default function PrivateGmailInbox({ canSend, onDraftDirtyChange, onSendingChange }: {
@@ -128,6 +124,7 @@ export default function PrivateGmailInbox({ canSend, onDraftDirtyChange, onSendi
       const result = await workspaceFetch<{ messages: Message[]; replyPreview: PrivateGmailReplyPreview | null; replyUnavailable?: string }>(`/api/gmail/private?${new URLSearchParams({ thread: thread.id })}`);
       if (serial === threadRequest.current) {
         setMessages(result.messages); setReplyPreview(result.replyPreview ?? null); setReplyUnavailable(result.replyUnavailable ?? '');
+        if (canSend && result.replyPreview) setComposer('reply');
       }
     } catch (failure) {
       if (serial === threadRequest.current) setError(failure instanceof Error ? failure.message : 'Gmail conversation could not be loaded.');
@@ -181,7 +178,7 @@ export default function PrivateGmailInbox({ canSend, onDraftDirtyChange, onSendi
     } finally { sendingRef.current = false; setSending(false); onSendingChange(false); }
   };
 
-  return <section aria-label="Private Gmail inbox" className="flex h-[calc(100dvh-13rem)] min-h-0 flex-col overflow-hidden rounded border border-cui-border bg-cui-panel shadow-card">
+  return <section aria-label="Private Gmail inbox" className="flex h-[calc(100dvh-9rem)] min-h-0 flex-col overflow-hidden rounded border border-cui-border bg-cui-panel shadow-card">
     {error ? <div role="alert" className="border-b border-cui-border p-3 text-sm text-cui-danger">{error} <Link href="/account?tab=integrations" className="underline">Gmail settings</Link></div> : null}
     {notice ? <p role="status" className="border-b border-cui-border p-3 text-sm">{notice}</p> : null}
     <div className="flex min-h-0 flex-1">
@@ -278,7 +275,7 @@ export default function PrivateGmailInbox({ canSend, onDraftDirtyChange, onSendi
           </div>
           <ConversationHistory key={`history:${selected.id}`} revision={messages.map((message) => message.id).join('|')}>
               {threadLoading ? <p role="status" className="text-sm">Loading conversation…</p> : null}
-              {messages.map((message, index) => <ConversationMessage key={message.id} message={message} initiallyOpen={index === messages.length - 1} />)}
+              {messages.map((message) => <GmailMessage key={message.id} message={message} />)}
           </ConversationHistory>
           {composer === 'reply' && replyPreview && page ? <PrivateGmailComposer key={`reply:${selected.id}`} from={page.email} recipient={replyPreview.to} replySubject={replyPreview.subject}
             sending={sending} error={sendError} onSend={(draft) => void send(draft)}

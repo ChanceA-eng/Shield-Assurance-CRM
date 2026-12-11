@@ -6,6 +6,8 @@ Apply `20261211050000_private_gmail_sending.sql` before deploying private Gmail
 sending. New messages and replies use the signed-in agent's Gmail and signature;
 they remain private unless explicitly linked, except for mailboxes with shared
 CRM sync enabled. The existing 50-message daily mailbox limit also applies.
+Replyable conversations open with the CRM composer; original formatted email
+and external images remain available through explicit controls.
 If Gmail acceptance is uncertain, check Sent and do not resend blindly.
 
 ## Producer and CSR assignment

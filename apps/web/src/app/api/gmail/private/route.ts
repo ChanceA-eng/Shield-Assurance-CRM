@@ -44,6 +44,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const rows = messages.map((message) => {
         const content = gmailContent(message.payload, { includeHtml: true });
         return { id: message.id, from: gmailHeader(message, 'From'), to: gmailHeader(message, 'To'),
+          outbound: gmailAddresses(gmailHeader(message, 'From')).includes(connection.email.toLowerCase()),
           subject: gmailHeader(message, 'Subject'), date: new Date(Number(message.internalDate)).toISOString(),
           ...content, html: sanitizeGmailHtml(content.html) };
       });

@@ -64,7 +64,9 @@ export async function sendAgentEmail(
     ? signatureDesignFields(sourceDesign, options.signatureFields ?? await getAgentSignatureFields(db, userId)) : sourceDesign;
   const signatureInDesign = hasSignatureRow(design?.rows);
   const legacyBody = signatureInDesign || input.body.endsWith(sender.signature) || input.body.includes(`-- \n${sender.signature}`) ? input.body : `${input.body}\n\n-- \n${sender.signature}`;
-  const body = ensureWebsiteLink(legacyBody);
+  const body = ensureWebsiteLink(legacyBody, {
+    preserveText: Boolean(input.bodyDocument || input.signatureDocument || (!signatureInDesign && sender.signatureDocument)),
+  });
   const signed = { ...input, body, ...(!input.signatureDocument && !signatureInDesign ? {
     signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows,
   } : {}), ...(design ? { emailDesign: design } : {}) };
@@ -74,7 +76,9 @@ export async function sendAgentEmail(
   if (old.error) throw databaseError(old.error);
   if (old.data) {
     const legacyHash = createHash('sha256').update(JSON.stringify({ input: { ...input, body: legacyBody }, options, connection: connection.id, sender })).digest('hex');
-    if (old.data.user_id !== userId || (old.data.content_hash !== hash && old.data.content_hash !== legacyHash)) throw new WorkspaceError('This send request was already used with a different sender or content. Review before composing a new message.', 409);
+    const previousBody = ensureWebsiteLink(legacyBody);
+    const previousHash = createHash('sha256').update(JSON.stringify({ input: { ...signed, body: previousBody }, options, connection: connection.id, sender })).digest('hex');
+    if (old.data.user_id !== userId || (old.data.content_hash !== hash && old.data.content_hash !== previousHash && old.data.content_hash !== legacyHash)) throw new WorkspaceError('This send request was already used with a different sender or content. Review before composing a new message.', 409);
     if (old.data.status === 'recorded') return { id: old.data.communication_id, provider: 'gmail', status: 'accepted_by_provider' };
     if (old.data.status === 'accepted_by_provider') {
       const saved = await db.rpc('finalize_agent_email', { p_attempt_id: options.attemptId });

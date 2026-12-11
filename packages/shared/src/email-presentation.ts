@@ -24,9 +24,9 @@ function signatureSuffix(rows: EmailRow[], footer: string, document?: EmailDocum
   return text && footer.startsWith(text) ? footer.slice(text.length).trim() : '';
 }
 
-export function ensureWebsiteLink(body: string): string {
+export function ensureWebsiteLink(body: string, options: { preserveText?: boolean } = {}): string {
   if (/https:\/\/(?:www\.)?shield-assurance\.com(?:[/?#]|\b)/i.test(body)) return body;
-  if (/\b(?:www\.)?shield-assurance\.com\b/i.test(body)) {
+  if (!options.preserveText && /\b(?:www\.)?shield-assurance\.com\b/i.test(body)) {
     return body.replace(/\b(?:www\.)?shield-assurance\.com\b/i, AGENCY_WEBSITE);
   }
   return `${body.trimEnd()}\n${AGENCY_WEBSITE}`;
