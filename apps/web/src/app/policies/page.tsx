@@ -109,7 +109,7 @@ function PoliciesContent(): JSX.Element {
 	const [insuredAssetError, setInsuredAssetError] = useState('');
 	const [insuredAssetRefresh, setInsuredAssetRefresh] = useState(0);
 	const [prefilling, setPrefilling] = useState(false);
-	const [accounts, setAccounts] = useState<Array<{ id: string; full_name: string; email?: string | null; phone?: string | null }>>([]);
+	const [accounts, setAccounts] = useState<Array<{ id: string; full_name: string; email?: string | null; phone?: string | null; producer_label?: string | null }>>([]);
 	const [leads, setLeads] = useState<Array<{ id: string; full_name: string; email?: string | null }>>([]);
 	const [accountSearch, setAccountSearch] = useState('');
 	const [leadSearch, setLeadSearch] = useState('');
@@ -571,7 +571,7 @@ function PoliciesContent(): JSX.Element {
 							}}>
 								<option value="">Select existing account</option>
 								{newPolicy.account_id && !accounts.some((row) => row.id === newPolicy.account_id) ? <option value={newPolicy.account_id}>Selected account ({newPolicy.account_id})</option> : null}
-								{accounts.map((account) => <option key={account.id} value={account.id}>{account.full_name} · {account.email || account.phone || account.id}</option>)}
+								{accounts.map((account) => <option key={account.id} value={account.id}>{account.full_name} · {account.email || account.phone || account.id}{account.producer_label ? ` · Owner: ${account.producer_label}` : ''}</option>)}
 							</select>
 							<button type="button" className="text-xs font-semibold text-cui-primary underline"
 								disabled={Boolean(newPolicy.quote_id || newPolicy.prior_policy_id)}
