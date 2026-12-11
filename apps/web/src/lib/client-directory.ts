@@ -8,6 +8,8 @@ export interface DirectoryAccount {
   phone: string | null;
   address: string | null;
   assigned_producer: string | null;
+  agent_user_id?: string | null;
+  csr_user_id?: string | null;
   account_type: string | null;
   source?: string | null;
   email_consent?: boolean | null;
@@ -36,8 +38,12 @@ export interface DirectoryRow extends DirectoryAccount {
   renewal_date: string | null;
   next_task: DirectoryTask | null;
 }
+export interface DirectoryItem extends DirectoryRow {
+  producer_label: string | null;
+  csr_label: string | null;
+}
 export interface DirectoryResult {
-  items: DirectoryRow[];
+  items: DirectoryItem[];
   total: number;
   page: number;
   page_size: number;

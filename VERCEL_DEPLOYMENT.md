@@ -1,5 +1,19 @@
 # Vercel Deployment Checklist
 
+## Producer and CSR assignment
+
+Apply `20261211010000_csr_assignment.sql` before deploying the matching web code
+(the build's schema check requires `csr_user_id` on clients and leads and the
+`assign_agency_csr` function). Each account and lead has an assigned producer
+(`agent_user_id`) and an optional CSR (`csr_user_id`); both are changed from the
+assignment control by an owner or admin and are audited. Accounts and Leads
+show the owners and offer **My book** (producer or CSR is you), **Unassigned**
+(no producer) and **All agency**, which is the default so search stays
+agency-wide. These views are display filters for people who can already see the
+records. Restricted team scopes (`assigned`) still match the producer only;
+extend that to the CSR slot, in the API routes and the `team_*` SQL functions,
+before enabling `team_access_rollout`.
+
 ## Private quote and policy review
 
 Apply `20261204150000_insurance_intake_review.sql` after the quote intake and

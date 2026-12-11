@@ -260,10 +260,14 @@ for (const [name, args] of [
   if (result.error?.code !== '42501') throw new Error(`Team scope contract failed (${name}): ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
 }
 
+checks.push(supabase.from('clients').select('id,agent_user_id,csr_user_id', { head: true }));
+checks.push(supabase.from('leads').select('id,agent_user_id,csr_user_id', { head: true }));
+{
+  const result = await supabase.rpc('assign_agency_csr', { p_actor: null, p_type: 'client', p_record: '00000000-0000-0000-0000-000000000000', p_user: null });
+  if (result.error?.code !== '42501') throw new Error(`CSR assignment contract failed: ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
+}
 if (process.env.CRM_MULTI_AGENT_ENABLED === 'true') {
   checks.push(supabase.from('agency_members').select('user_id,role,active,sender_profile,gmail_ai_opt_in', { head: true }));
-  checks.push(supabase.from('clients').select('id,agent_user_id', { head: true }));
-  checks.push(supabase.from('leads').select('id,agent_user_id', { head: true }));
 }
 if (process.env.CRM_GMAIL_ENABLED === 'true') {
   checks.push(supabase.from('gmail_connections').select('id,user_id,email,status,history_id,bootstrap_complete', { head: true }));

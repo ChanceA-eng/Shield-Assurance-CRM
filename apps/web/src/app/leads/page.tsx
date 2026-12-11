@@ -19,6 +19,8 @@ import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/Workspa
 import dynamic from 'next/dynamic';
 import { useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import StaffRecordList from '../../components/crm/StaffRecordList';
+import OwnerScopeToggle from '../../components/crm/OwnerScopeToggle';
+import type { OwnerScope } from '../../lib/record-owners';
 import * as Dialog from '@radix-ui/react-dialog';
 
 const OpportunityQueue = dynamic(() => import('../../components/crm/OpportunityQueue'));
@@ -47,6 +49,8 @@ interface Lead {
   last_activity_at?: string | null;
   archived_at?: string | null;
   archive_reason?: string | null;
+  producer_label?: string | null;
+  csr_label?: string | null;
 }
 
 type OutcomeFilter = 'active' | 'won' | 'lost' | 'inactive' | 'archived';
@@ -139,6 +143,9 @@ function LeadsPageInner(): JSX.Element {
   const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>('active');
   const outcomeRef = React.useRef<OutcomeFilter>('active');
   outcomeRef.current = outcomeFilter;
+  const [ownerScope, setOwnerScope] = useState<OwnerScope>('all');
+  const ownerRef = React.useRef<OwnerScope>('all');
+  ownerRef.current = ownerScope;
   const [stats, setStats] = useState<{ active: number; won: number; lost: number; inactive: number }>({ active: 0, won: 0, lost: 0, inactive: 0 });
   const [statsLoaded, setStatsLoaded] = useState(false);
   const [listSearch, setListSearch] = useState('');
@@ -463,7 +470,7 @@ function LeadsPageInner(): JSX.Element {
 
     try {
       const statusParam = outcomeRef.current === 'active' ? 'open' : outcomeRef.current;
-      const res = await fetch(`/api/leads?owner=me&status=${statusParam}`, { cache: 'no-store' });
+      const res = await fetch(`/api/leads?owner=${ownerRef.current}&status=${statusParam}`, { cache: 'no-store' });
       if (!res.ok) {
         setLeadsLoaded(false);
         setError('Leads could not be loaded. Refresh the page to try again.');
@@ -547,11 +554,11 @@ function LeadsPageInner(): JSX.Element {
     };
   }, []);
 
-  // Refetch when switching between active pipeline and terminal outcomes.
+  // Refetch when switching between active pipeline and terminal outcomes, or the owner view.
   useEffect(() => {
     void fetchLeads(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outcomeFilter]);
+  }, [outcomeFilter, ownerScope]);
 
   // Reacts to ?lead=<id> both on first load and on in-page navigations
   // (e.g. clicking the new-lead banner while already on this page).
@@ -737,6 +744,8 @@ function LeadsPageInner(): JSX.Element {
         >
           Archived
         </button>
+
+        <OwnerScopeToggle className="ml-2" value={ownerScope} onChange={setOwnerScope} />
 
         <div className="ml-auto flex items-center overflow-hidden rounded-lg border border-cui-border">
           <button
@@ -1053,6 +1062,7 @@ function LeadsPageInner(): JSX.Element {
                             {lead.full_name}
                           </button>
                           <p className="truncate text-xs text-cui-muted">{lead.line_of_business || 'No line of business'}</p>
+                          <p className="truncate text-xs text-cui-muted">Owner: {lead.producer_label || 'Unassigned'}{lead.csr_label ? ` · CSR: ${lead.csr_label}` : ''}</p>
                         </td>
                         <td className="px-3 py-2.5">
                           <p className="max-w-40 truncate text-cui-text">{formatPhone(lead.phone) || '--'}</p>

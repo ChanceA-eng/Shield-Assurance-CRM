@@ -76,7 +76,9 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       if ((type !== 'client' && type !== 'lead') || !isUuid(body.record_id) || (body.user_id !== null && !isUuid(body.user_id))) throw new WorkspaceError('Choose valid record and agent IDs.', 400);
       requireTeamPermission(session.teamAccess, type === 'client' ? 'accounts.assign' : 'leads.assign');
       if (body.user_id) await activeAgencyMember(db, body.user_id);
-      const saved = await db.rpc('assign_agency_agent', { p_actor: member.user_id, p_type: type, p_record: body.record_id, p_user: body.user_id });
+      if (body.slot !== undefined && body.slot !== 'producer' && body.slot !== 'csr') throw new WorkspaceError('Choose the producer or CSR assignment.', 400);
+      const saved = await db.rpc(body.slot === 'csr' ? 'assign_agency_csr' : 'assign_agency_agent',
+        { p_actor: member.user_id, p_type: type, p_record: body.record_id, p_user: body.user_id });
       if (saved.error) throw databaseError(saved.error);
     } else {
       requireTeamPermission(session.teamAccess, 'team.manage');

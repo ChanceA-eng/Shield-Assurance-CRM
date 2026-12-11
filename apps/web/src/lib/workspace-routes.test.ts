@@ -8,7 +8,8 @@ import { POST as addAsset, PATCH as changeAsset } from '../app/api/record-assets
 import { POST as addNote, PATCH as changeNote } from '../app/api/interactions/route';
 import { GET as getTasks, POST as addTask, PATCH as changeTask } from '../app/api/tasks/route';
 import { GET as getLead } from '../app/api/leads/[id]/route';
-import { POST as submitLead } from '../app/api/leads/route';
+import { POST as submitLead, GET as getLeads } from '../app/api/leads/route';
+import { PATCH as updateAgency } from '../app/api/agency/route';
 import { GET as getBriefing } from '../app/api/briefing/route';
 import { GET as getRecent } from '../app/api/recent/route';
 import { GET as getAttention, PATCH as acknowledgeAttention } from '../app/api/leads/attention/route';
@@ -364,10 +365,55 @@ describe('Workspace route contracts', () => {
     expect(await response.json()).toMatchObject({ message: 'Something went wrong. Please try again, and contact your administrator if it keeps happening.' });
   });
 
+  it('limits the leads list to the signed-in producer or CSR and rejects unknown owner views', async () => {
+    respond = () => json([]);
+    expect((await getLeads(request('/api/leads?owner=mine&status=open'))).status).toBe(200);
+    expect(calls.at(-1)?.url.searchParams.get('or')).toBe(`(agent_user_id.eq.${itemId},csr_user_id.eq.${itemId})`);
+    expect((await getLeads(request('/api/leads?owner=unassigned'))).status).toBe(200);
+    expect(calls.at(-1)?.url.searchParams.get('agent_user_id')).toBe('is.null');
+    expect((await getLeads(request('/api/leads'))).status).toBe(200);
+    expect(calls.at(-1)?.url.searchParams.has('or')).toBe(false);
+    expect((await getLeads(request('/api/leads?owner=me'))).status).toBe(400);
+  });
+
+  it('assigns the CSR slot separately from the producer slot', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'true');
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'legacy' } });
+    respond = (url) => url.pathname.includes('/rpc/') ? json(null) : json({ user_id: itemId, email: 'a@example.com', role: 'owner', active: true });
+    const assign = (slot?: string) => updateAgency(request('/api/agency', 'PATCH', {
+      action: 'assign', record_type: 'client', record_id: leadId, user_id: itemId, ...(slot ? { slot } : {}),
+    }));
+    expect((await assign('csr')).status).toBe(200);
+    expect(calls.at(-1)?.url.pathname).toMatch(/assign_agency_csr$/);
+    expect((await assign()).status).toBe(200);
+    expect(calls.at(-1)?.url.pathname).toMatch(/assign_agency_agent$/);
+    expect((await assign('owner')).status).toBe(400);
+  });
+
   it('requires authentication before directory access', async () => {
-    vi.mocked(requireApiSession).mockResolvedValue(NextResponse.json({ message: 'Unauthorized' }, { status: 401 }));
+    vi.mocked(getApiSession).mockResolvedValue({ user: null, error: NextResponse.json({ message: 'Unauthorized' }, { status: 401 }) });
     expect((await getDirectory(request('/api/clients/directory'))).status).toBe(401);
     expect(calls).toHaveLength(0);
+  });
+
+  it('shows every account by default and filters to the signed-in producer or CSR on request', async () => {
+    const other = '7d1f3d4a-1111-4222-8333-444455556666';
+    const account = (id: string, producer: string | null, csr: string | null) => ({
+      id, full_name: id, email: null, phone: null, address: null, account_type: null, assigned_producer: null,
+      agent_user_id: producer, csr_user_id: csr, created_at: now,
+    });
+    respond = (url) => url.pathname.endsWith('/clients')
+      ? json([account('own-producer', itemId, null), account('own-csr', other, itemId), account('other', other, null), account('pool', null, null)])
+      : url.pathname.endsWith('/agency_members') ? json([{ user_id: itemId, email: 'me@example.com', team_name: 'Me' }, { user_id: other, email: 'other@example.com', team_name: null }])
+        : json([]);
+    const ids = async (owner: string): Promise<string[]> =>
+      (await (await getDirectory(request(`/api/clients/directory?owner=${owner}`))).json()).items.map((item: { id: string }) => item.id).sort();
+    expect(await ids('all')).toEqual(['other', 'own-csr', 'own-producer', 'pool']);
+    expect(await ids('mine')).toEqual(['own-csr', 'own-producer']);
+    expect(await ids('unassigned')).toEqual(['pool']);
+    const mine = (await (await getDirectory(request('/api/clients/directory?owner=mine&q=own-csr'))).json()).items[0];
+    expect(mine).toMatchObject({ producer_label: 'other@example.com', csr_label: 'Me' });
+    expect((await getDirectory(request('/api/clients/directory?owner=everyone'))).status).toBe(400);
   });
 
   it('rejects invalid directory filters and pages before querying', async () => {

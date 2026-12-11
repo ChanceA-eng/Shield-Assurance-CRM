@@ -7,7 +7,9 @@ import { Card, CardBody } from '../../components/ui/Card';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { useNotifications } from '../../context/NotificationContext';
 import { formatArizonaDateTime } from '../../lib/arizona-time';
-import type { DirectoryFilter, DirectoryResult, DirectoryRow } from '../../lib/client-directory';
+import type { DirectoryFilter, DirectoryItem, DirectoryResult } from '../../lib/client-directory';
+import type { OwnerScope } from '../../lib/record-owners';
+import OwnerScopeToggle from '../../components/crm/OwnerScopeToggle';
 import AccountPolicyIntake from '../../components/crm/AccountPolicyIntake';
 import NewAccountIntakeForm from '../../components/crm/NewAccountIntakeForm';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -37,10 +39,11 @@ export default function ClientsPage(): JSX.Element {
 }
 
 function ClientsContent(): JSX.Element {
-  const [clients, setClients] = useState<DirectoryRow[]>([]);
+  const [clients, setClients] = useState<DirectoryItem[]>([]);
   const [search, setSearch] = useState('');
   const { unreadMessages } = useNotifications();
   const [filter, setFilter] = useState<DirectoryFilter>('all');
+  const [owner, setOwner] = useState<OwnerScope>('all');
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const loadVersion = useRef(0);
@@ -59,7 +62,7 @@ function ClientsContent(): JSX.Element {
 
     const version = ++loadVersion.current;
     try {
-      const data = await workspaceFetch<DirectoryResult>(`/api/clients/directory?q=${encodeURIComponent(search)}&filter=${filter}&page=${page}`);
+      const data = await workspaceFetch<DirectoryResult>(`/api/clients/directory?q=${encodeURIComponent(search)}&filter=${filter}&owner=${owner}&page=${page}`);
       if (version !== loadVersion.current) return;
       if (page > 0 && page * data.page_size >= data.total) { setPage(Math.max(0, Math.ceil(data.total / data.page_size) - 1)); return; }
       setClients(data.items);
@@ -74,7 +77,7 @@ function ClientsContent(): JSX.Element {
   useEffect(() => {
     const timer = setTimeout(() => void fetchClients(), 250);
     return () => { clearTimeout(timer); loadVersion.current++; };
-  }, [search, filter, page]);
+  }, [search, filter, owner, page]);
 
   const handleUpdateClient = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
@@ -134,6 +137,7 @@ function ClientsContent(): JSX.Element {
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(0); }}
                 className="crm-tab">{label}</button>)}
           </div>
+          <OwnerScopeToggle value={owner} onChange={(value) => { setOwner(value); setPage(0); }} />
         </CardBody>
       </Card>
       {error ? <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error} <button onClick={() => void fetchClients()} className="underline">Retry</button></div> : null}
@@ -146,7 +150,7 @@ function ClientsContent(): JSX.Element {
                   <th className="px-3 py-2">Account / Contact</th>
                   <th className="px-3 py-2">Policy status</th>
                   <th className="px-3 py-2">Next action</th>
-                  <th className="px-3 py-2">Assigned agent</th>
+                  <th className="px-3 py-2">Producer / CSR</th>
                   <th className="px-3 py-2">Actions</th>
                 </tr>
               </thead>
@@ -183,7 +187,10 @@ function ClientsContent(): JSX.Element {
                       {client.next_task?.due_date ? <p className="text-xs text-cui-muted">{formatArizonaDateTime(client.next_task.due_date)} AZ</p> : null}
                       {client.overdue_count > 0 ? <p className="text-xs font-semibold text-cui-danger">{client.overdue_count} overdue</p> : null}
                     </td>
-                    <td className="px-3 py-2">{client.assigned_producer || 'Unassigned'}</td>
+                    <td className="px-3 py-2">
+                      <p>{client.producer_label || client.assigned_producer || 'Unassigned'}</p>
+                      {client.csr_label ? <p className="text-xs text-cui-muted">CSR: {client.csr_label}</p> : null}
+                    </td>
                     <td className="px-3 py-2 text-xs">
                       <button type="button" aria-label={`Edit ${client.full_name}`} className="mr-2 font-semibold text-cui-primary-strong hover:underline" onClick={() => { setEditBaseline(JSON.stringify(client)); setEditingClient(client); setError(null); }}>
                         Edit

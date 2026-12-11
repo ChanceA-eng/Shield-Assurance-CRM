@@ -7,6 +7,7 @@ import { scheduleIntakeTask, isWarmSource } from '../../../lib/intake-task';
 import { applyResubmission } from '../../../lib/resubmission';
 import { websiteSubmissionReceipts } from '../../../lib/website-receipts';
 import { databaseError, workspaceBody, workspaceApiError, friendlyErrorMessage } from '../../../lib/workspace-api';
+import { loadOwnerLabels, mineFilter, ownerLabels, parseOwnerScope, type RecordOwners } from '../../../lib/record-owners';
 import { isRecord, isUuid } from '../../../lib/workspace-validation';
 import { WorkspaceError } from '../../../lib/record-scope';
 import { describeLeadArchive, parseLeadArchiveResults } from '../../../lib/lead-archive';
@@ -98,8 +99,8 @@ function jsonWithCors(request: NextRequest, body: unknown, init?: ResponseInit):
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
-  const authError = await requireApiSession(request);
-  if (authError) return authError;
+  const session = await getApiSession(request);
+  if (session.error) return session.error;
 
   const supabase = getSupabaseServerClient();
   if (!supabase) {
@@ -127,9 +128,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const columns =
     searchParams.get('full') === 'true'
       ? '*'
-      : 'id,full_name,industry,category,phone,email,address,source,line_of_business,status,created_at,website,est_employees,est_revenue,estimated_premium,stage_changed_at,lost_reason,last_viewed_at,last_activity_at,archived_at,archive_reason,account_id';
+      : 'id,full_name,industry,category,phone,email,address,source,line_of_business,status,created_at,website,est_employees,est_revenue,estimated_premium,stage_changed_at,lost_reason,last_viewed_at,last_activity_at,archived_at,archive_reason,account_id,agent_user_id,csr_user_id';
 
   let query = supabase.from('leads').select(columns).order(status === 'archived' ? 'archived_at' : 'created_at', { ascending: false }).limit(limit);
+  const owner = parseOwnerScope(searchParams.get('owner'));
+  if (!owner) return jsonWithCors(request, { message: 'Choose a valid owner view.' }, { status: 400 });
+  if (owner === 'mine') query = query.or(mineFilter(session.user.id));
+  else if (owner === 'unassigned') query = query.is('agent_user_id', null);
   const accountId = searchParams.get('account_id');
   if (accountId) {
     if (!isUuid(accountId)) return jsonWithCors(request, { message: 'Choose a valid account.' }, { status: 400 });
@@ -153,8 +158,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const rows = data ?? [];
   if (!rows.length) return jsonWithCors(request, [], { status: 200 });
   try {
-    const restrictions = await leadContactRestrictions(supabase, rows.map((row) => row.id));
-    return jsonWithCors(request, rows.map((row) => ({ ...row, do_not_contact: restrictions.get(row.id) ?? true })), { status: 200 });
+    const [restrictions, labels] = await Promise.all([leadContactRestrictions(supabase, rows.map((row) => row.id)), loadOwnerLabels(supabase)]);
+    return jsonWithCors(request, rows.map((row) => ({ ...row, ...ownerLabels(labels, row as RecordOwners), do_not_contact: restrictions.get(row.id) ?? true })), { status: 200 });
   } catch (failure) {
     console.error('[leads/contact-restrictions]', failure);
     return jsonWithCors(request, { message: 'Leads could not be loaded. Please try again.' }, { status: 503 });
