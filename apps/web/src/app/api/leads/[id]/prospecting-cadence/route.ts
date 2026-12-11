@@ -12,6 +12,7 @@ import { getOutreachSettings } from '../../../../../lib/outreach-engine';
 import { isUuid } from '../../../../../lib/workspace-validation';
 import { getSupabaseServerClient } from '../../../../../lib/supabase-server';
 import { WorkspaceError } from '../../../../../lib/record-scope';
+import { isAssignedTo } from '../../../../../lib/record-owners';
 import { databaseError, workspaceApiError, workspaceBody } from '../../../../../lib/workspace-api';
 import { hasTeamPermission, requireTeamPermission, type RequestAccess } from '../../../../../lib/team-request-access';
 import { staffRecordScope } from '../../../../../lib/staff-records';
@@ -83,10 +84,10 @@ async function verifyLeadAccess(
   access: RequestAccess | undefined,
 ) : Promise<{ agent_user_id: string | null }> {
   requireTeamPermission(access, 'leads.view', 'assigned');
-  const { data: lead, error } = await db.from('leads').select('id,agent_user_id').eq('id', leadId).maybeSingle();
+  const { data: lead, error } = await db.from('leads').select('id,agent_user_id,csr_user_id').eq('id', leadId).maybeSingle();
   if (error) throw databaseError(error);
   const scope = access?.mode === 'legacy' ? 'agency' : staffRecordScope(access, 'leads');
-  if (!lead || !scope || (scope === 'assigned' && lead.agent_user_id !== actorId)) {
+  if (!lead || !scope || (scope === 'assigned' && !isAssignedTo(lead, actorId))) {
     throw new WorkspaceError('Lead not found or unavailable.', 404);
   }
   return lead;

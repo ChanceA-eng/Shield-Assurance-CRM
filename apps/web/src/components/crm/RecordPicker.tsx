@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 
-interface Choice { id: string; full_name: string; email?: string | null }
+interface Choice { id: string; full_name: string; email?: string | null; producer_label?: string | null }
 
 export default function RecordPicker({ type, value, onChange, scoped = false }: {
   type: 'lead' | 'client'; value: string; onChange: (id: string) => void; scoped?: boolean;
@@ -33,7 +33,7 @@ export default function RecordPicker({ type, value, onChange, scoped = false }: 
     <select required aria-label="Related record" value={value} onChange={(event) => onChange(event.target.value)} disabled={loading} className="w-full rounded border border-cui-border px-3 py-2 text-sm">
       <option value="">Choose a record</option>
       {value && !choices.some((choice) => choice.id === value) ? <option value={value}>Previously selected record</option> : null}
-      {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.full_name}{choice.email ? ` (${choice.email})` : ''}</option>)}
+      {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.full_name}{choice.email ? ` (${choice.email})` : ''}{choice.producer_label ? ` · Owner: ${choice.producer_label}` : ''}</option>)}
     </select>
     <p className="text-xs text-cui-muted">{loading ? 'Searching...' : `Up to ${scoped ? '25' : '100'} matching records. Refine the name to find older records.`}</p>
     {error ? <p role="alert" className="text-xs text-red-700">{error}</p> : null}

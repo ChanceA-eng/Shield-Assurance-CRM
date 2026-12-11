@@ -62,6 +62,15 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest({ mode: 'restricted', grants: { 'leads.view': 'assigned' } },
       '/api/record-contact-preference', 'PUT')).toBe(false);
   });
+
+  it('lets only members who see the whole book and can edit claim unassigned records', () => {
+    const claim = (grants: Record<string, string>): boolean => permitsTeamRequest({ mode: 'restricted', grants }, '/api/agency/claim', 'POST');
+    expect(claim({ 'leads.view': 'agency', 'leads.edit': 'assigned' })).toBe(true);
+    expect(claim({ 'accounts.view': 'agency', 'accounts.edit': 'agency' })).toBe(true);
+    expect(claim({ 'leads.view': 'assigned', 'leads.edit': 'assigned' })).toBe(false);
+    expect(claim({ 'leads.view': 'agency' })).toBe(false);
+    expect(claim({})).toBe(false);
+  });
   const memberId = 'c71bc0f5-a3df-4b9c-9a7c-5d4f7c24a3ce';
   it('lets a reviewer read marketing content without editing, dispatching, or accessing customer data', () => {
     const reviewer = { mode: 'restricted' as const, grants: { 'social.view': 'agency' } };

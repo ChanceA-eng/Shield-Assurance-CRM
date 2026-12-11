@@ -4,6 +4,7 @@ import { isRecordType } from '@crm/shared';
 import { isUuid } from '../../../lib/workspace-validation';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
 import { WorkspaceError } from '../../../lib/record-scope';
+import { isAssignedTo } from '../../../lib/record-owners';
 import { databaseError, workspaceApiError, workspaceBody } from '../../../lib/workspace-api';
 import { leadContactRestrictions } from '../../../lib/message-delivery';
 import { accountRecordScope, requireTeamPermission, type RequestAccess } from '../../../lib/team-request-access';
@@ -44,10 +45,10 @@ async function accessRecord(
     throw new WorkspaceError('You do not have access to this contact preference.', 403);
   }
   const table = type === 'lead' ? 'leads' : 'clients';
-  const record = await db.from(table).select(type === 'lead' ? 'id,agent_user_id,account_id' : 'id,agent_user_id')
-    .eq('id', id).maybeSingle<{ id: string; agent_user_id: string | null; account_id?: string | null }>();
+  const record = await db.from(table).select(type === 'lead' ? 'id,agent_user_id,csr_user_id,account_id' : 'id,agent_user_id,csr_user_id')
+    .eq('id', id).maybeSingle<{ id: string; agent_user_id: string | null; csr_user_id: string | null; account_id?: string | null }>();
   if (record.error) throw databaseError(record.error);
-  if (!record.data || (scope === 'assigned' && record.data.agent_user_id !== actor)) {
+  if (!record.data || (scope === 'assigned' && !isAssignedTo(record.data, actor))) {
     throw new WorkspaceError('Contact not found or unavailable.', 404);
   }
   return record.data;

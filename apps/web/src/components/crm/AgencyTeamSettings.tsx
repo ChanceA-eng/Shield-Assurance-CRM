@@ -327,7 +327,7 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
       <Dialog.Overlay className="fixed inset-0 z-[100] bg-slate-950/60" />
       <Dialog.Content className="crm-shell fixed left-1/2 top-1/2 z-[101] max-h-[90dvh] w-[min(94vw,48rem)] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-xl border border-cui-border bg-cui-panel p-5 text-cui-text shadow-panel">
         <Dialog.Title className="text-lg font-bold">Permission presets</Dialog.Title>
-        <Dialog.Description className="mb-4 text-sm text-cui-muted">Presets copy permissions into new invitations. Editing a preset does not change existing members.</Dialog.Description>
+        <Dialog.Description className="mb-4 text-sm text-cui-muted">Presets copy permissions into new invitations or onto a member from their Access tab; editing a preset does not change existing members. Collaborative agency lets a member see every account, lead and policy but change only their own. Isolated books limits a member to the records they own.</Dialog.Description>
         {!presetDraft ? <div className="space-y-3">
           <button type="button" className="crm-button-primary" disabled={busy} onClick={() => setPresetDraft({ preset: null, name: '', grants: {}, active: true })}>Create preset</button>
           {team?.presets.length ? <ul className="divide-y divide-cui-border">{team.presets.map((preset) => <li key={preset.id} className="flex items-center justify-between gap-3 py-3 text-sm">
@@ -469,6 +469,14 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
               active: editing.active, version: editing.member.access_version }, 'Member access updated.', () => setEditing(null));
           }}>
             {!editing.member.direct_grants && <p className="text-sm text-cui-muted">Saving replaces this member&apos;s existing access with only the permissions you select below.</p>}
+            <label className="block text-sm font-bold">Apply a preset<select className="crm-input mt-1" disabled={busy} value="" onChange={(event) => {
+              const preset = team?.presets.find((item) => item.id === event.target.value && item.active);
+              if (!preset || (Object.keys(editing.grants).length && !window.confirm(`Replace the selected permissions with "${preset.name}"? Nothing changes until you save.`))) return;
+              setEditing({ ...editing, grants: { ...preset.grants } });
+            }}>
+              <option value="">Choose a preset to copy its permissions</option>
+              {team?.presets.filter((preset) => preset.active).map((preset) => <option value={preset.id} key={preset.id}>{preset.name}</option>)}
+            </select></label>
             <label className="block text-sm font-bold">Role title<input required maxLength={80} disabled={busy} className="crm-input mt-1" placeholder="Type any role title"
               value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label>
             {!setupPending(editing.member) && <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy}

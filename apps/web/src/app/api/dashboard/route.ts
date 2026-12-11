@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '../../../lib/api-auth';
+import { mineFilter } from '../../../lib/record-owners';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
 import { ACTIVE_LEAD_STATUSES } from '../../../lib/lead-pipeline';
 import { loadHomePremiumMetrics, type DashboardData, type DashboardRenewal } from '../../../lib/home-metrics';
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       if (!leadScope) return null;
       const base = () => {
         let query = db.from('leads').select('id', { count: 'exact', head: true }).is('archived_at', null);
-        if (leadScope === 'assigned') query = query.eq('agent_user_id', session.user.id);
+        if (leadScope === 'assigned') query = query.or(mineFilter(session.user.id));
         return query;
       };
       const [active, total, won] = await Promise.all([

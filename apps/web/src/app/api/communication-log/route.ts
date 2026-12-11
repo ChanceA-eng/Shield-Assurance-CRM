@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { hasSignatureRow, hasUnresolvedSalesFields } from '@crm/shared';
 import { messageDocument } from '../../../lib/email-formatting';
+import { mineFilter } from '../../../lib/record-owners';
 import { templateSnapshot } from '../../../lib/sales-templates';
 import { getAgentEmailSender, getAgentSignatureFields } from '../../../lib/agent-email-sender';
 import { signatureDesignFields, signatureDesignHasFields } from '../../../lib/signature-fields';
@@ -158,7 +159,7 @@ async function profileFileAttachments(
   const query = supabase.from('client_files')
     .select(scope === 'assigned' ? `${CLIENT_FILE_COLUMNS},account:clients!client_files_client_id_fkey!inner()` : CLIENT_FILE_COLUMNS)
     .eq('client_id', clientId).in('id', ids);
-  if (scope === 'assigned') query.eq('account.agent_user_id', actor);
+  if (scope === 'assigned') query.or(mineFilter(actor), { referencedTable: 'account' });
   const { data, error } = await query.returns<ClientFileRecord[]>();
   if (error) return { ok: false, status: 500, message: friendlyErrorMessage(error) };
   const records = data ?? [];

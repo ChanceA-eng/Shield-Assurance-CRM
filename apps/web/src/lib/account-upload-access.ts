@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { UPLOAD_TICKET_TTL_SECONDS } from './account-documents';
 import { accountDocumentReadScope, accountRecordScope, type RequestAccess } from './team-request-access';
 import { friendlyErrorMessage } from './workspace-api';
+import { mineFilter } from './record-owners';
 
 type UploadIdentity = {
   actor: string;
@@ -39,7 +40,7 @@ export async function checkAccountUploadAccess(
   if (!write || !read) return NextResponse.json({ message: action === 'documents.delete'
     ? 'You do not have access to remove account documents.' : 'You do not have access to upload account documents.' }, { status: 403 });
   const query = db.from('clients').select('id').eq('id', clientId);
-  if (write === 'assigned' || read === 'assigned') query.eq('agent_user_id', actor);
+  if (write === 'assigned' || read === 'assigned') query.or(mineFilter(actor));
   const { data, error } = await query.maybeSingle<{ id: string }>();
   if (error) return NextResponse.json({ message: friendlyErrorMessage(error) }, { status: 500 });
   return data ? null : NextResponse.json({ message: 'Account not found.' }, { status: 404 });

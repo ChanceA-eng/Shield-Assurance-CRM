@@ -10,6 +10,7 @@ import { GET as getTasks, POST as addTask, PATCH as changeTask } from '../app/ap
 import { GET as getLead } from '../app/api/leads/[id]/route';
 import { POST as submitLead, GET as getLeads } from '../app/api/leads/route';
 import { PATCH as updateAgency } from '../app/api/agency/route';
+import { POST as claimRecord } from '../app/api/agency/claim/route';
 import { GET as getBriefing } from '../app/api/briefing/route';
 import { GET as getRecent } from '../app/api/recent/route';
 import { GET as getAttention, PATCH as acknowledgeAttention } from '../app/api/leads/attention/route';
@@ -388,6 +389,23 @@ describe('Workspace route contracts', () => {
     expect((await assign()).status).toBe(200);
     expect(calls.at(-1)?.url.pathname).toMatch(/assign_agency_agent$/);
     expect((await assign('owner')).status).toBe(400);
+  });
+
+  it('claims an unassigned record once and reports a lost race clearly', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'true');
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'legacy' } });
+    respond = (url) => url.pathname.endsWith('/agency_members') ? json({ user_id: itemId, email: 'a@example.com', role: 'agent', active: true })
+      : json(null);
+    const claim = (body: unknown) => claimRecord(request('/api/agency/claim', 'POST', body));
+    expect((await claim({ record_type: 'lead', record_id: leadId })).status).toBe(200);
+    expect(calls.at(-1)?.url.pathname).toMatch(/claim_agency_record$/);
+    expect(calls.at(-1)?.body).toMatchObject({ p_actor: itemId, p_type: 'lead', p_record: leadId });
+    respond = (url) => url.pathname.endsWith('/agency_members') ? json({ user_id: itemId, email: 'a@example.com', role: 'agent', active: true })
+      : json({ code: '23505', message: 'already' }, 409);
+    const lost = await claim({ record_type: 'client', record_id: leadId });
+    expect(lost.status).toBe(409);
+    expect((await lost.json()).message).toMatch(/already claimed/);
+    expect((await claim({ record_type: 'deal', record_id: leadId })).status).toBe(400);
   });
 
   it('requires authentication before directory access', async () => {

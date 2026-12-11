@@ -3,6 +3,7 @@ import { getApiSession } from '../../../../../lib/api-auth';
 import { getSupabaseServerClient } from '../../../../../lib/supabase-server';
 import { databaseError, workspaceApiError, workspaceBody } from '../../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../../lib/record-scope';
+import { isAssignedTo } from '../../../../../lib/record-owners';
 import { isUuid } from '../../../../../lib/workspace-validation';
 import { requireTeamPermission } from '../../../../../lib/team-request-access';
 import { staffRecordScope } from '../../../../../lib/staff-records';
@@ -18,12 +19,12 @@ async function access(request: NextRequest, context: Context, edit: boolean) {
   if (!isUuid(id)) throw new WorkspaceError('Choose a valid lead.', 400);
   const db = getSupabaseServerClient();
   if (!db) throw new WorkspaceError('The CRM database is not connected.', 503);
-  const lead = await db.from('leads').select('id,agent_user_id').eq('id', id).maybeSingle();
+  const lead = await db.from('leads').select('id,agent_user_id,csr_user_id').eq('id', id).maybeSingle();
   if (lead.error) throw databaseError(lead.error);
   const viewScope = session.teamAccess?.mode === 'legacy' ? 'agency' : staffRecordScope(session.teamAccess, 'leads');
   const editScope = session.teamAccess?.mode === 'legacy' ? 'agency' : session.teamAccess?.grants['leads.edit'];
-  if (!lead.data || !viewScope || (viewScope === 'assigned' && lead.data.agent_user_id !== session.user.id)
-    || (edit && editScope === 'assigned' && lead.data.agent_user_id !== session.user.id)) {
+  if (!lead.data || !viewScope || (viewScope === 'assigned' && !isAssignedTo(lead.data, session.user.id))
+    || (edit && editScope === 'assigned' && !isAssignedTo(lead.data, session.user.id))) {
     throw new WorkspaceError('Lead not found or unavailable.', 404);
   }
   return { db, id };

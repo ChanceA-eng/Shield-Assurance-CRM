@@ -9,6 +9,7 @@ import { resolveOutboundEmailRecipient, SMS_UNAVAILABLE } from './message-delive
 import { databaseError, workspaceApiError, workspaceBody } from './workspace-api';
 import { isRecord, isUuid } from './workspace-validation';
 import { WorkspaceError } from './record-scope';
+import { isAssignedTo } from './record-owners';
 import { hasUnresolvedSalesFields, emailDesignErrors, parseEmailDesign, parseEmailDocument } from '@crm/shared';
 import { templateSnapshot } from './sales-templates';
 import { messageDocument } from './email-formatting';
@@ -34,15 +35,15 @@ async function scheduleAccess(request: NextRequest, context: ScheduleContext) {
   const recordPermission = type === 'lead' ? 'leads.view' : 'accounts.view';
   requireTeamPermission(session.teamAccess, recordPermission, 'assigned');
   const lead = type === 'lead'
-    ? await db.from('leads').select('id,agent_user_id,archived_at').eq('id', id).maybeSingle()
-    : await db.from('clients').select('id,agent_user_id').eq('id', id).maybeSingle();
+    ? await db.from('leads').select('id,agent_user_id,csr_user_id,archived_at').eq('id', id).maybeSingle()
+    : await db.from('clients').select('id,agent_user_id,csr_user_id').eq('id', id).maybeSingle();
   if (lead.error) throw databaseError(lead.error);
   if (!lead.data) {
     throw new WorkspaceError('Contact not found or unavailable.', 404);
   }
   if (session.teamAccess?.mode === 'restricted'
     && (session.teamAccess.grants[permission] === 'assigned' || session.teamAccess.grants[recordPermission] === 'assigned')
-    && lead.data.agent_user_id !== session.user.id) {
+    && !isAssignedTo(lead.data, session.user.id)) {
     throw new WorkspaceError('Contact not found or unavailable.', 404);
   }
   if ('archived_at' in lead.data && lead.data.archived_at) throw new WorkspaceError('Restore this lead before scheduling email.', 409);

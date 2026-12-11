@@ -13,6 +13,7 @@ import {
 } from '../../../../../../../lib/account-documents';
 
 import { friendlyErrorMessage } from '../../../../../../../lib/workspace-api';
+import { mineFilter } from '../../../../../../../lib/record-owners';
 interface RouteContext {
   params: Promise<{ clientId: string; fileId: string }>;
 }
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     .select(scope === 'assigned' ? `${CLIENT_FILE_COLUMNS},account:clients!client_files_client_id_fkey!inner()` : CLIENT_FILE_COLUMNS)
     .eq('id', fileId)
     .eq('client_id', clientId);
-  if (scope === 'assigned') query.eq('account.agent_user_id', session.user.id);
+  if (scope === 'assigned') query.or(mineFilter(session.user.id), { referencedTable: 'account' });
   const { data: record, error } = await query.maybeSingle<ClientFileRecord>();
   if (error) return NextResponse.json({ message: friendlyErrorMessage(error) }, { status: 500 });
   if (!record) return NextResponse.json({ message: 'Document not found on this account.' }, { status: 404 });

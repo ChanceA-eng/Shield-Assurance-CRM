@@ -68,7 +68,7 @@ it('requires both policy and document access for quote intake and scopes assigne
   const fetcher: typeof fetch = async (input) => {
     const url = new URL(String(input)); calls.push(url);
     expect(url.pathname).toBe('/rest/v1/clients');
-    expect(url.searchParams.get('agent_user_id')).toBe(`eq.${user.id}`);
+    expect(url.searchParams.get('or')).toBe(`(agent_user_id.eq.${user.id},csr_user_id.eq.${user.id})`);
     return Response.json([]);
   };
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
@@ -101,7 +101,7 @@ it('applies the narrower assignment scope to lists and downloads before accessin
     calls.push(url);
     expect(url.pathname).toBe('/rest/v1/client_files');
     expect(url.searchParams.get('select')).toContain('account:clients!client_files_client_id_fkey!inner()');
-    expect(url.searchParams.get('account.agent_user_id')).toBe(`eq.${user.id}`);
+    expect(url.searchParams.get('account.or')).toBe(`(agent_user_id.eq.${user.id},csr_user_id.eq.${user.id})`);
     return Response.json([]);
   };
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
@@ -160,7 +160,7 @@ it('binds completion to the actor and original file and rechecks assignment befo
     const url = new URL(String(input));
     calls.push(url);
     expect(url.pathname).toBe('/rest/v1/clients');
-    expect(url.searchParams.get('agent_user_id')).toBe(`eq.${user.id}`);
+    expect(url.searchParams.get('or')).toBe(`(agent_user_id.eq.${user.id},csr_user_id.eq.${user.id})`);
     return Response.json([]);
   };
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
@@ -180,7 +180,7 @@ it('allows authorized assigned staff to issue and confirm an upload without unsc
     calls.push(url);
     if (url.pathname === '/rest/v1/clients') {
       expect(url.searchParams.get('id')).toBe(`eq.${client}`);
-      expect(url.searchParams.get('agent_user_id')).toBe(`eq.${user.id}`);
+      expect(url.searchParams.get('or')).toBe(`(agent_user_id.eq.${user.id},csr_user_id.eq.${user.id})`);
       return Response.json([{ id: client }]);
     }
     if (url.pathname.startsWith('/storage/v1/object/upload/sign/account-documents/')) {

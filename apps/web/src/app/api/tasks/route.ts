@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { isRecordType, type WorkspaceTask } from '@crm/shared';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
+import { mineFilter } from '../../../lib/record-owners';
 import { apiActorName, getApiSession } from '../../../lib/api-auth';
 import { endOfAgencyDay } from '../../../lib/agency-time';
 import { parseTaskDueDate } from '../../../lib/task-timeliness';
@@ -16,7 +17,7 @@ import { taskScope, type TaskScope } from '../../../lib/task-access';
 async function isAssignedRecord(db: NonNullable<ReturnType<typeof getSupabaseServerClient>>, actor: string, type: string, id: string): Promise<boolean> {
   if (type !== 'lead' && type !== 'client') return false;
   const result = await db.from(type === 'lead' ? 'leads' : 'clients').select('id')
-    .eq('id', id).eq('agent_user_id', actor).maybeSingle();
+    .eq('id', id).or(mineFilter(actor)).maybeSingle();
   if (result.error) throw databaseError(result.error);
   return Boolean(result.data);
 }

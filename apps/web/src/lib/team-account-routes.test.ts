@@ -33,7 +33,7 @@ it('applies the narrower assignment scope to reads and updates before returning 
   fetcher.mockImplementation(async (input, init) => {
     const url = new URL(String(input));
     expect(url.searchParams.get('id')).toBe(`eq.${client}`);
-    expect(url.searchParams.get('agent_user_id')).toBe(`eq.${user.id}`);
+    expect(url.searchParams.get('or')).toBe(`(agent_user_id.eq.${user.id},csr_user_id.eq.${user.id})`);
     expect(url.searchParams.get('select')).not.toBe('*');
     return Response.json(init?.method === 'PATCH' ? { id: client, full_name: 'Synthetic account' } : []);
   });

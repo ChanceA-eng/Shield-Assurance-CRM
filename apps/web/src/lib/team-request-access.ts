@@ -197,6 +197,11 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
   if (policy.handler === 'shell') return false;
   if (policy.handler === 'agency') {
     if (pathname === '/api/agency/time-zone') return read;
+    if (pathname === '/api/agency/claim') {
+      const canClaim = (view: TeamPermission, edit: TeamPermission): boolean => access.grants[view] === 'agency'
+        && (access.grants[edit] === 'agency' || access.grants[edit] === 'assigned');
+      return canClaim('leads.view', 'leads.edit') || canClaim('accounts.view', 'accounts.edit');
+    }
     if (pathname === '/api/agency/assignment') {
       const type = new URLSearchParams(search).get('record_type');
       return type === 'lead' ? access.grants['leads.assign'] === 'agency'

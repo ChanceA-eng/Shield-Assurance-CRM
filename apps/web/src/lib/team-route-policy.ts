@@ -24,6 +24,7 @@ routes(['/settings/agency-signature'], { GET: permission('agency.manage', false)
 routes(['/account/email', '/account/password'], { POST: handler('personal') });
 routes(['/agency'], { GET: handler('agency'), POST: handler('agency'), PUT: handler('agency'), PATCH: handler('agency') });
 routes(['/agency/assignment', '/agency/sender', '/agency/time-zone'], { GET: handler('agency') });
+routes(['/agency/claim'], { POST: handler('agency') });
 routes(['/agency/outreach'], { GET: permission('agency.manage', false), POST: permission('agency.manage', false) });
 routes(['/ai/draft-message'], { POST: permission('messages.send') });
 routes(['/ai/extract-flags', '/ai/summarize'], { POST: handler('records') });

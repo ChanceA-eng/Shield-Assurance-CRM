@@ -10,6 +10,7 @@ import { formatArizonaDateTime } from '../../lib/arizona-time';
 import type { DirectoryFilter, DirectoryItem, DirectoryResult } from '../../lib/client-directory';
 import type { OwnerScope } from '../../lib/record-owners';
 import OwnerScopeToggle from '../../components/crm/OwnerScopeToggle';
+import ClaimButton from '../../components/crm/ClaimButton';
 import AccountPolicyIntake from '../../components/crm/AccountPolicyIntake';
 import NewAccountIntakeForm from '../../components/crm/NewAccountIntakeForm';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -190,6 +191,7 @@ function ClientsContent(): JSX.Element {
                     <td className="px-3 py-2">
                       <p>{client.producer_label || client.assigned_producer || 'Unassigned'}</p>
                       {client.csr_label ? <p className="text-xs text-cui-muted">CSR: {client.csr_label}</p> : null}
+                      {!client.agent_user_id ? <div className="mt-1"><ClaimButton type="client" id={client.id} name={client.full_name} onClaimed={() => void fetchClients()} /></div> : null}
                     </td>
                     <td className="px-3 py-2 text-xs">
                       <button type="button" aria-label={`Edit ${client.full_name}`} className="mr-2 font-semibold text-cui-primary-strong hover:underline" onClick={() => { setEditBaseline(JSON.stringify(client)); setEditingClient(client); setError(null); }}>

@@ -20,6 +20,7 @@ import dynamic from 'next/dynamic';
 import { useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import StaffRecordList from '../../components/crm/StaffRecordList';
 import OwnerScopeToggle from '../../components/crm/OwnerScopeToggle';
+import ClaimButton from '../../components/crm/ClaimButton';
 import type { OwnerScope } from '../../lib/record-owners';
 import * as Dialog from '@radix-ui/react-dialog';
 
@@ -51,6 +52,7 @@ interface Lead {
   archive_reason?: string | null;
   producer_label?: string | null;
   csr_label?: string | null;
+  agent_user_id?: string | null;
 }
 
 type OutcomeFilter = 'active' | 'won' | 'lost' | 'inactive' | 'archived';
@@ -1063,6 +1065,7 @@ function LeadsPageInner(): JSX.Element {
                           </button>
                           <p className="truncate text-xs text-cui-muted">{lead.line_of_business || 'No line of business'}</p>
                           <p className="truncate text-xs text-cui-muted">Owner: {lead.producer_label || 'Unassigned'}{lead.csr_label ? ` · CSR: ${lead.csr_label}` : ''}</p>
+                          {!lead.agent_user_id ? <div className="mt-1"><ClaimButton type="lead" id={lead.id} name={lead.full_name} onClaimed={() => void fetchLeads(false)} /></div> : null}
                         </td>
                         <td className="px-3 py-2.5">
                           <p className="max-w-40 truncate text-cui-text">{formatPhone(lead.phone) || '--'}</p>

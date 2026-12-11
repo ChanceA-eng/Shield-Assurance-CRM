@@ -207,7 +207,7 @@ describe('manual conversation send authorization', () => {
     fileVisible = false;
     expect((await POST(request())).status).toBe(400);
     const query = urls.find((url) => url.pathname.endsWith('/client_files'));
-    expect(query?.searchParams.get('account.agent_user_id')).toBe(`eq.${actor}`);
+    expect(query?.searchParams.get('account.or')).toBe(`(agent_user_id.eq.${actor},csr_user_id.eq.${actor})`);
     expect(sendOutboundEmail).not.toHaveBeenCalled();
 
     fileVisible = true;

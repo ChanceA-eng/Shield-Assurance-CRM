@@ -32,7 +32,7 @@ it('pages and searches only active leads in the permitted assignment scope', asy
   fetcher.mockImplementation(async (input) => {
     const url = new URL(String(input));
     expect(url.pathname).toBe('/rest/v1/leads');
-    expect(url.searchParams.get('agent_user_id')).toBe(`eq.${user.id}`);
+    expect(url.searchParams.get('or')).toBe(`(agent_user_id.eq.${user.id},csr_user_id.eq.${user.id})`);
     expect(url.searchParams.get('archived_at')).toBe('is.null');
     expect(url.searchParams.get('full_name')).toBe('ilike.%Acme\\_%');
     expect(url.searchParams.get('offset')).toBe('25');
@@ -56,9 +56,9 @@ it.each([
   fetcher.mockImplementation(async (input) => {
     const url = new URL(String(input));
     expect(url.pathname).toBe('/rest/v1/policies');
-    expect(url.searchParams.get('select')).toContain('account:clients!policies_client_id_fkey!inner(full_name,agent_user_id)');
+    expect(url.searchParams.get('select')).toContain('account:clients!policies_client_id_fkey!inner(full_name,agent_user_id,csr_user_id)');
     expect(url.searchParams.get('select')).not.toContain('issued_lead_id');
-    expect(url.searchParams.get('account.agent_user_id')).toBe(`eq.${user.id}`);
+    expect(url.searchParams.get('account.or')).toBe(`(agent_user_id.eq.${user.id},csr_user_id.eq.${user.id})`);
     expect(url.searchParams.get('account.full_name')).toBe('ilike.%Acme%');
     return Response.json([{ id: 'synthetic-policy', account: { full_name: 'Acme' } }]);
   });

@@ -5,7 +5,7 @@ import type { Route } from 'next';
 import { useCallback, useEffect, useState } from 'react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 
-interface Account { id: string; full_name: string; email?: string | null; phone?: string | null }
+interface Account { id: string; full_name: string; email?: string | null; phone?: string | null; producer_label?: string | null }
 
 export default function LeadAccountLink({ leadId, onLinked }: { leadId: string; onLinked: (id: string) => void }): JSX.Element {
   const [linked, setLinked] = useState<{ clientId: string | null; clientName: string | null } | null>(null);
@@ -62,7 +62,7 @@ export default function LeadAccountLink({ leadId, onLinked }: { leadId: string; 
                 <button type="button" disabled={busy} onClick={() => void findAccounts()} className="text-xs font-semibold text-cui-primary">Search</button></div>
               <select value={selected} onChange={(event) => setSelected(event.target.value)} aria-label="Existing account" className="w-full rounded border border-cui-border px-2 py-1.5">
                 <option value="">Select the correct existing account</option>
-                {accounts.map((account) => <option key={account.id} value={account.id}>{account.full_name} | {account.email || account.phone || 'No contact information'}</option>)}
+                {accounts.map((account) => <option key={account.id} value={account.id}>{account.full_name} | {account.email || account.phone || 'No contact information'}{account.producer_label ? ` | Owner: ${account.producer_label}` : ''}</option>)}
               </select>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy || !selected} onClick={() => void link(false)} className="rounded bg-cui-primary px-2 py-1 text-xs font-semibold text-white disabled:opacity-50">Link selected account</button>

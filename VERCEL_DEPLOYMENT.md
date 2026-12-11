@@ -10,9 +10,24 @@ assignment control by an owner or admin and are audited. Accounts and Leads
 show the owners and offer **My book** (producer or CSR is you), **Unassigned**
 (no producer) and **All agency**, which is the default so search stays
 agency-wide. These views are display filters for people who can already see the
-records. Restricted team scopes (`assigned`) still match the producer only;
-extend that to the CSR slot, in the API routes and the `team_*` SQL functions,
-before enabling `team_access_rollout`.
+records. Restricted `assigned` access matches the producer **or** the CSR in the
+API routes and in the `team_*` SQL functions
+(`20261211020000_assigned_scope_includes_csr.sql`); that migration aborts if a
+function no longer contains the expected check, so re-run it after adding any
+new function that compares `agent_user_id` to the acting member.
+
+Unassigned accounts and leads show a **Claim** button to members who can view the
+whole book and edit records (`20261211030000_claim_agency_record.sql`). A claim
+succeeds only while the record has no producer, so the first claimant wins, and
+it is written to `agency_audit` as `record_claimed`. Members limited to
+`assigned` access cannot see or claim the pool.
+
+`20261211040000_visibility_presets.sql` adds two Team presets:
+**Collaborative agency (see all, edit own)** and **Isolated books (own records
+only)**. Use them as a starting preset when inviting a member, or open the
+member's Access tab and choose **Apply a preset**, then save. The agency does
+not have one global visibility switch: access is granted per member, so nothing
+changes for anyone until you save their access.
 
 ## Private quote and policy review
 

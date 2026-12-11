@@ -41,3 +41,8 @@ export function ownerLabels(labels: OwnerLabels, record: RecordOwners): { produc
 export function mineFilter(userId: string): string {
   return `agent_user_id.eq.${userId},csr_user_id.eq.${userId}`;
 }
+
+// Restricted "assigned" access covers records where the user is the producer or the CSR.
+export function isAssignedTo(record: { agent_user_id?: unknown; csr_user_id?: unknown }, userId: string): boolean {
+  return record.agent_user_id === userId || record.csr_user_id === userId;
+}

@@ -265,6 +265,8 @@ checks.push(supabase.from('leads').select('id,agent_user_id,csr_user_id', { head
 {
   const result = await supabase.rpc('assign_agency_csr', { p_actor: null, p_type: 'client', p_record: '00000000-0000-0000-0000-000000000000', p_user: null });
   if (result.error?.code !== '42501') throw new Error(`CSR assignment contract failed: ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
+  const claim = await supabase.rpc('claim_agency_record', { p_actor: null, p_type: 'client', p_record: '00000000-0000-0000-0000-000000000000' });
+  if (claim.error?.code !== '42501') throw new Error(`Record claim contract failed: ${claim.error?.message ?? 'Unauthorized actor accepted.'}`);
 }
 if (process.env.CRM_MULTI_AGENT_ENABLED === 'true') {
   checks.push(supabase.from('agency_members').select('user_id,role,active,sender_profile,gmail_ai_opt_in', { head: true }));

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { getApiSession } from '../../../../lib/api-auth';
+import { mineFilter } from '../../../../lib/record-owners';
 import { accountRecordScope } from '../../../../lib/team-request-access';
 import { isUuid } from '../../../../lib/workspace-validation';
 
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     .from('clients')
     .select('id,full_name,phone,email,address,source,account_type,assigned_producer,csr,since_date,email_consent,sms_consent,preferred_channel,created_at,policy_effective_at,last_viewed_at,last_activity_at')
     .eq('id', clientId);
-  if (scope === 'assigned') query.eq('agent_user_id', session.user.id);
+  if (scope === 'assigned') query.or(mineFilter(session.user.id));
   const queryResult = await query.maybeSingle();
 
   const { data, error } = queryResult;

@@ -30,7 +30,7 @@ it('scopes lead counts and personal task metrics to the signed-in member', async
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith('/leads')) {
-      expect(url.searchParams.get('agent_user_id')).toBe(`eq.${actor}`);
+      expect(url.searchParams.get('or')).toBe(`(agent_user_id.eq.${actor},csr_user_id.eq.${actor})`);
       return new Response(null, { status: 200, headers: { 'content-range': '0-0/1' } });
     }
     if (url.pathname.endsWith('/active_workspace_tasks')) {

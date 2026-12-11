@@ -19,6 +19,7 @@ import {
 } from '../../../../../lib/account-documents';
 
 import { friendlyErrorMessage } from '../../../../../lib/workspace-api';
+import { mineFilter } from '../../../../../lib/record-owners';
 interface RouteContext {
   params: Promise<{ clientId: string }>;
 }
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     .from('client_files')
     .select(scope === 'assigned' ? `${CLIENT_FILE_COLUMNS},account:clients!client_files_client_id_fkey!inner()` : CLIENT_FILE_COLUMNS)
     .eq('client_id', clientId);
-  if (scope === 'assigned') query.eq('account.agent_user_id', session.user.id);
+  if (scope === 'assigned') query.or(mineFilter(session.user.id), { referencedTable: 'account' });
   const { data, error } = await query
     .order('uploaded_at', { ascending: false })
     .order('id')

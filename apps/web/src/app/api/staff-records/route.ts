@@ -5,6 +5,7 @@ import { isStaffRecordKind, staffRecordScope } from '../../../lib/staff-records'
 import { accountDocumentReadScope, accountRecordScope, staffPolicyRequestScope } from '../../../lib/team-request-access';
 import { databaseError, workspaceApiError } from '../../../lib/workspace-api';
 import { isRecord } from '../../../lib/workspace-validation';
+import { isAssignedTo, mineFilter } from '../../../lib/record-owners';
 
 const pageSize = 25;
 
@@ -31,10 +32,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const documentRead = kind === 'accounts' ? accountDocumentReadScope(session.teamAccess) : null;
     const documentEdit = kind === 'accounts' ? accountRecordScope(session.teamAccess, 'documents.edit') : null;
     const query = db.from(kind === 'accounts' ? 'clients' : kind).select(policy
-      ? 'id,policy_number,carrier,line_of_business,status,effective_date,renewal_date,account:clients!policies_client_id_fkey!inner(full_name,agent_user_id)'
-      : kind === 'leads' ? 'id,full_name,email,phone,status,line_of_business' : 'id,full_name,email,phone,account_type,agent_user_id');
+      ? 'id,policy_number,carrier,line_of_business,status,effective_date,renewal_date,account:clients!policies_client_id_fkey!inner(full_name,agent_user_id,csr_user_id)'
+      : kind === 'leads' ? 'id,full_name,email,phone,status,line_of_business' : 'id,full_name,email,phone,account_type,agent_user_id,csr_user_id');
     if (kind === 'leads') query.is('archived_at', null);
-    if (scope === 'assigned') query.eq(policy ? 'account.agent_user_id' : 'agent_user_id', session.user.id);
+    if (scope === 'assigned') {
+      if (policy) query.or(mineFilter(session.user.id), { referencedTable: 'account' });
+      else query.or(mineFilter(session.user.id));
+    }
     if (search) query.ilike(policy ? 'account.full_name' : 'full_name', pattern);
     const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(start, start + pageSize);
     if (error) throw databaseError(error);
@@ -44,12 +48,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const requestScope = staffPolicyRequestScope(session.teamAccess);
         const account = isRecord(row.account) ? row.account : null;
         return { ...row, account: account ? { full_name: account.full_name } : null,
-          canRequest: requestScope === 'agency' || (requestScope === 'assigned' && account?.agent_user_id === session.user.id) };
+          canRequest: requestScope === 'agency' || (requestScope === 'assigned' && account !== null && isAssignedTo(account, session.user.id)) };
       }
       if (kind !== 'accounts') return row;
-      const { agent_user_id, ...account } = row;
+      const { agent_user_id, csr_user_id, ...account } = row;
       const allows = (scope: 'assigned' | 'agency' | null): boolean =>
-        scope === 'agency' || (scope === 'assigned' && agent_user_id === session.user.id);
+        scope === 'agency' || (scope === 'assigned' && isAssignedTo({ agent_user_id, csr_user_id }, session.user.id));
       return { ...account, canEdit: allows(accountEdit), ...(allows(documentRead) ? {
         canReadDocuments: true, canUploadDocuments: allows(documentEdit),
       } : {}) };

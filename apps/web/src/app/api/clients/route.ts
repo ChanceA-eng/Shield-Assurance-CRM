@@ -9,6 +9,7 @@ import { isRecord, isUuid, validateAsset, type ValidatedAsset } from '../../../l
 import { WorkspaceError } from '../../../lib/record-scope';
 import { databaseError } from '../../../lib/workspace-api';
 import { accountRecordScope } from '../../../lib/team-request-access';
+import { isAssignedTo, loadOwnerLabels, mineFilter, ownerLabels } from '../../../lib/record-owners';
 
 const RESTRICTED_ACCOUNT_EDIT_FIELDS = new Set(['id', 'full_name', 'phone', 'email', 'address', 'source', 'account_type', 'since_date']);
 const BASIC_ACCOUNT_FIELDS = 'id,full_name,phone,email,address,source,account_type,since_date';
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   let query = supabase
     .from('clients')
-    .select('id,full_name,phone,email,address,source,account_type,assigned_producer,csr,since_date,email_consent,sms_consent,preferred_channel,created_at,policy_effective_at,last_viewed_at,last_activity_at');
+    .select('id,full_name,phone,email,address,source,account_type,assigned_producer,csr,agent_user_id,csr_user_id,since_date,email_consent,sms_consent,preferred_channel,created_at,policy_effective_at,last_viewed_at,last_activity_at');
   const search = request.nextUrl.searchParams.get('q')?.trim();
   if (search) query = query.ilike('full_name', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
   const queryResult = await query.order('created_at', { ascending: false }).limit(100);
@@ -85,8 +86,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   try {
     const rows = data ?? [];
-    const lifecycles = await loadAccountLifecycles(supabase, rows.map((row) => row.id));
-    return NextResponse.json(rows.map((row) => ({ ...row, lifecycle: lifecycles.get(row.id) })), { status: 200 });
+    const [lifecycles, labels] = await Promise.all([loadAccountLifecycles(supabase, rows.map((row) => row.id)), loadOwnerLabels(supabase)]);
+    return NextResponse.json(rows.map((row) => ({ ...row, ...ownerLabels(labels, row), lifecycle: lifecycles.get(row.id) })), { status: 200 });
   } catch (failure) {
     return workspaceApiError(failure, 'clients/get');
   }
@@ -232,7 +233,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
   }
 
   const query = supabase.from('clients').update(updates).eq('id', payload.id);
-  if (scope === 'assigned') query.eq('agent_user_id', session.user.id);
+  if (scope === 'assigned') query.or(mineFilter(session.user.id));
   const updateResult = await query.select(restricted ? BASIC_ACCOUNT_FIELDS : '*').maybeSingle();
   const { data, error } = updateResult;
   if (error) {

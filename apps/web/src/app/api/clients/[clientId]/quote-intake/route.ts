@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiActorName, getApiSession } from '../../../../../lib/api-auth';
 import { checkAccountUploadAccess } from '../../../../../lib/account-upload-access';
+import { mineFilter } from '../../../../../lib/record-owners';
 import { storedLocation, type ClientFileRecord } from '../../../../../lib/account-documents';
 import { WorkspaceError } from '../../../../../lib/record-scope';
 import { getSupabaseServerClient } from '../../../../../lib/supabase-server';
@@ -26,7 +27,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ clientI
     }
     const account = db.from('clients').select('id').eq('id', clientId);
     if (documentScope === 'assigned' || (session.teamAccess?.mode === 'restricted'
-      && session.teamAccess.grants[permission] === 'assigned')) account.eq('agent_user_id', session.user.id);
+      && session.teamAccess.grants[permission] === 'assigned')) account.or(mineFilter(session.user.id));
     const found = await account.maybeSingle();
     if (found.error) throw unavailable();
     if (!found.data) throw new WorkspaceError('Account not found.', 404);
