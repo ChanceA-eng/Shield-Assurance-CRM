@@ -57,6 +57,9 @@ ownerTest('private Gmail reads formatted conversations and keeps linking explici
   await expect(inbox.locator('[data-conversation-message]')).toHaveCount(2);
   await inbox.getByLabel('Message body').fill('Thanks for the update.');
   page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('banner').getByRole('tab', { name: 'CRM conversations' }).click();
+  await expect(inbox.getByLabel('Message body')).toHaveValue('Thanks for the update.');
+  page.once('dialog', (dialog) => dialog.dismiss());
   await inbox.getByRole('button', { name: 'Back' }).click();
   await expect(inbox.getByLabel('Message body')).toHaveValue('Thanks for the update.');
   await inbox.getByRole('button', { name: 'Send email' }).click();

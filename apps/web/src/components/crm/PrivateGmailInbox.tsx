@@ -178,7 +178,7 @@ export default function PrivateGmailInbox({ canSend, onDraftDirtyChange, onSendi
     } finally { sendingRef.current = false; setSending(false); onSendingChange(false); }
   };
 
-  return <section aria-label="Private Gmail inbox" className="flex h-[calc(100dvh-9rem)] min-h-0 flex-col overflow-hidden rounded border border-cui-border bg-cui-panel shadow-card">
+  return <section aria-label="Private Gmail inbox" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-cui-border bg-cui-panel shadow-card">
     {error ? <div role="alert" className="border-b border-cui-border p-3 text-sm text-cui-danger">{error} <Link href="/account?tab=integrations" className="underline">Gmail settings</Link></div> : null}
     {notice ? <p role="status" className="border-b border-cui-border p-3 text-sm">{notice}</p> : null}
     <div className="flex min-h-0 flex-1">

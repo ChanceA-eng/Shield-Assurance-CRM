@@ -8,6 +8,10 @@ ownerTest('mobile inbox shows either the conversation list or the selected threa
     email: data.lead.email, address: data.lead.email, can_email: true, total: 0, unread: 0,
   }] } }));
   await page.goto('/communication');
+  const inboxTabs = page.getByRole('banner').getByRole('tablist', { name: 'Inbox' });
+  await expect(inboxTabs.getByRole('tab', { name: 'CRM conversations' })).toBeVisible();
+  await expect(inboxTabs.getByRole('tab', { name: 'My Gmail' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const search = page.getByLabel('Search all conversations');
   const conversation = page.locator(`[data-conversation-key="lead:${leadId}"]`);
   await expect(conversation).toBeVisible();
@@ -18,6 +22,22 @@ ownerTest('mobile inbox shows either the conversation list or the selected threa
   await page.getByRole('button', { name: 'Back to inbox' }).click();
   await expect(search).toBeVisible();
   await expect(conversation).toBeVisible();
+});
+
+ownerTest('short inbox view gives the conversation room beside the fixed composer', async ({ settingsOwner, page, data }) => {
+  void settingsOwner;
+  await page.setViewportSize({ width: 855, height: 542 });
+  await page.route('**/api/communication/inbox?**', (route) => route.fulfill({ json: { total: 1, conversations: [{
+    key: `lead:${leadId}`, kind: 'lead', client_id: null, lead_id: leadId, name: data.lead.full_name,
+    email: data.lead.email, address: data.lead.email, can_email: true, total: 0, unread: 0,
+  }] } }));
+  await page.goto(`/communication?conversation=${encodeURIComponent(`lead:${leadId}`)}`);
+  const history = page.locator('[data-conversation-history]');
+  const composer = page.locator('[data-message-composer="email"]');
+  await expect(composer.getByLabel('Message body')).toBeVisible();
+  await expect(page.getByLabel('Search all conversations')).not.toBeVisible();
+  expect((await history.boundingBox())!.height).toBeGreaterThanOrEqual(100);
+  await expect(composer.getByRole('button', { name: 'Send email', exact: true })).toBeInViewport();
 });
 
 for (const surface of ['account', 'lead', 'inbox'] as const) {

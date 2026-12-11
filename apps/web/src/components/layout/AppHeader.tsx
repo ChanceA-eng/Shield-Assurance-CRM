@@ -45,6 +45,7 @@ function Breadcrumbs(): JSX.Element {
 export default function AppHeader(): JSX.Element {
   const { toggleNav } = useNav();
   const pathname = usePathname();
+  const isCommunication = pathname === '/communication';
   const { back, previousHref, confirmLeave } = useWorkspaceNavigation();
   const workspace = useStaffWorkspace();
   const [firstRecord] = useStaffRecords();
@@ -109,7 +110,7 @@ export default function AppHeader(): JSX.Element {
   };
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-cui-border bg-cui-panel px-3 shadow-card sm:gap-3 sm:px-4">
+    <header className={`flex h-14 shrink-0 items-center border-b border-cui-border bg-cui-panel shadow-card ${isCommunication ? 'gap-1 px-2 sm:gap-3 sm:px-4' : 'gap-2 px-3 sm:gap-3 sm:px-4'}`}>
       <a href="#crm-main" className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-3 focus:top-2 focus:rounded-lg focus:bg-cui-panel focus:px-3 focus:py-2 focus:text-cui-text">Skip to content</a>
       <Link href={full ? '/' : landing} aria-label="Shield Assurance CRM home" prefetch={full ? undefined : false} className="flex items-center gap-2 pr-2">
         <Shield className="h-6 w-6 text-cui-primary" />
@@ -130,11 +131,11 @@ export default function AppHeader(): JSX.Element {
       {full && (pathname !== '/' || previousHref) ? <button type="button" onClick={back} aria-label="Back"
         title={`Back to ${previousHref ?? navigationFallback(pathname)}`}
         className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1.5 text-sm font-semibold text-cui-muted hover:bg-cui-light hover:text-cui-text">
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />Back
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /><span className={isCommunication ? 'hidden sm:inline' : ''}>Back</span>
       </button> : null}
-      {full ? <Breadcrumbs /> : null}
+      {full && !isCommunication ? <Breadcrumbs /> : null}
 
-      <div className="flex-1" />
+      {isCommunication ? <div id="communication-header-tabs" className="flex min-w-0 flex-1 justify-center" /> : <div className="flex-1" />}
 
       {full ? <div className="relative" ref={bellRef}>
         <button

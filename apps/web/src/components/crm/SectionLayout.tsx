@@ -9,7 +9,7 @@ import type { Route } from 'next';
  * Standard page content wrapper: CoreUI-style page header plus content area.
  * The global sidebar and header are provided by AppShell in the root layout.
  */
-export default function SectionLayout({ title, children }: { title: string; children: React.ReactNode }): JSX.Element {
+export default function SectionLayout({ title, children, fill = false }: { title: string; children: React.ReactNode; fill?: boolean }): JSX.Element {
   const pathname = usePathname();
 
   const pathParts = pathname.split('/').filter(Boolean);
@@ -22,7 +22,7 @@ export default function SectionLayout({ title, children }: { title: string; chil
     : `/learning/module/${moduleId}`;
 
   return (
-    <div className="flex min-h-full min-w-0 flex-col" data-crm-page>
+    <div className={`flex min-h-full min-w-0 flex-col ${fill ? 'h-full' : ''}`} data-crm-page>
       {!onModuleRoute ? <h1 className="sr-only">{title}</h1> : null}
       {onModuleRoute ? (
         <div className="flex justify-end px-4 pt-4 md:px-6">
@@ -34,7 +34,7 @@ export default function SectionLayout({ title, children }: { title: string; chil
           </Link>
         </div>
       ) : null}
-      <div className="flex-1 p-4 md:p-6">{children}</div>
+      <div className={`flex-1 p-4 md:p-6 ${fill ? 'flex min-h-0 flex-col' : ''}`}>{children}</div>
     </div>
   );
 }

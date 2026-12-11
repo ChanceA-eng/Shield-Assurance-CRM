@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useEmailDocument } from '../../hooks/useEmailDocument';
 import Link from 'next/link';
 import type { Route } from 'next';
@@ -115,6 +116,8 @@ function placeholderConversation(key: string): Conversation {
 
 export default function CommunicationCenterPage(): JSX.Element {
   const [inboxTab, setInboxTab] = useState<'crm' | 'gmail'>('crm');
+  const [headerTabs, setHeaderTabs] = useState<HTMLElement | null>(null);
+  useEffect(() => { setHeaderTabs(document.getElementById('communication-header-tabs')); }, []);
   const workspace = useStaffWorkspace();
   const access = useStaffAccess();
   const canReadReceipts = workspace === 'full' || hasUnrestrictedConversationAccess(access);
@@ -347,18 +350,19 @@ export default function CommunicationCenterPage(): JSX.Element {
 
   const totalUnread = conversations.reduce((sum, conversation) => sum + conversation.unread, 0);
   const showThread = selected && threadKey === selected.key;
+  const inboxTabs = <div role="tablist" aria-label="Inbox" className="flex shrink-0 items-center gap-1 rounded-lg bg-cui-light p-0.5">
+    <button type="button" role="tab" aria-label="CRM conversations" className="crm-tab px-2" aria-selected={inboxTab === 'crm'} disabled={privateSending} onClick={() => {
+      if (inboxTab !== 'gmail' || !privateDraftDirty || confirmDiscard()) setInboxTab('crm');
+    }}><span className="sm:hidden">CRM</span><span className="hidden sm:inline">CRM conversations</span></button>
+    <button type="button" role="tab" aria-label="My Gmail" className="crm-tab px-2" aria-selected={inboxTab === 'gmail'} onClick={() => setInboxTab('gmail')}><span className="sm:hidden">Gmail</span><span className="hidden sm:inline">My Gmail</span></button>
+  </div>;
 
   return (
-    <SectionLayout title="Communication Center">
-      <div role="tablist" aria-label="Inbox" className="crm-tabs mb-2">
-        <button type="button" role="tab" className="crm-tab" aria-selected={inboxTab === 'crm'} disabled={privateSending} onClick={() => {
-          if (inboxTab !== 'gmail' || !privateDraftDirty || confirmDiscard()) setInboxTab('crm');
-        }}>CRM conversations</button>
-        <button type="button" role="tab" className="crm-tab" aria-selected={inboxTab === 'gmail'} onClick={() => setInboxTab('gmail')}>My Gmail</button>
-      </div>
+    <SectionLayout title="Communication Center" fill>
+      {headerTabs ? createPortal(inboxTabs, headerTabs) : inboxTabs}
       {inboxTab === 'gmail' ? <PrivateGmailInbox canSend={canSend} onDraftDirtyChange={setPrivateDraftDirty} onSendingChange={setPrivateSending} /> : null}
-      <div hidden={inboxTab !== 'crm'} className={`${inboxTab !== 'crm' ? 'hidden' : 'flex'} h-[calc(100dvh-13rem)] min-h-0 overflow-hidden rounded border border-cui-border/60 bg-white shadow-card`}>
-        <div className={`flex w-full shrink-0 flex-col border-r border-cui-border/60 md:w-80 ${selected ? 'hidden md:flex' : ''}`}>
+      <div hidden={inboxTab !== 'crm'} className={`${inboxTab !== 'crm' ? 'hidden' : 'flex'} min-h-0 flex-1 overflow-hidden rounded border border-cui-border/60 bg-white shadow-card`}>
+        <div className={`flex w-full shrink-0 flex-col border-r border-cui-border/60 xl:w-80 ${selected ? 'hidden xl:flex' : ''}`}>
           <div className="border-b border-cui-border/60 bg-cui-light p-2.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-cui-muted" />
@@ -433,7 +437,7 @@ export default function CommunicationCenterPage(): JSX.Element {
           </div>
         </div>
 
-        <div className={`${selected ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
+        <div className={`${selected ? 'flex' : 'hidden xl:flex'} min-w-0 flex-1 flex-col`}>
           {!selected ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-cui-muted">
               <InboxIcon className="h-8 w-8" />
@@ -442,7 +446,7 @@ export default function CommunicationCenterPage(): JSX.Element {
           ) : (
             <>
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-slate-900 px-3 py-2 text-white">
-                <button className="text-xs text-cui-primary md:hidden" onClick={() => { selectedKeyRef.current = null; threadRequest.current++; setSelectedKey(null); }}>Back to inbox</button>
+                <button className="text-xs text-cui-primary xl:hidden" onClick={() => { selectedKeyRef.current = null; threadRequest.current++; setSelectedKey(null); }}>Back to inbox</button>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-sm font-bold">{selected.name}</p>
