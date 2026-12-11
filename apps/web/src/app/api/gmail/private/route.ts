@@ -8,6 +8,7 @@ import { WorkspaceError } from '../../../../lib/record-scope';
 import { isRecord, isUuid } from '../../../../lib/workspace-validation';
 import { databaseError, workspaceApiError, workspaceBody } from '../../../../lib/workspace-api';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { privateGmailReplyPreview } from '../../../../lib/private-gmail-send';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 const threadId = (value: string): boolean => /^[a-zA-Z0-9_-]{1,128}$/.test(value);
@@ -39,13 +40,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (thread) {
       if (!threadId(thread)) throw new WorkspaceError('Choose a valid Gmail conversation.', 400);
       const messages = gmailMessages(await gmailRequest(db, connection.id, `/threads/${encodeURIComponent(thread)}?format=full`));
+      if (messages.some((message) => message.threadId !== thread)) throw new WorkspaceError('Gmail returned an inconsistent conversation.', 503);
       const rows = messages.map((message) => {
         const content = gmailContent(message.payload, { includeHtml: true });
         return { id: message.id, from: gmailHeader(message, 'From'), to: gmailHeader(message, 'To'),
           subject: gmailHeader(message, 'Subject'), date: new Date(Number(message.internalDate)).toISOString(),
           ...content, html: sanitizeGmailHtml(content.html) };
       });
-      return NextResponse.json({ messages: rows }, { headers });
+      let replyPreview = null;
+      let replyUnavailable: string | null = null;
+      try { replyPreview = privateGmailReplyPreview(thread, messages, connection.email); }
+      catch (error) {
+        if (!(error instanceof WorkspaceError) || error.status !== 422) throw error;
+        replyUnavailable = error.message;
+      }
+      return NextResponse.json({ messages: rows, replyPreview, ...(replyUnavailable ? { replyUnavailable } : {}) }, { headers });
     }
     const token = request.nextUrl.searchParams.get('pageToken') ?? '';
     if (token.length > 512 || (token && !/^[a-zA-Z0-9_=-]+$/.test(token))) throw new WorkspaceError('Choose a valid Gmail page.', 400);

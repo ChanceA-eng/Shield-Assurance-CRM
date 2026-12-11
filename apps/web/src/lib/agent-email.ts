@@ -18,7 +18,8 @@ function mimeBase64(value: string): string {
   return value.match(/.{1,76}/g)?.join('\r\n') ?? '';
 }
 export function agentMime(input: OutboundEmail, from: string, name: string, messageId: string, reply?: { messageId: string; references: string }): string {
-  const subject = `=?UTF-8?B?${Buffer.from(safeHeader(input.subject)).toString('base64')}?=`;
+  const subjectValue = safeHeader(input.subject);
+  const subject = subjectValue ? `=?UTF-8?B?${Buffer.from(subjectValue).toString('base64')}?=` : '';
   const encodedName = `=?UTF-8?B?${Buffer.from(safeHeader(name)).toString('base64')}?=`;
   const headers = [`From: ${encodedName} <${safeHeader(from)}>`, `To: ${safeHeader(input.to)}`, `Subject: ${subject}`, `Message-ID: ${safeHeader(messageId)}`, 'MIME-Version: 1.0'];
   for (const [name, value] of Object.entries(input.headers ?? {})) {

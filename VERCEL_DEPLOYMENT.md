@@ -1,5 +1,13 @@
 # Vercel Deployment Checklist
 
+## Private Gmail conversations
+
+Apply `20261211050000_private_gmail_sending.sql` before deploying private Gmail
+sending. New messages and replies use the signed-in agent's Gmail and signature;
+they remain private unless explicitly linked, except for mailboxes with shared
+CRM sync enabled. The existing 50-message daily mailbox limit also applies.
+If Gmail acceptance is uncertain, check Sent and do not resend blindly.
+
 ## Producer and CSR assignment
 
 Apply `20261211010000_csr_assignment.sql` before deploying the matching web code

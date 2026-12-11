@@ -24,6 +24,9 @@ describe('restricted team request authorization', () => {
     }
     expect(permitsTeamRequest(viewer, '/api/gmail/private', 'POST')).toBe(false);
     expect(permitsTeamRequest(sender, '/api/gmail/private', 'POST')).toBe(true);
+    expect(permitsTeamRequest(viewer, '/api/gmail/private/send', 'POST')).toBe(false);
+    expect(permitsTeamRequest(sender, '/api/gmail/private/send', 'POST')).toBe(true);
+    expect(permitsTeamRequest(sender, '/api/gmail/private/send', 'GET')).toBe(false);
     expect(permitsTeamRequest(sender, '/api/gmail/sync', 'POST')).toBe(false);
   });
   it('lets agents manage their own signature settings but reserves the shared design for agency managers', () => {

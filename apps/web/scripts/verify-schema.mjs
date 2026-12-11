@@ -64,6 +64,7 @@ const checks = [
   supabase.from('instantly_campaign_leads').select('campaign_id,lead_id,email,draft_subject,draft_body,cited_signals,status', { head: true }),
   supabase.from('instantly_webhook_events').select('event_key,campaign_id,lead_id,event_type', { head: true }),
   supabase.from('gmail_connections').select('id,sync_enabled', { head: true }),
+  supabase.from('private_gmail_send_attempts').select('request_id,user_id,connection_id,content_hash,status,provider_message_id,provider_thread_id', { head: true }),
   supabase.from('gmail_oauth_states').select('state_hash,scope_mode', { head: true }),
   supabase.from('KnowledgeDocument').select('id,sourcePublishedAt', { head: true }),
   supabase.from('policy_knowledge_candidates').select('id,account_id,revision,state,approved_revision,document_id', { head: true }),
@@ -293,6 +294,13 @@ const failures = results.flatMap((result, index) => {
 
 if (failures.length > 0) {
   throw new Error(`Database schema is behind the application migrations:\n- ${failures.join('\n- ')}`);
+}
+
+const privateGmailLookup = await supabase.rpc('lookup_private_gmail_send', {
+  p_actor: null, p_connection: null, p_request: null, p_content_hash: '', p_rfc_message_id: '',
+});
+if (privateGmailLookup.error || privateGmailLookup.data?.status !== 'missing') {
+  throw new Error(`Private Gmail send schema contract failed: ${privateGmailLookup.error?.message ?? 'Unexpected lookup response.'}`);
 }
 
 const agencySignatureGuard = await supabase.rpc('save_agency_email_signature', {

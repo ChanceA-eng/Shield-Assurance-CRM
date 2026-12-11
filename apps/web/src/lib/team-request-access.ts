@@ -236,7 +236,7 @@ function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: 
         || /^\/api\/leads\/[^/]+\/conversation$/.test(pathname)))
     || (permission === 'messages.view' && pathname === '/api/communication-log' && method === 'PATCH')
     || (permission === 'messages.send' && pathname === '/api/communication-log' && method === 'POST')
-    || (permission === 'messages.send' && pathname === '/api/gmail/private' && method === 'POST')
+    || (permission === 'messages.send' && (pathname === '/api/gmail/private' || pathname === '/api/gmail/private/send') && method === 'POST')
     || (/^\/api\/clients\/[^/]+$/.test(pathname) && method === 'GET'
       && accountRecordScope(access, 'accounts.view') === 'assigned')
     || (pathname === '/api/clients' && method === 'PATCH'

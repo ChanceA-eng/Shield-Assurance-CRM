@@ -17,6 +17,7 @@ beforeEach(async () => {
     create table agency_audit(actor_id uuid,target_id uuid,action text);
     create table gmail_connections(id uuid primary key default gen_random_uuid(),user_id uuid unique,email text,status text default 'connected',
       last_error text,sync_enabled boolean default true,sync_requested_at timestamptz,history_id text,bootstrap_complete boolean default false);
+    create table agent_email_attempts(id uuid primary key,connection_id uuid,created_at timestamptz default now());
     create table gmail_tokens(connection_id uuid primary key,refresh_secret text,access_secret text,access_expires_at timestamptz,token_lock uuid,token_lease_until timestamptz);
     create table gmail_sync_pages(connection_id uuid,kind text,query text,completed boolean);
     create table gmail_oauth_states(scope_mode text default 'shared_sync' constraint gmail_oauth_states_scope_mode_check check(scope_mode in ('shared_sync','send_only')));
@@ -32,6 +33,9 @@ beforeEach(async () => {
       as $$ select actor='${owner}'::uuid and client in ('${account}'::uuid,'${account2}'::uuid) $$;
   `);
   await db.exec(await readFile(new URL('../../../supabase/migrations/20261201010000_private_gmail_inbox.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../../../supabase/migrations/20261211050000_private_gmail_sending.sql', import.meta.url), 'utf8'));
+  await db.exec(`create trigger gmail_mailbox_send_limit before insert on public.agent_email_attempts
+    for each row execute function public.enforce_gmail_mailbox_send_limit()`);
   await db.exec(`insert into agency_members values ('${owner}',true),('${other}',true);
     insert into clients values ('${account}','Client','client@example.invalid'),('${account2}','Other','other@example.invalid'),('${account3}','View only','view@example.invalid');`);
 });
@@ -73,4 +77,61 @@ it('shares only explicit authorized messages and refuses another owner or record
   expect((await db.query('select count(*)::int as n from communication_log')).rows[0]).toEqual({ n: 1 });
   expect((await db.query(`select body,read_at is not null as read,metadata->>'historical_import' as historical from communication_log`)).rows[0])
     .toEqual({ body: 'Private message', read: true, historical: 'true' });
+});
+
+it('persists service-only idempotency without storing private message content or touching communication history', async () => {
+  const result = await db.query<{ id: string }>(`select connect_private_gmail('${owner}','agent@example.invalid','r','a',now()) as id`);
+  const connection = result.rows[0]!.id;
+  const request = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const hash = 'a'.repeat(64);
+  const rfc = `<crm-private-${request}@example.invalid>`;
+  const claim = `select claim_private_gmail_send($1,$2,$3,$4,$5) as result`;
+  const lookup = `select lookup_private_gmail_send($1,$2,$3,$4,$5) as result`;
+  expect((await db.query(claim, [owner, connection, request, hash, rfc])).rows[0]?.result).toEqual({ status: 'claimed' });
+  expect((await db.query(lookup, [owner, connection, request, hash, rfc])).rows[0]?.result).toEqual({ status: 'uncertain' });
+  expect((await db.query(claim, [owner, connection, request, hash, rfc])).rows[0]?.result).toEqual({ status: 'uncertain' });
+  const duplicateRequest = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  expect((await db.query(claim, [owner, connection, duplicateRequest, hash, `<crm-private-${duplicateRequest}@example.invalid>`])).rows[0]?.result)
+    .toEqual({ status: 'uncertain' });
+  expect((await db.query(`select count(*)::int as n from private_gmail_send_attempts`)).rows[0]).toEqual({ n: 1 });
+  expect((await db.query(claim, [owner, connection, request, 'b'.repeat(64), rfc])).rows[0]?.result).toEqual({ status: 'conflict' });
+  expect((await db.query('select finish_private_gmail_send($1,$2,$3,$4,$5) as saved',
+    [owner, connection, request, 'gmail-message-1', 'gmail-thread-1'])).rows[0]?.saved).toBe(true);
+  expect((await db.query(claim, [owner, connection, request, hash, rfc])).rows[0]?.result)
+    .toEqual({ status: 'sent', messageId: 'gmail-message-1', threadId: 'gmail-thread-1' });
+  expect((await db.query(lookup, [owner, connection, request, hash, rfc])).rows[0]?.result)
+    .toEqual({ status: 'sent', messageId: 'gmail-message-1', threadId: 'gmail-thread-1' });
+  const unknownRequest = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const unknownHash = 'f'.repeat(64);
+  expect((await db.query(claim, [owner, connection, unknownRequest, unknownHash,
+    `<crm-private-${unknownRequest}@example.invalid>`])).rows[0]?.result).toEqual({ status: 'claimed' });
+  await db.query('select mark_private_gmail_send_uncertain($1,$2,$3)', [owner, connection, unknownRequest]);
+  const retryRequest = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  expect((await db.query(claim, [owner, connection, retryRequest, unknownHash, `<crm-private-${retryRequest}@example.invalid>`])).rows[0]?.result)
+    .toEqual({ status: 'uncertain' });
+  const columns = await db.query<{ column_name: string }>(`select column_name from information_schema.columns
+    where table_schema='public' and table_name='private_gmail_send_attempts'`);
+  expect(columns.rows.map((row) => row.column_name)).not.toContain('body');
+  expect(columns.rows.map((row) => row.column_name)).not.toContain('subject');
+  expect(columns.rows.map((row) => row.column_name)).not.toContain('to_email');
+  expect((await db.query('select count(*)::int as n from communication_log')).rows[0]).toEqual({ n: 0 });
+  expect((await db.query(`select has_table_privilege('authenticated','public.private_gmail_send_attempts','SELECT') as allowed`)).rows[0])
+    .toEqual({ allowed: false });
+});
+
+it('shares the mailbox 50-per-24-hour quota with existing agent email attempts', async () => {
+  const result = await db.query<{ id: string }>(`select connect_private_gmail('${owner}','agent@example.invalid','r','a',now()) as id`);
+  const connection = result.rows[0]!.id;
+  await db.query(`insert into agent_email_attempts(id,connection_id,created_at)
+    select gen_random_uuid(),$1,clock_timestamp() from generate_series(1,49)`, [connection]);
+  const claim = `select claim_private_gmail_send($1,$2,$3,$4,$5) as result`;
+  const first = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const firstRfc = `<crm-private-${first}@example.invalid>`;
+  expect((await db.query(claim, [owner, connection, first, 'c'.repeat(64), firstRfc])).rows[0]?.result)
+    .toEqual({ status: 'claimed' });
+  const second = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  expect((await db.query(claim, [owner, connection, second, 'd'.repeat(64), `<crm-private-${second}@example.invalid>`])).rows[0]?.result)
+    .toEqual({ status: 'rate_limit' });
+  await expect(db.query(`insert into agent_email_attempts(id,connection_id)
+    values(gen_random_uuid(),$1)`, [connection])).rejects.toMatchObject({ code: 'PT429' });
 });

@@ -15,7 +15,7 @@ export const composerDraftClass = 'inline-flex items-center justify-center gap-2
 export default function MessageComposer({ subject, body, onSubjectChange, onBodyChange, disabled,
   channel = 'email', subjectLabel = 'Message subject', bodyLabel = 'Message body', bodyPlaceholder = 'Write a message',
   templates, sender, children, actions, footer, tools, reply, draftAction, attachments, summary, draftFeedback, attachmentsSelected = false, schedule,
-  emailProvider, onEmailProviderChange, emailDesign, expanded = false, bodyDocument, onDocumentChange, conversationKey,
+  emailProvider, onEmailProviderChange, emailDesign, expanded = false, bodyDocument, onDocumentChange, conversationKey, subjectReadOnly = false, includeSignaturePreview = false,
 }: {
   subject: string; body: string; onSubjectChange: (value: string) => void; onBodyChange: (value: string) => void;
   disabled: boolean; channel?: 'email' | 'sms'; subjectLabel?: string; bodyLabel?: string; bodyPlaceholder?: string;
@@ -29,6 +29,8 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
   emailDesign?: EmailDesign;
   bodyDocument?: EmailDocument; onDocumentChange?: (document: EmailDocument) => void;
   conversationKey?: string;
+  subjectReadOnly?: boolean;
+  includeSignaturePreview?: boolean;
 }): JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const [formatting, setFormatting] = useState(false);
@@ -37,6 +39,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
   const richInsert = useRef<((text: string) => void) | null>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const remember = (target: 'subject' | 'body', element: HTMLInputElement | HTMLTextAreaElement): void => {
+    if (target === 'subject' && subjectReadOnly) return;
     setTagTarget(target); selection.current = { start: element.selectionStart ?? element.value.length, end: element.selectionEnd ?? element.value.length };
   };
   const insertDetail = (text: string): void => {
@@ -64,7 +67,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
       <div hidden={collapsed} className="min-w-0 flex-1">
         {channel === 'email' && emailProvider && onEmailProviderChange ? <div className="flex min-w-0 flex-wrap items-center gap-2">
           {sender}<EmailProviderControl value={emailProvider} onChange={onEmailProviderChange} disabled={disabled} compact />
-        </div> : <span className="text-xs font-semibold text-cui-muted">{channel === 'email' ? 'Email' : 'Text message'}</span>}
+        </div> : sender ?? <span className="text-xs font-semibold text-cui-muted">{channel === 'email' ? 'Email' : 'Text message'}</span>}
       </div>
       <button type="button" aria-expanded={!collapsed} aria-controls={editorId}
         onClick={() => setCollapsed((value) => !value)}
@@ -80,7 +83,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
       {channel === 'email' && onDocumentChange ? <button type="button" className="crm-button h-9 min-w-8 px-1 py-1 text-[11px] sm:h-8 sm:px-2 sm:text-xs"
         aria-pressed={formatting} disabled={disabled} onClick={() => setFormatting(!formatting)}>Format email</button> : null}
       {channel === 'email' && (emailDesign || bodyDocument) ? <ConversationTool label="Preview" title="Branded email preview" large>
-        <EmailDesignPreview body={body} design={emailDesign} formatting={{ bodyDocument }} />
+        <EmailDesignPreview body={body} design={emailDesign} formatting={{ bodyDocument }} includeSignature={includeSignaturePreview} />
       </ConversationTool> : null}
       {draftAction || children ? <ConversationTool label="Draft" title="Draft with AI">
         {draftFeedback}{children}{draftAction}
@@ -92,7 +95,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
       {summary ? <ConversationTool label="Summary" title="Conversation summary">{summary}</ConversationTool> : null}
     </div>
     {channel === 'email' ? <label className="block text-xs font-semibold text-cui-muted"><span className="sr-only">{subjectLabel}</span>
-      <input ref={subjectInput} aria-label={subjectLabel} disabled={disabled} value={subject} placeholder="Subject"
+      <input ref={subjectInput} aria-label={subjectLabel} disabled={disabled} readOnly={subjectReadOnly} value={subject} placeholder="Subject"
         onFocus={(event) => remember('subject', event.currentTarget)} onSelect={(event) => remember('subject', event.currentTarget)}
         onBlur={(event) => remember('subject', event.currentTarget)}
         onChange={(event) => onSubjectChange(event.target.value)} className={`mt-1 ${fieldClass}`} />

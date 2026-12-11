@@ -63,6 +63,7 @@ routes(['/events'], { GET: handler('calendar'), POST: handler('calendar'), PATCH
 routes(['/events/[eventId]/confirmation', '/events/[eventId]/sync'], { POST: handler('calendar') });
 routes(['/gmail'], { GET: handler('personal'), DELETE: handler('personal') });
 routes(['/gmail/private'], { GET: handler('personal'), POST: permission('messages.send') });
+routes(['/gmail/private/send'], { POST: permission('messages.send') });
 routes(['/gmail/connect'], { POST: handler('personal') });
 routes(['/gmail/sync'], { POST: { kind: 'permission', permissions: ['messages.view', 'integrations.manage'], recordScoped: true } });
 routes(['/gmail/callback'], { GET: handler('personal') });

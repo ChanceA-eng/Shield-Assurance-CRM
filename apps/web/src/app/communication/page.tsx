@@ -142,8 +142,10 @@ export default function CommunicationCenterPage(): JSX.Element {
 
   const [subjectDraft, setSubjectDraft] = useState('');
   const [bodyDraft, setBodyDraft] = useState('');
+  const [privateDraftDirty, setPrivateDraftDirty] = useState(false);
+  const [privateSending, setPrivateSending] = useState(false);
   const { bodyDocument, setBodyDocument } = useEmailDocument(bodyDraft);
-  const { confirmDiscard } = useUnsavedChanges(Boolean(subjectDraft || bodyDraft));
+  const { confirmDiscard } = useUnsavedChanges(Boolean(subjectDraft || bodyDraft || privateDraftDirty || privateSending));
   const [emailProvider, setEmailProvider] = useState<'default' | 'gmail'>('default');
   const [replyId, setReplyId] = useState('');
   useEffect(() => { setReplyId(''); }, [selectedKey, emailProvider]);
@@ -349,10 +351,12 @@ export default function CommunicationCenterPage(): JSX.Element {
   return (
     <SectionLayout title="Communication Center">
       <div role="tablist" aria-label="Inbox" className="crm-tabs mb-2">
-        <button type="button" role="tab" className="crm-tab" aria-selected={inboxTab === 'crm'} onClick={() => setInboxTab('crm')}>CRM conversations</button>
+        <button type="button" role="tab" className="crm-tab" aria-selected={inboxTab === 'crm'} disabled={privateSending} onClick={() => {
+          if (inboxTab !== 'gmail' || !privateDraftDirty || confirmDiscard()) setInboxTab('crm');
+        }}>CRM conversations</button>
         <button type="button" role="tab" className="crm-tab" aria-selected={inboxTab === 'gmail'} onClick={() => setInboxTab('gmail')}>My Gmail</button>
       </div>
-      {inboxTab === 'gmail' ? <PrivateGmailInbox /> : null}
+      {inboxTab === 'gmail' ? <PrivateGmailInbox canSend={canSend} onDraftDirtyChange={setPrivateDraftDirty} onSendingChange={setPrivateSending} /> : null}
       <div hidden={inboxTab !== 'crm'} className={`${inboxTab !== 'crm' ? 'hidden' : 'flex'} h-[calc(100dvh-13rem)] min-h-0 overflow-hidden rounded border border-cui-border/60 bg-white shadow-card`}>
         <div className={`flex w-full shrink-0 flex-col border-r border-cui-border/60 md:w-80 ${selected ? 'hidden md:flex' : ''}`}>
           <div className="border-b border-cui-border/60 bg-cui-light p-2.5">
