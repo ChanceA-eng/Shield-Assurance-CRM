@@ -32,15 +32,16 @@ export async function requireMarketingConsent(db: SupabaseClient, email: string)
   if (!consent.data) throw new WorkspaceError("Record the recipient's marketing permission in Settings before sending promotional email.", 403);
 }
 
-export function marketingEnvelope(email: string, body: string): { body: string; headers: Record<string, string> } {
+export function marketingEnvelope(email: string, body: string, agencyName = 'Shield Assurance'): { body: string; headers: Record<string, string> } {
   const origin = process.env.CRM_WEB_ORIGIN;
   const address = process.env.EMAIL_POSTAL_ADDRESS?.trim();
   if (!origin || !address) throw new WorkspaceError('Marketing setup needs the CRM website address and your full business mailing address.', 503);
+  if (!agencyName.trim()) throw new WorkspaceError('Add the agency name to the sender profile before sending.', 409);
   const url = new URL('/api/email/unsubscribe', origin);
   if (url.protocol !== 'https:' || url.username || url.password) throw new WorkspaceError('Marketing unsubscribe links require a secure CRM website address.', 503);
   url.searchParams.set('token', unsubscribeToken(email));
   return {
-    body: `${body}\n\nShield Assurance\n${address}\nUnsubscribe: ${url.href}`,
+    body: `${body}\n\n${agencyName.trim()}\n${address}\nUnsubscribe: ${url.href}`,
     headers: { 'List-Unsubscribe': `<${url.href}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   };
 }
