@@ -56,8 +56,17 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     const templates = (await listSalesTemplates(db)).filter((template) => !template.archived && template.revision > 0)
       .map(({ id, name, revision }) => ({ id, name, revision }));
+    const schema = await db.rpc('check_lead_email_workflow', {
+      p_job: '00000000-0000-0000-0000-000000000000', p_email: '',
+    });
+    if (schema.error && schema.error.code !== 'PGRST202') throw databaseError(schema.error);
+    if (!schema.error && schema.data !== false) throw new Error('Workflow schema readiness could not be verified.');
+    const scheduledSchema = await db.rpc('scheduled_email_workflow_version');
+    if (scheduledSchema.error && scheduledSchema.error.code !== 'PGRST202') throw databaseError(scheduledSchema.error);
+    if (!scheduledSchema.error && scheduledSchema.data !== 1) throw new Error('Scheduled email schema readiness could not be verified.');
     return NextResponse.json({ items: rules.data.map(parseWorkflowRule), selected_rule: selectedRule,
-      total: rules.count, page, page_size: 25, members, templates, executions: executions.data, history: versions, coexistence: 'built-in-priority' },
+      total: rules.count, page, page_size: 25, members, templates, executions: executions.data, history: versions,
+      email_schema_ready: !schema.error, scheduled_email_schema_ready: !scheduledSchema.error, coexistence: 'built-in-priority' },
     { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (failure) { return workspaceApiError(failure, 'settings/workflow-rules'); }
 }
@@ -78,14 +87,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     let definition;
     try { definition = validateWorkflowDefinition(body.definition); }
     catch (failure) { throw new WorkspaceError(failure instanceof Error ? failure.message : 'Choose valid workflow settings.', 400); }
-    if (definition.action.type === 'send_website_email') {
+    if (['send_website_email', 'send_lead_email', 'send_scheduled_email'].includes(definition.action.type)) {
       const [id, revision] = definition.action.content.split(':');
-      if (!(await listSalesTemplates(db)).some((template) => template.id === id && template.revision === Number(revision) && !template.archived)) {
+      if (!(await listSalesTemplates(db)).some((template) => template.id === id && template.revision > 0
+        && (revision === 'latest' || template.revision === Number(revision)) && !template.archived)) {
         throw new WorkspaceError('The selected email template changed or was archived. Choose it again.', 409);
       }
     }
     const saved = await db.rpc('save_workflow_rule', { p_actor: session.user.id, p_rule: body.rule_id,
       p_expected_revision: body.expected_revision, p_definition: definition });
+    if (saved.error?.code === '22023' && saved.error.message === 'Choose a saved template revision for a website submission'
+      && definition.action.type === 'send_website_email' && definition.action.content.endsWith(':latest')) {
+      throw new WorkspaceError('Latest-template rules require database migration 20261211100000_workflow_latest_template.', 503);
+    }
+    if (saved.error?.code === '22023' && (definition.action.type === 'send_lead_email' || definition.conditions.tags?.length)
+      && ['Unsupported workflow action', 'Unsupported workflow condition or action fields'].includes(saved.error.message)) {
+      throw new WorkspaceError('Lead email rules and audience tags require database migration 20261211110000_lead_email_workflows.', 503);
+    }
     if (saved.error) throw databaseError(saved.error);
     return NextResponse.json(parseWorkflowRule(saved.data), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (failure) { return workspaceApiError(failure, 'settings/workflow-rules'); }

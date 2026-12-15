@@ -17,9 +17,11 @@ const definition: CrmWorkflowDefinition = { schema_version: 1, name: 'Enroll fut
   action: { type: 'enroll_sequence', content: '', delay_minutes: 0, priority: 'medium', assignee: null } };
 let claim: unknown;
 let emailClaim: unknown;
+let leadEmailClaim: unknown;
 let counts: unknown;
 let backlogRelease: unknown;
 let failPath: string;
+let schemaMissing: boolean;
 let writes: Array<Record<string, unknown>>;
 let paths: string[];
 const db = (): ReturnType<typeof createClient> => createClient('https://db.example.invalid', 'test-key', {
@@ -27,17 +29,22 @@ const db = (): ReturnType<typeof createClient> => createClient('https://db.examp
   global: { fetch: async (input, init) => {
     const path = new URL(String(input)).pathname.split('/').pop() ?? '';
     paths.push(path);
+    if (path === 'claim_lead_email_workflow' && schemaMissing) {
+      return Response.json({ code: 'PGRST202', message: 'Function not found' }, { status: 404 });
+    }
     if (path === failPath) return new Response(JSON.stringify({ message: 'Persistence unavailable' }), { status: 500 });
     if (path === 'workflow_executions') writes.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
     const result = path === 'release_workflow_backlog' ? backlogRelease
       : path === 'execute_workflow_internal' ? counts : path === 'execute_workflow_record_actions' ? { succeeded: 0, skipped: 0, failed: 0 }
-        : path === 'claim_website_email_workflow' ? emailClaim : path === 'claim_workflow_adapter_job' ? claim : path === 'workflow_executions' ? { id } : 0;
+        : path === 'claim_website_email_workflow' ? emailClaim : path === 'claim_lead_email_workflow' ? leadEmailClaim
+          : path === 'emit_scheduled_email_events' ? { started: 0, expired_jobs: 0, uncertain_jobs: 0 } : path === 'claim_scheduled_email_workflow' ? null
+          : path === 'claim_workflow_adapter_job' ? claim : path === 'workflow_executions' ? { id } : 0;
     return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
   } },
 });
 beforeEach(() => {
-  vi.clearAllMocks(); failPath = ''; counts = { succeeded: 2, skipped: 1, failed: 0 };
-  backlogRelease = { released: 2, skipped_stale: 1 }; writes = []; paths = []; emailClaim = null;
+  vi.clearAllMocks(); failPath = ''; schemaMissing = false; counts = { succeeded: 2, skipped: 1, failed: 0 };
+  backlogRelease = { released: 2, skipped_stale: 1 }; writes = []; paths = []; emailClaim = null; leadEmailClaim = null;
   claim = { id, rule_id: rule, owner_id: id, definition, context: { lead_id: id, email: ' PERSON@example.invalid ', assignee: null } };
   vi.mocked(requireMarketingConsent).mockResolvedValue(undefined);
   vi.mocked(enrollLead).mockResolvedValue({ drafted: false, enrollment: { id, lead_id: id, status: 'active', current_step: 0,
@@ -113,6 +120,29 @@ describe('guarded custom workflow sequence adapter', () => {
     expect(await processWorkflowJobs(db())).toEqual({ succeeded: 3, skipped: 1, failed: 0 });
     expect(sendWebsiteWorkflowEmail).toHaveBeenCalledWith(expect.anything(), { id, leadId: id, email: 'person@example.invalid', template: 'introduction:1' });
     expect(writes[0]).toMatchObject({ status: 'succeeded', result: { provider_id: 'accepted', communication_id: id } });
+  });
+  it('sends a claimed lead event using the same guarded template delivery', async () => {
+    claim = null;
+    leadEmailClaim = { id, lead_id: id, email: 'person@example.invalid', definition: { ...definition,
+      action: { type: 'send_lead_email', content: 'introduction:latest', delay_minutes: 0, priority: 'medium', assignee: null } } };
+    vi.mocked(sendWebsiteWorkflowEmail).mockResolvedValue({ provider_id: 'accepted', communication_id: id });
+    expect(await processWorkflowJobs(db())).toEqual({ succeeded: 3, skipped: 1, failed: 0 });
+    expect(sendWebsiteWorkflowEmail).toHaveBeenCalledWith(expect.anything(), { id, leadId: id, email: 'person@example.invalid', template: 'introduction:latest', checkLeadRule: true });
+    expect(writes[0]).toMatchObject({ status: 'succeeded' });
+  });
+  it('does not send if a lead claim contains a website action', async () => {
+    claim = null;
+    leadEmailClaim = { id, lead_id: id, email: 'person@example.invalid', definition: { ...definition, event: 'website.submitted',
+      action: { type: 'send_website_email', content: 'introduction:latest', delay_minutes: 0, priority: 'medium', assignee: null } } };
+    expect((await processWorkflowJobs(db())).failed).toBe(1);
+    expect(sendWebsiteWorkflowEmail).not.toHaveBeenCalled();
+  });
+  it('continues existing jobs but reports a partial run when lead-email schema is missing', async () => {
+    schemaMissing = true;
+    const result = await runWorkflowAutomation(db());
+    expect(result).toMatchObject({ status: 'partial', summary: { failed: 1 } });
+    expect(enrollLead).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('20261211110000'));
   });
   it('records an uncertain provider result as failed without retrying', async () => {
     claim = null;

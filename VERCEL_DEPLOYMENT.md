@@ -92,6 +92,30 @@ previous rich body rather than sending a stale design.
 Agents customize a copy of the agency signature in My Account. Signature
 previews use the signed-in agent's details; unassigned system email uses the
 agency signature. Template signature rows retain tags until delivery.
+For latest-template selection in website-submission email rules, apply
+`20261211100000_workflow_latest_template.sql` followed by
+`20261211110000_lead_email_workflows.sql`,
+`20261211120000_scheduled_email_workflows.sql`, and
+`20261211130000_workflow_website_email_policy.sql` before the matching web code.
+New selections use the latest saved revision; existing pinned rules stay pinned.
+Workflow emails no longer require a separate marketing-permission record and
+do not enforce record-level Do Not Contact or intake contact preferences.
+They still honor unsubscribe and suppression lists. Other email paths retain
+their existing checks. Optional audience tags are checked when the job runs
+and immediately before delivery; a failed or uncertain send must be reviewed,
+not blindly retried.
+One-time, annual and birthday campaigns use Arizona time and only start within
+ten minutes of the selected time if that rule revision was already enabled.
+They snapshot eligible clients and leads matching optional audience tags,
+deduplicate email addresses, and process up to ten recipients per Custom Rules
+heartbeat. If the scheduler is unavailable for longer than 15 minutes, queued
+campaign emails are skipped and the automation run reports an error instead of
+sending late. Unsubscribe status, tags, and the rule revision are checked again
+before delivery. Birthday rules use the primary applicant date of birth
+or recorded lead intake/import date; conflicting dates are skipped. A running
+or uncertain send must be reviewed in delivery history before any retry.
+February 29 campaigns run only in leap years. Other requested event triggers are
+not yet provided by this batch.
 Scheduled emails and sales sequences with older approved snapshots that lack
 required signature fields must be reviewed and recreated.
 

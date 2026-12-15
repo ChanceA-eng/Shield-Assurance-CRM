@@ -25,6 +25,8 @@ begin
   definition:=jsonb_build_object('schema_version',1,'name','Website workflow','event','website.submitted','active',true,
     'conditions',jsonb_build_object('sources',jsonb_build_array(v_source),'stages',jsonb_build_array('new'),
       'statuses','[]'::jsonb,'lines','[]'::jsonb,'assignee',null));
+  perform validate_workflow_definition(definition||jsonb_build_object('action',
+    jsonb_build_object('type','send_website_email','content','introduction:latest','delay_minutes',0,'priority','medium','assignee',null)));
   for action in select * from jsonb_array_elements(jsonb_build_array(
     jsonb_build_object('type','assign_lead','content','','delay_minutes',0,'priority','medium','assignee',agent_id),
     jsonb_build_object('type','update_lead_stage','content','contacted','delay_minutes',0,'priority','medium','assignee',null),

@@ -6,6 +6,7 @@ import { isRecord, isUuid } from './workspace-validation';
 import { databaseError } from './workspace-api';
 import { WorkspaceError } from './record-scope';
 import { sendWebsiteWorkflowEmail } from './website-workflow-email';
+import { processScheduledWorkflowEmails } from './scheduled-workflow-email';
 
 export async function processWorkflowJobs(db: SupabaseClient): Promise<{ succeeded: number; skipped: number; failed: number }> {
   const due = await db.rpc('emit_workflow_due_events');
@@ -33,36 +34,51 @@ export async function processWorkflowJobs(db: SupabaseClient): Promise<{ succeed
     recordTotal += value;
   }
   if (recordTotal > 50) throw new Error('Workflow record processing exceeded its 50-action batch.');
-  const emailClaim = await db.rpc('claim_website_email_workflow');
-  if (emailClaim.error) throw databaseError(emailClaim.error);
-  if (emailClaim.data !== null) {
-    if (!isRecord(emailClaim.data) || !isUuid(emailClaim.data.id)) throw new Error('Email workflow claim returned an invalid job. Investigate before retrying.');
-    const emailJobId = emailClaim.data.id;
-    if (emailClaim.data.skipped === true) counts.skipped += 1;
-    else {
-      const emailJob = emailClaim.data;
-      let emailStatus: 'succeeded' | 'skipped' | 'failed' = 'succeeded';
-      let emailError: string | null = null;
-      let emailResult: Record<string, unknown> = {};
-      try {
-        const definition = validateWorkflowDefinition(emailJob.definition);
-        if (definition.action.type !== 'send_website_email' || !isUuid(emailJob.lead_id) || typeof emailJob.email !== 'string'
-          || emailJob.email !== emailJob.email.trim().toLowerCase()) throw new Error('Email workflow claim lacks a verified submission and recipient.');
-        emailResult = await sendWebsiteWorkflowEmail(db, { id: emailJobId, leadId: emailJob.lead_id,
-          email: emailJob.email, template: definition.action.content });
-      } catch (failure) {
-        emailStatus = failure instanceof WorkspaceError && failure.status < 500 ? 'skipped' : 'failed';
-        emailError = failure instanceof Error ? failure.message : 'Email workflow failed. Review delivery history before retrying.';
-        console.error('[workflow/email]', emailError);
+  for (const [claimFunction, expectedAction] of [
+    ['claim_website_email_workflow', 'send_website_email'],
+    ['claim_lead_email_workflow', 'send_lead_email'],
+  ] as const) {
+    const emailClaim = await db.rpc(claimFunction);
+    if (emailClaim.error) {
+      if (claimFunction === 'claim_lead_email_workflow' && emailClaim.error.code === 'PGRST202') {
+        console.error('[workflow/schema] Apply migration 20261211110000_lead_email_workflows before enabling lead email rules.');
+        counts.failed += 1;
+        continue;
       }
-      const recorded = await db.from('workflow_executions').update({ status: emailStatus, result: emailResult, error: emailError,
-        finished_at: new Date().toISOString() }).eq('id', emailJobId).eq('status', 'running').select('id').single();
-      if (recorded.error || recorded.data?.id !== emailJobId) {
-        throw new Error(`The email workflow result could not be recorded. Check delivery history; do not resend: ${recorded.error?.message ?? 'no verified result returned'}.`);
+      throw databaseError(emailClaim.error);
+    }
+    if (emailClaim.data !== null) {
+      if (!isRecord(emailClaim.data) || !isUuid(emailClaim.data.id)) throw new Error('Email workflow claim returned an invalid job. Investigate before retrying.');
+      const emailJobId = emailClaim.data.id;
+      if (emailClaim.data.skipped === true) counts.skipped += 1;
+      else {
+        const emailJob = emailClaim.data;
+        let emailStatus: 'succeeded' | 'skipped' | 'failed' = 'succeeded';
+        let emailError: string | null = null;
+        let emailResult: Record<string, unknown> = {};
+        try {
+          const definition = validateWorkflowDefinition(emailJob.definition);
+          if (definition.action.type !== expectedAction || !isUuid(emailJob.lead_id) || typeof emailJob.email !== 'string'
+            || emailJob.email !== emailJob.email.trim().toLowerCase()) throw new Error('Email workflow claim lacks a verified lead and recipient.');
+          emailResult = await sendWebsiteWorkflowEmail(db, { id: emailJobId, leadId: emailJob.lead_id,
+            email: emailJob.email, template: definition.action.content,
+            ...(expectedAction === 'send_lead_email' ? { checkLeadRule: true as const } : {}) });
+        } catch (failure) {
+          emailStatus = failure instanceof WorkspaceError && failure.status < 500 ? 'skipped' : 'failed';
+          emailError = failure instanceof Error ? failure.message : 'Email workflow failed. Review delivery history before retrying.';
+          console.error('[workflow/email]', emailError);
+        }
+        const recorded = await db.from('workflow_executions').update({ status: emailStatus, result: emailResult, error: emailError,
+          finished_at: new Date().toISOString() }).eq('id', emailJobId).eq('status', 'running').select('id').single();
+        if (recorded.error || recorded.data?.id !== emailJobId) {
+          throw new Error(`The email workflow result could not be recorded. Check delivery history; do not resend: ${recorded.error?.message ?? 'no verified result returned'}.`);
+        }
+        counts[emailStatus] += 1;
       }
-      counts[emailStatus] += 1;
     }
   }
+  const scheduled = await processScheduledWorkflowEmails(db);
+  for (const key of ['succeeded', 'skipped', 'failed'] as const) counts[key] += scheduled[key];
   const claimed = await db.rpc('claim_workflow_adapter_job');
   if (claimed.error) throw databaseError(claimed.error);
   if (claimed.data === null) return counts;
@@ -118,5 +134,5 @@ export async function runWorkflowAutomation(db: SupabaseClient, explicitActorId?
   const summary = await processWorkflowJobs(db);
   const result = backlog ? { ...summary, backlog_released: backlog.released, backlog_skipped_stale: backlog.skipped_stale } : summary;
   return { status: summary.failed ? 'partial' : 'succeeded', summary: result,
-    ...(summary.failed ? { error: `${summary.failed} workflow actions failed. Review rule execution results before retrying.` } : {}) };
+    ...(summary.failed ? { error: `${summary.failed} workflow actions or integrations failed. Review rule execution results and server logs before retrying.` } : {}) };
 }

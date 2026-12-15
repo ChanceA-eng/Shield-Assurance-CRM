@@ -8,7 +8,7 @@ export const workflowDefinition: CrmWorkflowDefinition = {
   action: { type: 'create_task', content: 'Review {{name}}', delay_minutes: 30, priority: 'high', assignee: member },
 };
 describe('strict custom workflow contract', () => {
-  it.each(CRM_WORKFLOW_EVENTS)('accepts supported event %s for internal work', (event) => {
+  it.each(CRM_WORKFLOW_EVENTS.filter((event) => !event.startsWith('schedule.')))('accepts supported event %s for internal work', (event) => {
     expect(validateWorkflowDefinition({ ...workflowDefinition, event }).event).toBe(event);
   });
   it('normalizes condition values without permitting duplicates or invented member identities', () => {
@@ -53,12 +53,35 @@ describe('strict custom workflow contract', () => {
     expect(validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, type: 'add_tag', content: ' Website ', assignee: null } }).action.content).toBe('Website');
     expect(() => validateWorkflowDefinition({ ...workflowDefinition, action: { ...action, type: 'add_tag', content: 'x'.repeat(101), assignee: null } })).toThrow('100');
   });
-  it('limits automatic template email to website submissions and a pinned template revision', () => {
+  it('limits automatic template email to website submissions and a saved or latest template revision', () => {
     const action = { type: 'send_website_email', content: 'introduction:1', delay_minutes: 0, priority: 'medium', assignee: null };
     expect(validateWorkflowDefinition({ ...workflowDefinition, event: 'website.submitted', action }).action).toEqual(action);
+    expect(validateWorkflowDefinition({ ...workflowDefinition, event: 'website.submitted', action: { ...action, content: 'introduction:latest' } }).action.content).toBe('introduction:latest');
     expect(() => validateWorkflowDefinition({ ...workflowDefinition, action })).toThrow('website');
     expect(() => validateWorkflowDefinition({ ...workflowDefinition, event: 'website.submitted', action: { ...action, content: 'introduction' } })).toThrow('template');
     expect(() => validateWorkflowDefinition({ ...workflowDefinition, event: 'website.submitted', action: { ...action, content: 'introduction:0' } })).toThrow('template');
+  });
+  it('validates lead email actions and normalized audience tags without changing old rules', () => {
+    const action = { type: 'send_lead_email', content: 'introduction:latest', delay_minutes: 0, priority: 'medium', assignee: null };
+    const conditions = { ...workflowDefinition.conditions, tags: [' Client ', 'AUTO'] };
+    expect(validateWorkflowDefinition({ ...workflowDefinition, action, conditions }).conditions.tags).toEqual(['client', 'auto']);
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, event: 'policy.changed', action })).toThrow('lead event');
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, conditions })).toThrow('only to email');
+    expect(() => validateWorkflowDefinition({ ...workflowDefinition, action, conditions: { ...conditions, tags: ['Auto', ' auto '] } })).toThrow('repeat');
+  });
+  it('validates one-time and annual dates and requires a scheduled email action', () => {
+    const action = { type: 'send_scheduled_email', content: 'introduction:latest', delay_minutes: 0, priority: 'medium', assignee: null };
+    const once = { ...workflowDefinition, event: 'schedule.once', action, schedule: { date: '2027-12-25', time: '09:30' } };
+    expect(validateWorkflowDefinition(once).schedule).toEqual(once.schedule);
+    expect(validateWorkflowDefinition({ ...once, event: 'schedule.annual', schedule: { date: '02-29', time: '09:30' } }).schedule?.date).toBe('02-29');
+    expect(validateWorkflowDefinition({ ...once, event: 'schedule.birthday', schedule: { date: '', time: '09:30' } }).event).toBe('schedule.birthday');
+    expect(() => validateWorkflowDefinition({ ...once, event: 'schedule.birthday' })).toThrow('date');
+    for (const date of ['2027-02-29', '2027-13-01', '2027-1-01']) {
+      expect(() => validateWorkflowDefinition({ ...once, schedule: { ...once.schedule, date } })).toThrow('date');
+    }
+    expect(() => validateWorkflowDefinition({ ...once, schedule: { ...once.schedule, time: '24:00' } })).toThrow('time');
+    expect(() => validateWorkflowDefinition({ ...once, action: workflowDefinition.action })).toThrow('Scheduled');
+    expect(() => validateWorkflowDefinition({ ...once, event: 'lead.created' })).toThrow('Scheduled');
   });
   it.each([['create_task', 240], ['notify', 500], ['create_note', 2000]] as const)('tests exact text limits for %s', (type, max) => {
     const action = { type, content: 'x'.repeat(max), delay_minutes: 0, priority: 'medium', assignee: null };

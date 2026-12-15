@@ -13,6 +13,8 @@ interface RuleData {
   items: CrmWorkflowRule[]; selected_rule: CrmWorkflowRule | null; total: number; page: number; page_size: number;
   members: Array<{ user_id: string; email: string; role: string }>;
   templates: Array<{ id: string; name: string; revision: number }>;
+  email_schema_ready: boolean;
+  scheduled_email_schema_ready: boolean;
   history: Array<{ revision: number; recorded_at: string }>;
   executions: Array<{ id: string; rule_id: string; rule_revision: number; status: string; finished_at: string | null; error: string | null }>;
 }
@@ -30,19 +32,26 @@ const eventNames: Record<CrmWorkflowDefinition['event'], string> = {
   'policy.changed': 'Policy created, status or renewal date changed', 'renewal.milestone': 'Renewal milestone reached',
   'reminder.due': 'Reminder due', 'outreach.drafted': 'Outreach draft created', 'outreach.accepted': 'Outreach accepted for delivery',
   'outreach.blocked': 'Outreach delivery blocked or uncertain',
+  'schedule.once': 'Specific date', 'schedule.annual': 'Every year', 'schedule.birthday': 'Contact birthday',
 };
 const actionNames: Record<CrmWorkflowDefinition['action']['type'], string> = {
   create_task: 'Create task', notify: 'Agency notification', create_note: 'Add account or lead note',
   enroll_sequence: 'Enroll in outreach - no first draft', draft_sequence: 'Enroll and draft - manual approval',
   assign_lead: 'Assign an unassigned lead', update_lead_stage: 'Update lead stage', add_tag: 'Add tag to lead or account',
   send_website_email: 'Send a template email',
+  send_lead_email: 'Send a template email',
+  send_scheduled_email: 'Send a template email',
 };
 const control = 'crm-input h-9 max-sm:h-11';
 const button = 'h-9 rounded border border-cui-border px-3 text-sm font-semibold text-cui-primary disabled:opacity-50 max-sm:h-11';
 const listFields = [['sources', 'Sources'], ['stages', 'Pipeline stages'], ['statuses', 'Record statuses'], ['lines', 'Lines of business']] as const;
+const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const backlogEvents: CrmWorkflowDefinition['event'][] = ['lead.created', 'lead.stage_changed', 'website.submitted'];
 function actionAllowed(type: CrmWorkflowDefinition['action']['type'], event: CrmWorkflowDefinition['event']): boolean {
+  if (event === 'schedule.once' || event === 'schedule.annual' || event === 'schedule.birthday') return type === 'send_scheduled_email';
+  if (type === 'send_scheduled_email') return false;
   if (type === 'send_website_email') return event === 'website.submitted';
+  if (type === 'send_lead_email') return event === 'lead.created' || event === 'lead.stage_changed';
   return !['enroll_sequence', 'draft_sequence', 'assign_lead', 'update_lead_stage'].includes(type)
     || backlogEvents.includes(event);
 }
@@ -54,7 +63,7 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
   const [data, setData] = useState<RuleData | null>(null);
   const [selected, setSelected] = useState<CrmWorkflowRule | null>(null);
   const [draft, setDraft] = useState<CrmWorkflowDefinition>(blank);
-  const [lists, setLists] = useState<Record<typeof listFields[number][0], string>>({ sources: '', stages: '', statuses: '', lines: '' });
+  const [lists, setLists] = useState<Record<typeof listFields[number][0] | 'tags', string>>({ sources: '', stages: '', statuses: '', lines: '', tags: '' });
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -65,7 +74,7 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
     setSelected(rule); setDraft(definition); setDirty(false);
     setBacklog(null);
     setLists({ sources: definition.conditions.sources.join(', '), stages: definition.conditions.stages.join(', '),
-      statuses: definition.conditions.statuses.join(', '), lines: definition.conditions.lines.join(', ') });
+      statuses: definition.conditions.statuses.join(', '), lines: definition.conditions.lines.join(', '), tags: definition.conditions.tags?.join(', ') ?? '' });
   };
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
     const query = new URLSearchParams({ page });
@@ -94,7 +103,8 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
     try {
       const values = (value: string): string[] => value.trim() ? value.split(',').map((part) => part.trim()) : [];
       const definition = validateWorkflowDefinition({ ...draft, conditions: { ...draft.conditions,
-        sources: values(lists.sources), stages: values(lists.stages), statuses: values(lists.statuses), lines: values(lists.lines) } });
+        sources: values(lists.sources), stages: values(lists.stages), statuses: values(lists.statuses), lines: values(lists.lines),
+        ...(['send_website_email', 'send_lead_email', 'send_scheduled_email'].includes(draft.action.type) && lists.tags.trim() ? { tags: values(lists.tags) } : { tags: undefined }) } });
       const saved = parseWorkflowRule(await workspaceFetch<unknown>('/api/settings/automation/rules', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rule_id: selected?.id ?? null, expected_revision: selected?.revision ?? 0, definition }),
@@ -176,13 +186,20 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
               <label className="text-xs font-semibold text-cui-muted">Rule name<input className={`${control} mt-1`} maxLength={100}
                 value={draft.name} onChange={(event) => edit({ ...draft, name: event.target.value })} /></label>
               <label className="flex items-center gap-2 self-end py-2 text-sm font-medium"><input type="checkbox" checked={draft.active}
-                onChange={(event) => edit({ ...draft, active: event.target.checked })} />Enabled for new events</label>
+                onChange={(event) => edit({ ...draft, active: event.target.checked })} />Enabled</label>
               <label className="text-xs font-semibold text-cui-muted">When<select className={`${control} mt-1`} value={draft.event}
                 onChange={(event) => {
                   const value = CRM_WORKFLOW_EVENTS.find((value) => value === event.target.value);
                   if (!value) return;
-                  edit({ ...draft, event: value, action: !actionAllowed(draft.action.type, value)
-                    ? { type: 'create_task', content: '', delay_minutes: 0, priority: 'medium', assignee: null } : draft.action });
+                  const next = { ...draft, event: value };
+                  if (value === 'schedule.once' || value === 'schedule.annual' || value === 'schedule.birthday') {
+                    next.schedule = { date: '', time: '09:00' };
+                    next.action = { type: 'send_scheduled_email', content: '', delay_minutes: 0, priority: 'medium', assignee: null };
+                  } else {
+                    delete next.schedule;
+                    if (!actionAllowed(draft.action.type, value)) next.action = { type: 'create_task', content: '', delay_minutes: 0, priority: 'medium', assignee: null };
+                  }
+                  edit(next);
                 }}>{CRM_WORKFLOW_EVENTS.map((value) => <option key={value} value={value}>{eventNames[value]}</option>)}</select></label>
               <label className="text-xs font-semibold text-cui-muted">Then<select className={`${control} mt-1`} value={draft.action.type}
                 onChange={(event) => {
@@ -192,6 +209,40 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
                 }}>{CRM_WORKFLOW_ACTIONS.filter((type) => actionAllowed(type, draft.event))
                   .map((value) => <option key={value} value={value}>{actionNames[value]}</option>)}</select></label>
             </div>
+            {draft.schedule ? <div className="grid gap-3 sm:grid-cols-2">
+              {draft.event === 'schedule.birthday' ? <p className="self-end text-xs text-cui-muted">Uses the contact's recorded date of birth.</p>
+                : draft.event === 'schedule.annual' ? <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs font-semibold text-cui-muted">Month
+                  <select className={`${control} mt-1`} value={draft.schedule.date.slice(0, 2)}
+                    onChange={(event) => {
+                      if (draft.schedule) edit({ ...draft, schedule: { ...draft.schedule,
+                        date: event.target.value ? `${event.target.value}-01` : '' } });
+                    }}>
+                    <option value="">Choose month</option>
+                    {months.map((month, index) => <option key={month} value={String(index + 1).padStart(2, '0')}>{month}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-cui-muted">Day
+                  <select className={`${control} mt-1`} disabled={!draft.schedule.date} value={draft.schedule.date.slice(3)}
+                    onChange={(event) => {
+                      if (draft.schedule) edit({ ...draft, schedule: { ...draft.schedule,
+                        date: `${draft.schedule.date.slice(0, 2)}-${event.target.value}` } });
+                    }}>
+                    {Array.from({ length: draft.schedule.date ? new Date(Date.UTC(2000, Number(draft.schedule.date.slice(0, 2)), 0)).getUTCDate() : 0 },
+                      (_, index) => String(index + 1).padStart(2, '0')).map((day) => <option key={day} value={day}>{Number(day)}</option>)}
+                  </select>
+                </label>
+              </div> : <label className="text-xs font-semibold text-cui-muted">Send date
+                <input type="date" className={`${control} mt-1`}
+                  value={draft.schedule.date}
+                  onChange={(event) => { if (draft.schedule) edit({ ...draft, schedule: { ...draft.schedule, date: event.target.value } }); }} />
+              </label>}
+              <label className="text-xs font-semibold text-cui-muted">Time in Arizona
+                <input type="time" className={`${control} mt-1`} value={draft.schedule.time}
+                  onChange={(event) => { if (draft.schedule) edit({ ...draft, schedule: { ...draft.schedule, time: event.target.value } }); }} />
+              </label>
+              <p className="text-xs text-cui-muted sm:col-span-2">Emails send in batches while the scheduler runs. Missed start times are skipped.{draft.event !== 'schedule.once' ? ' February 29 runs only in leap years.' : ''}</p>
+            </div> : null}
             <details><summary className="cursor-pointer text-sm font-semibold text-cui-primary">Conditions</summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">{listFields.map(([key, label]) => <label key={key} className="text-xs font-semibold text-cui-muted">{label}
                 <input className={`${control} mt-1`} value={lists[key]} placeholder={`Any ${label.toLowerCase()}`}
@@ -223,15 +274,26 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
                 <option value="">Choose a stage</option><option value="new">New</option><option value="contacted">Contacted</option><option value="quoted">Quoted</option>
               </select>
             </label> : null}
-            {draft.action.type === 'send_website_email' ? <label className="block text-xs font-semibold text-cui-muted">Email template
+            {['send_website_email', 'send_lead_email', 'send_scheduled_email'].includes(draft.action.type) ? <><label className="block text-xs font-semibold text-cui-muted">Email template
               <select className={`${control} mt-1`} value={draft.action.content}
                 onChange={(event) => edit({ ...draft, action: { ...draft.action, content: event.target.value } })}>
                 <option value="">Choose a template</option>
-                {draft.action.content && !data.templates.some((template) => `${template.id}:${template.revision}` === draft.action.content)
+                {draft.action.content && !data.templates.some((template) => `${template.id}:${template.revision}` === draft.action.content
+                  || `${template.id}:latest` === draft.action.content)
                   ? <option value={draft.action.content}>Template changed - choose it again</option> : null}
-                {data.templates.map((template) => <option key={template.id} value={`${template.id}:${template.revision}`}>{template.name}</option>)}
-              </select><span className="mt-1 block font-normal">Choose a saved template. Uses the agency sender for new website submissions. Unsubscribed and suppressed addresses remain blocked. If the template changes, update the rule.</span>
-            </label> : null}
+                {draft.action.content && data.templates.some((template) => `${template.id}:${template.revision}` === draft.action.content)
+                  ? <option value={draft.action.content}>{data.templates.find((template) => `${template.id}:${template.revision}` === draft.action.content)?.name} (pinned version)</option> : null}
+                {data.templates.map((template) => <option key={template.id} value={`${template.id}:latest`}>{template.name}</option>)}
+              </select><span className="mt-1 block font-normal">New selections use the latest saved template. Unsubscribes are honored.</span>
+            </label><label className="block text-xs font-semibold text-cui-muted">Audience tags
+              <input className={`${control} mt-1`} value={lists.tags} placeholder="All contacts"
+                onChange={(event) => { setLists({ ...lists, tags: event.target.value }); setDirty(true); setNotice(''); }} />
+              <span className="mt-1 block font-normal">Separate tags with commas. Recipients must have every listed tag when the rule runs.</span>
+            </label>{!data.email_schema_ready ? <p role="status" className="text-sm text-cui-danger">
+              Apply database migrations 20261211100000 and 20261211110000 before saving new email rules.
+            </p> : null}{draft.action.type === 'send_scheduled_email' && !data.scheduled_email_schema_ready ? <p role="status" className="text-sm text-cui-danger">
+              Apply database migration 20261211120000_scheduled_email_workflows before saving scheduled rules.
+            </p> : null}</> : null}
             {draft.action.type === 'create_task' ? <div className="grid gap-3 sm:grid-cols-3">
               <label className="text-xs font-semibold text-cui-muted">Due after - minutes<input className={`${control} mt-1`} type="number" min={0} max={10080} step={1}
                 value={Number.isNaN(draft.action.delay_minutes) ? '' : draft.action.delay_minutes}
@@ -248,12 +310,16 @@ export default function CustomWorkflowSettings({ selection }: { selection?: { ru
             </div> : null}
           </fieldset>
           <div className="flex flex-wrap items-center gap-2">
-            <button className="h-9 rounded bg-cui-primary px-3 text-sm font-semibold text-white disabled:opacity-50 max-sm:h-11" disabled={busy || !dirty}
+            <button className="h-9 rounded bg-cui-primary px-3 text-sm font-semibold text-white disabled:opacity-50 max-sm:h-11" disabled={busy || !dirty
+              || (!data.email_schema_ready && (draft.action.type === 'send_lead_email'
+                || draft.action.type === 'send_scheduled_email'
+                || (draft.action.type === 'send_website_email' && (draft.action.content.endsWith(':latest') || Boolean(lists.tags.trim())))))
+              || (draft.action.type === 'send_scheduled_email' && !data.scheduled_email_schema_ready)}
               onClick={() => void save()}>Save rule</button>
             <button className={button} disabled={busy} onClick={() => void reload()}>Reload saved rule</button>
             {selected ? <span className="text-xs text-cui-muted">Revision {selected.revision}</span> : null}
           </div>
-          {selected && selected.definition.active && selected.definition.action.type !== 'send_website_email' && backlogEvents.includes(selected.definition.event) ? <section className="space-y-2 rounded border border-cui-border bg-cui-body/20 p-3" aria-label="Existing record backlog">
+          {selected && selected.definition.active && !['send_website_email', 'send_lead_email', 'send_scheduled_email'].includes(selected.definition.action.type) && backlogEvents.includes(selected.definition.event) ? <section className="space-y-2 rounded border border-cui-border bg-cui-body/20 p-3" aria-label="Existing record backlog">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h3 className="text-sm font-semibold">Existing records</h3>
                 <p className="text-xs text-cui-muted">Future events are automatic. Existing leads and unhandled website submissions require a separate preview and explicit queue action.</p></div>

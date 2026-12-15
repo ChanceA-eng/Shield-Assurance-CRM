@@ -139,12 +139,14 @@ export function salesFields(template: Pick<SalesTemplate, 'subject' | 'email_bod
   const fields = [...text.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((match) => match[1]);
   return SALES_FIELDS.filter((field) => fields.includes(field));
 }
+export function renderSalesFields(text: string, facts: SalesFacts): string {
+  return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (token, key: string) =>
+    SALES_FIELDS.includes(key as SalesField) && facts[key as SalesField]?.trim() ? facts[key as SalesField]!.trim() : token);
+}
 export function renderSalesTemplate(template: SalesTemplate, channel: 'email' | 'sms', facts: SalesFacts): {
   subject: string; body: string; missing: SalesField[];
 } {
-  const replace = (text: string): string => text.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (token, key: string) =>
-    SALES_FIELDS.includes(key as SalesField) && facts[key as SalesField]?.trim() ? facts[key as SalesField]!.trim() : token);
-  return { subject: channel === 'email' ? replace(template.subject) : '', body: replace(channel === 'email' ? template.email_body : template.sms_body),
+  return { subject: channel === 'email' ? renderSalesFields(template.subject, facts) : '', body: renderSalesFields(channel === 'email' ? template.email_body : template.sms_body, facts),
     missing: salesFields(template, channel).filter((field) => !facts[field]?.trim()) };
 }
 export function salesTemplateErrors(template: Pick<SalesTemplate, 'name' | 'category' | 'subject' | 'email_body' | 'sms_body' | 'email_design'>): string[] {
