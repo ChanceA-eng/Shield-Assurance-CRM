@@ -3,8 +3,26 @@ import { describe, expect, it } from 'vitest';
 import { permitsTeamRequest, readTeamRequestAccess } from './team-request-access';
 import { canAccessTeamPage } from './team-page-access';
 import { activeNavigationHref, navigationCategories } from '../config/navigation';
+import { readStaffTeamAccess } from './staff-workspace';
 
 describe('restricted team request authorization', () => {
+  it('passes legacy workspace access while failing closed on absent or invalid headers', () => {
+    expect(readStaffTeamAccess(JSON.stringify({ mode: 'legacy' }))).toEqual({ mode: 'legacy' });
+    expect(readStaffTeamAccess(null)).toEqual({ mode: 'restricted', grants: {} });
+    expect(readStaffTeamAccess(JSON.stringify({ mode: 'other' }))).toEqual({ mode: 'restricted', grants: {} });
+  });
+  it('scopes Retention and search to their required record grants', () => {
+    const assigned = { mode: 'restricted' as const, grants: { 'accounts.view': 'agency', 'policies.view': 'assigned' } };
+    const lead = { mode: 'restricted' as const, grants: { 'leads.view': 'assigned' } };
+    expect(canAccessTeamPage(assigned, '/opportunities')).toBe(true);
+    expect(canAccessTeamPage(lead, '/opportunities')).toBe(false);
+    expect(permitsTeamRequest(assigned, '/api/retention', 'GET')).toBe(true);
+    expect(permitsTeamRequest(assigned, '/api/retention', 'POST')).toBe(false);
+    expect(permitsTeamRequest(lead, '/api/retention', 'GET')).toBe(false);
+    expect(permitsTeamRequest({ mode: 'restricted', grants: {} }, '/api/search', 'GET')).toBe(false);
+    expect(permitsTeamRequest(assigned, '/api/search', 'GET')).toBe(true);
+    expect(permitsTeamRequest({ mode: 'restricted', grants: { 'tasks.view': 'self' } }, '/api/search', 'GET')).toBe(true);
+  });
   it('only admits scoped quote intake for the corresponding policy permission', () => {
     const viewer = { mode: 'restricted' as const, grants: { 'policies.view': 'assigned' } };
     const editor = { mode: 'restricted' as const, grants: { 'policies.edit': 'assigned' } };

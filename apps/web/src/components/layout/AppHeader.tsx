@@ -12,6 +12,7 @@ import { navigationContextBreadcrumbs, navigationFallback } from '../../lib/work
 import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import { useStaffRecords, useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import { staffRecords } from '../../lib/staff-records';
+import GlobalSearch from '../crm/GlobalSearch';
 
 function relativeTime(value: string): string {
   const date = new Date(value).getTime();
@@ -136,6 +137,8 @@ export default function AppHeader(): JSX.Element {
       {full && !isCommunication ? <Breadcrumbs /> : null}
 
       {isCommunication ? <div id="communication-header-tabs" className="flex min-w-0 flex-1 justify-center" /> : <div className="flex-1" />}
+
+      {full ? <GlobalSearch /> : null}
 
       {full ? <div className="relative" ref={bellRef}>
         <button

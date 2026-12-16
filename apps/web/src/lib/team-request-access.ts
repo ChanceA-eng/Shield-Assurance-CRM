@@ -136,6 +136,14 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
     return !!(staffRecordScope(access, 'leads') || staffRecordScope(access, 'accounts') || staffRecordScope(access, 'policies'));
   }
   if (policy.handler === 'records') {
+    if (pathname === '/api/retention' || pathname === '/api/retention/renewals') return read && staffRecordScope(access, 'policies') !== null;
+    if (pathname === '/api/retention/settings') return read ? staffRecordScope(access, 'policies') !== null
+      : method === 'PATCH' && hasTeamPermission(access, 'agency.manage');
+    if (pathname === '/api/retention/offers') return method === 'POST' && !!staffPolicyRequestScope(access);
+    if (pathname === '/api/retention/decisions') return method === 'POST' && !!staffPolicyRequestScope(access);
+    if (pathname === '/api/retention/review-history') return read && !!staffRecordScope(access, 'policies');
+    if (pathname === '/api/retention/comparison') return read && !!staffRecordScope(access, 'policies');
+    if (pathname === '/api/renewals/reviews') return ['POST', 'PATCH'].includes(method) && !!staffPolicyRequestScope(access);
     if (pathname === '/api/reports' || pathname.startsWith('/api/reports/')) return access.grants['reports.view'] === 'agency';
     if (pathname === '/api/outreach/profile') {
       const type = new URLSearchParams(search).get('record_type');
@@ -229,6 +237,7 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
 
 function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: string, permission: string): boolean {
   return (pathname === '/api/staff-records' && method === 'GET')
+    || (pathname === '/api/search' && method === 'GET')
     || (/^\/api\/leads\/[^/]+\/tags$/.test(pathname)
       && (permission === 'leads.view' && method === 'GET' || permission === 'leads.edit' && ['POST', 'DELETE'].includes(method)))
     || (permission === 'messages.view' && method === 'GET'

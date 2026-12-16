@@ -1,5 +1,19 @@
 # Vercel Deployment Checklist
 
+## Retention workspace
+
+The configured CRM database has the renewal-review, Retention settings and
+past-due review migrations applied. The review migration preserves either
+existing `source`/`prior_policy_id` view-column order.
+
+Summary cards count the complete accessible book, independently of search and
+pagination. Sales counts are distinct clients with an open suggestion and no
+renewal in the next 90 days; premium-risk counts include recorded comparable
+increases only. Cards show unavailable when their required data is unavailable.
+Offers are agent-entered proposals, not issued coverage. Suggestions are
+prompts to review recorded evidence, not proof of missing coverage. Past-due
+policies require investigation and are not automatically treated as lost.
+
 ## Private Gmail conversations
 
 Apply `20261211050000_private_gmail_sending.sql` before deploying private Gmail

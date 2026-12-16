@@ -37,8 +37,14 @@ export const navigationCategories: NavCategory[] = [
     href: '/clients',
   },
   {
+    id: 'opportunities',
+    label: 'Retention',
+    icon: 'DollarSign',
+    href: '/opportunities',
+  },
+  {
     id: 'leads',
-    label: 'Leads',
+    label: 'Opportunities',
     icon: 'Users',
     sections: [
       {

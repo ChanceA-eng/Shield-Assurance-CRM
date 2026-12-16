@@ -11,7 +11,7 @@ import { readStaffRecords, STAFF_RECORDS_HEADER } from '../lib/staff-records';
 import { Sora, Source_Sans_3 } from 'next/font/google';
 
 const display = Sora({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-display', display: 'swap' });
-const body = Source_Sans_3({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-body', display: 'swap' });
+const body = Source_Sans_3({ subsets: ['latin'], weight: 'variable', variable: '--font-body', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Shield Assurance CRM',

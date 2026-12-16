@@ -14,11 +14,15 @@ export type AccountLifecycle = 'Prospect' | 'Active client' | 'Client - policy s
 const PLACED_STATUSES = new Set(['active', 'issued', 'bound', 'in_force', 'inforce', 'expired', 'cancelled', 'canceled', 'lapsed']);
 const IN_FORCE_STATUSES = new Set(['active', 'issued', 'bound', 'in_force', 'inforce']);
 
+export function isInForcePolicy(policy: PolicyLifecycleRow): boolean {
+  return IN_FORCE_STATUSES.has((policy.status ?? '').toLowerCase());
+}
+
 export function accountLifecycle(policies: PolicyLifecycleRow[], now = new Date()): AccountLifecycle {
   const today = arizonaDateTimeInput(now).slice(0, 10);
   const placed = policies.filter((policy) => PLACED_STATUSES.has((policy.status ?? '').toLowerCase()));
   if (!placed.length) return 'Prospect';
-  const open = placed.filter((policy) => IN_FORCE_STATUSES.has((policy.status ?? '').toLowerCase()));
+  const open = placed.filter(isInForcePolicy);
   if (open.some((policy) => policy.effective_date && policy.effective_date <= today
     && (policy.expiration_date ?? policy.renewal_date ?? '') >= today)) return 'Active client';
   if (open.some((policy) => policy.effective_date && policy.effective_date > today)) return 'Client - policy scheduled';

@@ -16,6 +16,16 @@ const supabase = createClient(url, serviceRoleKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+for (const [table, columns] of [
+  ['renewal_reviews', 'id,policy_id,renewal_term,status,version'],
+  ['retention_center_settings', 'id,premium_percent,premium_dollars,revision'],
+  ['retention_renewal_offers', 'id,policy_id,renewal_term,revision'],
+  ['retention_opportunity_decisions', 'id,account_id,suggestion_type,revision'],
+]) {
+  const result = await supabase.from(table).select(columns).limit(1);
+  if (result.error) throw new Error(`Retention schema contract failed (${table}): ${result.error.message}`);
+}
+
 const checks = [
   supabase.from('agency_members').select('team_name,role_title,direct_grants,setup_state,access_version,is_test_account').limit(0),
   supabase.rpc('team_profile_manager', { p_actor: null }),

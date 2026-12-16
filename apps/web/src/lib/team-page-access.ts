@@ -16,6 +16,7 @@ const pageRules: ReadonlyArray<{ test: (pathname: string) => boolean; permission
   { test: (path) => path.startsWith('/leads/import'), permissions: ['leads.import'], scope: 'agency' },
   { test: (path) => path.startsWith('/leads'), permissions: ['leads.view'], scope: 'assigned' },
   { test: (path) => path.startsWith('/clients'), permissions: ['accounts.view'], scope: 'assigned' },
+  { test: (path) => path === '/opportunities', permissions: ['accounts.view', 'policies.view'], scope: 'assigned', mode: 'all' },
   { test: (path) => ['/policies', '/renewals', '/claims', '/endorsements', '/certificates', '/workers-comp'].some((prefix) => path === prefix || path.startsWith(`${prefix}/`)),
     permissions: ['policies.view', 'accounts.view'], scope: 'assigned', mode: 'all' },
   { test: (path) => path === '/tasks' || path.startsWith('/tasks/'), permissions: ['tasks.view'], scope: 'self' },

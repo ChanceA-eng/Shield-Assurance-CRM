@@ -43,6 +43,9 @@ routes(['/dashboard'], { GET: handler('dashboard') });
 routes(['/carrier-appetite'], { GET: permission('knowledge.view', false), POST: permission('knowledge.edit', false) });
 routes(['/clients'], { GET: permission('accounts.view'), POST: permission('accounts.edit'), PATCH: permission('accounts.edit'), DELETE: permission('accounts.delete') });
 routes(['/clients/directory', '/clients/[clientId]', '/clients/[clientId]/context', '/clients/[clientId]/workspace'], { GET: permission('accounts.view') });
+routes(['/search'], {
+  GET: { kind: 'permission', permissions: ['accounts.view', 'leads.view', 'policies.view', 'documents.view', 'tasks.view'], recordScoped: true },
+});
 routes(['/clients/[clientId]/activities'], { GET: permission('accounts.view'), POST: permission('accounts.edit') });
 routes(['/clients/[clientId]/assets'], { GET: permission('accounts.view'), POST: permission('accounts.edit'), PATCH: permission('accounts.edit'), DELETE: permission('accounts.edit') });
 routes(['/clients/[clientId]/client-tasks'], { GET: handler('tasks'), POST: handler('tasks'), PATCH: handler('tasks'), DELETE: handler('tasks') });
@@ -132,11 +135,17 @@ routes(['/rashi/documents/[documentId]/source-file'], { PATCH: permission('knowl
 routes(['/rashi/sheets'], { GET: permission('knowledge.view', false), POST: permission('knowledge.edit', false) });
 routes(['/rashi/sheets/[sheetId]'], { GET: permission('knowledge.view', false), PUT: permission('knowledge.edit', false) });
 routes(['/record-activity'], { GET: handler('records') });
+routes(['/retention', '/retention/renewals'], { GET: handler('records') });
+routes(['/retention/settings'], { GET: handler('records'), PATCH: handler('records') });
+routes(['/retention/offers'], { POST: handler('records') });
+routes(['/retention/decisions'], { POST: handler('records') });
+routes(['/retention/review-history'], { GET: handler('records') });
+routes(['/retention/comparison'], { GET: handler('records') });
 routes(['/staff-records'], { GET: handler('records') });
 routes(['/staff-policy-requests'], { GET: handler('records'), POST: handler('records'), PATCH: handler('records') });
 routes(['/record-assets'], { GET: handler('records'), POST: handler('records'), PATCH: handler('records') });
 routes(['/record-contact-preference'], { GET: handler('records'), PUT: handler('records') });
-routes(['/renewals/reviews'], { POST: permission('policies.edit'), PATCH: permission('policies.edit') });
+routes(['/renewals/reviews'], { POST: handler('records'), PATCH: handler('records') });
 routes(['/reports', '/reports/[reportSlug]'], { GET: handler('records') });
 routes(['/sales-sequences'], { GET: permission('campaigns.view', false), POST: permission('automation.manage', false), PATCH: permission('automation.manage', false) });
 routes(['/sales-templates'], { GET: handler('templates'), PATCH: handler('templates'), POST: handler('templates') });

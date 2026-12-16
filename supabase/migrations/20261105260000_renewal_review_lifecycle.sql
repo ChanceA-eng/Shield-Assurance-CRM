@@ -132,23 +132,45 @@ drop trigger if exists renewal_review_task_trigger on public.renewal_reviews;
 create trigger renewal_review_task_trigger after insert or update on public.renewal_reviews
   for each row execute function public.sync_renewal_review_task();
 
-create or replace view public.renewals
-with (security_invoker = true) as
-select
-  p.id,p.client_id,p.insured_name,p.phone,p.email,p.address,p.carrier,p.line_of_business,p.premium,p.policy_number,
-  p.effective_date,p.renewal_date,p.status,p.created_at,p.account_id,p.sub_type,p.expiration_date,p.billing_type,p.source,p.prior_policy_id,
-  case
-    when coalesce(p.renewal_date,p.expiration_date) < current_date then 'overdue'
-    when coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '30 days' then '0-30'
-    when coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '60 days' then '31-60'
-    when coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '90 days' then '61-90'
-    else 'future'
-  end as renewal_bucket,
-  coalesce(p.renewal_date,p.expiration_date) as renewal_on
-from public.policies p
-where lower(p.status) in ('active','issued','bound','in_force','inforce')
-  and coalesce(p.renewal_date,p.expiration_date) is not null
-  and coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '90 days';
+do $$
+declare
+  first_column text;
+  second_column text;
+  policy_columns text;
+begin
+  select attname into first_column from pg_attribute
+    where attrelid=to_regclass('public.renewals') and attnum=19 and not attisdropped;
+  select attname into second_column from pg_attribute
+    where attrelid=to_regclass('public.renewals') and attnum=20 and not attisdropped;
+  if first_column='prior_policy_id' and second_column='source' then
+    policy_columns := 'p.prior_policy_id,p.source';
+  elsif (first_column='source' and second_column='prior_policy_id')
+    or to_regclass('public.renewals') is null then
+    policy_columns := 'p.source,p.prior_policy_id';
+  else
+    raise exception 'Unexpected renewal view column order; review the existing view before applying this migration';
+  end if;
+  execute format($view$
+    create or replace view public.renewals
+    with (security_invoker = true) as
+    select
+      p.id,p.client_id,p.insured_name,p.phone,p.email,p.address,p.carrier,p.line_of_business,p.premium,p.policy_number,
+      p.effective_date,p.renewal_date,p.status,p.created_at,p.account_id,p.sub_type,p.expiration_date,p.billing_type,%s,
+      case
+        when coalesce(p.renewal_date,p.expiration_date) < current_date then 'overdue'
+        when coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '30 days' then '0-30'
+        when coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '60 days' then '31-60'
+        when coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '90 days' then '61-90'
+        else 'future'
+      end as renewal_bucket,
+      coalesce(p.renewal_date,p.expiration_date) as renewal_on
+    from public.policies p
+    where lower(p.status) in ('active','issued','bound','in_force','inforce')
+      and coalesce(p.renewal_date,p.expiration_date) is not null
+      and coalesce(p.renewal_date,p.expiration_date) <= current_date + interval '90 days'
+  $view$, policy_columns);
+end;
+$$;
 
 revoke all on function public.validate_renewal_review() from public, anon, authenticated;
 revoke all on function public.record_renewal_review_event() from public, anon, authenticated;

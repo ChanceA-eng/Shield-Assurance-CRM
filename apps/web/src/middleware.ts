@@ -168,7 +168,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       }
       if (!isApiRoute(pathname)) {
         forwarded.set(STAFF_WORKSPACE_HEADER, staffWorkspace(access));
-        if (access.mode === 'restricted') forwarded.set(STAFF_TEAM_ACCESS_HEADER, JSON.stringify(access));
+        forwarded.set(STAFF_TEAM_ACCESS_HEADER, JSON.stringify(access));
         if (access.policyAdmin) forwarded.set(POLICY_ADMIN_HEADER, 'true');
         if (access.mode === 'restricted' && access.grants['team.manage'] === 'agency') forwarded.set(TEAM_MANAGER_HEADER, 'true');
         if (access.mode === 'restricted' && access.grants['knowledge.view'] === 'agency') forwarded.set(STAFF_TRAINING_HEADER, 'true');

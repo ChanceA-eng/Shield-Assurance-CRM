@@ -14,6 +14,9 @@ describe('release navigation', () => {
   });
 
   it('selects exactly the appropriate pipeline view and nested destination', () => {
+    expect(navigationCategories.find((category) => category.id === 'leads')?.label).toBe('Opportunities');
+    expect(navigationCategories.find((category) => category.id === 'opportunities')?.label).toBe('Retention');
+    expect(activeNavigationHref('/opportunities', '')).toBe('/opportunities');
     expect(activeNavigationHref('/leads', 'view=queue')).toBe('/leads?view=queue');
     expect(activeNavigationHref('/leads', 'view=list&lead=test')).toBe('/leads');
     expect(activeNavigationHref('/leads/import', '')).toBe('/leads/import');

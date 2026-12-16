@@ -24,6 +24,10 @@ export function readStaffTeamAccess(value: string | null): RequestAccess {
   try {
     const parsed: unknown = JSON.parse(value);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      && 'mode' in parsed && parsed.mode === 'legacy') {
+      return { mode: 'legacy' };
+    }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       && 'mode' in parsed && parsed.mode === 'restricted'
       && 'grants' in parsed && parsed.grants && typeof parsed.grants === 'object' && !Array.isArray(parsed.grants)) {
       return { mode: 'restricted', grants: Object.fromEntries(Object.entries(parsed.grants)) };

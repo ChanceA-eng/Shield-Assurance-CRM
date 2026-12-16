@@ -38,6 +38,11 @@ describe('Explicit team API permission coverage', () => {
     expect(teamApiRoutePolicy('/api/sales-templates/new-export', 'GET')).toBeNull();
     expect(teamApiRoutePolicy('/api/clients', 'PUT')).toBeNull();
     expect(teamApiRoutePolicy('/api/unknown-feature', 'GET')).toBeNull();
+    expect(teamApiRoutePolicy('/api/search', 'GET')).toEqual({
+      kind: 'permission',
+      permissions: ['accounts.view', 'leads.view', 'policies.view', 'documents.view', 'tasks.view'],
+      recordScoped: true,
+    });
     expect(teamApiRoutePolicy('/api/leads/stats', 'HEAD')).toEqual({ kind: 'permission', permissions: ['leads.view'], recordScoped: true });
     expect(teamApiRoutePolicy('/api/tasks/bulk-reschedule', 'GET')).toBeNull();
     expect(teamApiRoutePolicy('/api/clients/example/files/example/download', 'GET'))
