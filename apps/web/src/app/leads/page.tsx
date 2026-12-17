@@ -9,7 +9,7 @@ import PipelineBoard from './PipelineBoard';
 import LeadWorkspace from './LeadWorkspace';
 import LeadOpportunities from '../../components/crm/LeadOpportunities';
 import IntakeRequestDialog from '../../components/crm/IntakeRequestDialog';
-import { isProspectSource, LEAD_STATUS_LABELS, type LeadStatus, type LostReason } from '../../lib/lead-pipeline';
+import { isActiveLeadStatus, isProspectSource, LEAD_STATUS_LABELS, type LeadStatus, type LostReason } from '../../lib/lead-pipeline';
 import { summarizeRecordedLeadPremiums } from '../../lib/lead-premium-summary';
 import type { PlanningEstimateReason } from '../../lib/lead-premium-planning';
 import TaskSnooze from '../../components/crm/TaskSnooze';
@@ -20,10 +20,10 @@ import { useAgencyTimeZone } from '../../hooks/useAgencyTimeZone';
 import { taskRecordHref } from '../../lib/task-links';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import dynamic from 'next/dynamic';
-import { useStaffWorkspace } from '../../context/StaffWorkspaceContext';
+import { useStaffAccess, useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import StaffRecordList from '../../components/crm/StaffRecordList';
 import OwnerScopeToggle from '../../components/crm/OwnerScopeToggle';
-import ClaimButton from '../../components/crm/ClaimButton';
+import OpenLeadAssignment from '../../components/crm/OpenLeadAssignment';
 import type { OwnerScope } from '../../lib/record-owners';
 import * as Dialog from '@radix-ui/react-dialog';
 
@@ -131,6 +131,8 @@ export default function LeadsPage(): JSX.Element {
 }
 
 function LeadsPageInner(): JSX.Element {
+  const access = useStaffAccess();
+  const canAssignLeads = access.mode === 'legacy' || access.grants['leads.open_assign'] === 'agency' || access.grants['leads.assign'] === 'agency';
   const { navigate } = useWorkspaceNavigation();
   const searchParams = useSearchParams();
   const agency = useAgencyTimeZone();
@@ -1114,7 +1116,8 @@ function LeadsPageInner(): JSX.Element {
                           </button>
                           <p className="truncate text-xs text-cui-muted">{lead.line_of_business || 'No line of business'}</p>
                           <p className="truncate text-xs text-cui-muted">Owner: {lead.producer_label || 'Unassigned'}{lead.csr_label ? ` · CSR: ${lead.csr_label}` : ''}</p>
-                          {!lead.agent_user_id ? <div className="mt-1"><ClaimButton type="lead" id={lead.id} name={lead.full_name} onClaimed={() => void fetchLeads(false)} /></div> : null}
+                          {canAssignLeads && !lead.archived_at && isActiveLeadStatus(lead.status)
+                            ? <div className="mt-1"><OpenLeadAssignment id={lead.id} name={lead.full_name} onAssigned={() => void fetchLeads(false)} /></div> : null}
                         </td>
                         <td className="px-3 py-2.5">
                           <p className="max-w-40 truncate text-cui-text">{formatPhone(lead.phone) || '--'}</p>

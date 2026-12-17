@@ -1,5 +1,18 @@
 # Vercel Deployment Checklist
 
+## Policy check-ins and open lead assignment
+
+Apply `20261216210000_policy_checkin_workflow.sql` and
+`20261216220000_open_lead_assignment.sql` individually before deploying this
+release. Check-ins are disabled by default and never contact clients.
+Self-scoped agents can work their own check-in tasks for assigned accounts
+without gaining access to unrelated tasks or policies. Resolved renewal
+reviews supersede pending checkpoints for that policy term; generated renewal
+tasks point agents to check-in history while the workflow is enabled.
+Open-lead collaboration and assignment do not change closed-lead visibility.
+Run `node scripts/test-policy-workflow-locks.cjs` from `apps/web` against an
+isolated Docker PostgreSQL container before release.
+
 ## Lead opportunity decisions and planning estimates
 
 The individually reviewed `20261216190000_lead_opportunity_decisions.sql`

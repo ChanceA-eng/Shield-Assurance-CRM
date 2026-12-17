@@ -9,7 +9,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Landmark, Mail, Phone, Send, Sparkles, X } from 'lucide-react';
 import type { FmcsaCandidate, FmcsaRecord, OshaRecord } from '../../lib/enrichment';
-import { LEAD_STATUS_LABELS, type LeadStatus } from '../../lib/lead-pipeline';
+import { isActiveLeadStatus, LEAD_STATUS_LABELS, type LeadStatus } from '../../lib/lead-pipeline';
+import { useStaffAccess } from '../../context/StaffWorkspaceContext';
+import OpenLeadAssignment from '../../components/crm/OpenLeadAssignment';
 import RecordAssetsPanel from '../../components/crm/RecordAssetsPanel';
 import QuoteOptionsPanel from '../../components/crm/QuoteOptionsPanel';
 import RecordWorkPanel from '../../components/crm/RecordWorkPanel';
@@ -51,6 +53,7 @@ export interface WorkspaceLead {
   created_at: string;
   form_payload?: Record<string, unknown> | null;
   account_id?: string | null;
+  archived_at?: string | null;
 }
 
 interface LeadWorkspaceProps {
@@ -858,6 +861,8 @@ function statusBadgeTone(status: string): string {
 }
 
 export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, onIntakeRequest }: LeadWorkspaceProps): JSX.Element {
+  const access = useStaffAccess();
+  const canAssignLeads = access.mode === 'legacy' || access.grants['leads.open_assign'] === 'agency' || access.grants['leads.assign'] === 'agency';
   const [showIntake, setShowIntake] = useState(false);
   const { navigate, confirmDiscard } = useWorkspaceNavigation();
   const closeWorkspace = (): void => { if (confirmDiscard()) onClose(); };
@@ -1323,6 +1328,8 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {canAssignLeads && !lead.archived_at && isActiveLeadStatus(lead.status)
+                ? <OpenLeadAssignment id={lead.id} name={lead.full_name} onAssigned={onChanged} /> : null}
               <Dialog.Trigger asChild>
                 <button type="button" className="rounded border border-slate-600 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white">
                   Edit

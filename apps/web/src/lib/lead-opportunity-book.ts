@@ -5,6 +5,7 @@ import { mineFilter, type OwnerScope } from './record-owners';
 import { staffRecordScope } from './staff-records';
 import type { RequestAccess } from './team-request-access';
 import { databaseError } from './workspace-api';
+import { isRecord } from './workspace-validation';
 
 export async function leadOpportunityBook(db: SupabaseClient, actor: string, access: RequestAccess | undefined,
   scope: 'agency' | 'assigned', owner: OwnerScope, search: string, audience: string, leadId?: string, filterAccountIds?: string[]) {
@@ -13,7 +14,7 @@ export async function leadOpportunityBook(db: SupabaseClient, actor: string, acc
     : Array.from({ length: Math.ceil(filterAccountIds.length / 100) }, (_, index) => filterAccountIds.slice(index * 100, index * 100 + 100));
   for (const batch of accountBatches) {
     for (let offset = 0; ; offset += 500) {
-      let query = db.from('leads').select('id,full_name,account_id,primary_coverage,line_of_business,source,form_payload,agent_user_id,csr_user_id')
+      let query = db.from('leads').select('id,full_name,account_id,primary_coverage,line_of_business,source,form_payload,agent_user_id,csr_user_id,industry,est_employees')
         .in('status', [...ACTIVE_LEAD_STATUSES]).is('archived_at', null).order('id').range(offset, offset + 499);
       if (scope === 'assigned' || owner === 'mine') query = query.or(mineFilter(actor));
       if (owner === 'unassigned') query = query.is('agent_user_id', null);
@@ -47,14 +48,15 @@ export async function leadOpportunityBook(db: SupabaseClient, actor: string, acc
   for (let start = 0; start < filtered.length; start += 100) {
     const ids = filtered.slice(start, start + 100).map((lead) => lead.id);
     for (let offset = 0; ; offset += 500) {
-      const response = await db.from('client_assets').select('id,lead_id,client_id,asset_type')
-        .in('lead_id', ids).is('archived_at', null).order('id').range(offset, offset + 499).returns<LeadOpportunityAsset[]>();
+      const response = await db.from('client_assets').select('id,lead_id,client_id,asset_type,metadata')
+        .in('lead_id', ids).is('archived_at', null).order('id').range(offset, offset + 499)
+        .returns<Array<LeadOpportunityAsset & { metadata?: unknown }>>();
       if (response.error) throw databaseError(response.error);
       assets.push(...response.data.filter((asset) => {
         const accountId = asset.lead_id ? accountsByLead.get(asset.lead_id) : null;
         if (accountId && !visibleAccounts.has(accountId)) return false;
         return !asset.client_id || asset.client_id === accountId && visibleAccounts.has(asset.client_id);
-      }));
+      }).map((asset) => ({ ...asset, details: isRecord(asset.metadata) ? asset.metadata.details : undefined })));
       if (response.data.length < 500) break;
     }
   }
@@ -69,16 +71,17 @@ export async function leadOpportunityBook(db: SupabaseClient, actor: string, acc
   const accessibleIds = [...leadsByAccount.keys()];
   for (let start = 0; start < accessibleIds.length; start += 100) {
     for (let offset = 0; ; offset += 500) {
-      const response = await db.from('client_assets').select('id,lead_id,client_id,asset_type')
+      const response = await db.from('client_assets').select('id,lead_id,client_id,asset_type,metadata')
         .in('client_id', accessibleIds.slice(start, start + 100)).is('archived_at', null)
-        .order('id').range(offset, offset + 499).returns<Array<LeadOpportunityAsset & { id: string; client_id: string }>>();
+        .order('id').range(offset, offset + 499)
+        .returns<Array<LeadOpportunityAsset & { id: string; client_id: string; metadata?: unknown }>>();
       if (response.error) throw databaseError(response.error);
       for (const asset of response.data) {
         for (const leadId of leadsByAccount.get(asset.client_id) ?? []) {
           const key = `${leadId}:${asset.id}`;
           if (knownAssets.has(key)) continue;
           knownAssets.add(key);
-          assets.push({ ...asset, lead_id: leadId, source: 'account' });
+          assets.push({ ...asset, lead_id: leadId, source: 'account', details: isRecord(asset.metadata) ? asset.metadata.details : undefined });
         }
       }
       if (response.data.length < 500) break;

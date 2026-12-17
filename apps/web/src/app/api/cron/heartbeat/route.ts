@@ -27,7 +27,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ ok: true, verify_only: true }, { headers: { 'Cache-Control': 'no-store' } });
   }
   const job = body && typeof body === 'object' && 'job' in body ? body.job : null;
-  if (typeof job !== 'string' || !['business-research', 'opportunity-intelligence', 'personal-gmail', 'scheduled-messages', 'follow-up-routine', 'outreach', 'renewal-radar', 'website-intake', 'internal-actions', 'custom-workflows'].includes(job)) {
+  if (typeof job !== 'string' || !['business-research', 'opportunity-intelligence', 'personal-gmail', 'scheduled-messages', 'follow-up-routine', 'outreach', 'renewal-radar', 'policy-checkins', 'website-intake', 'internal-actions', 'custom-workflows'].includes(job)) {
     return NextResponse.json({ message: 'Send a supported heartbeat job.' }, { status: 400 });
   }
   const db = getSupabaseServerClient();

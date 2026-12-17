@@ -6,6 +6,18 @@ import { activeNavigationHref, navigationCategories } from '../config/navigation
 import { readStaffTeamAccess } from './staff-workspace';
 
 describe('restricted team request authorization', () => {
+  it('scopes lead collaboration and check-in task handlers to their grants', () => {
+    const collaborator = { mode: 'restricted' as const, grants: { 'leads.view': 'assigned', 'leads.open_assign': 'agency' } };
+    const viewer = { mode: 'restricted' as const, grants: { 'leads.view': 'assigned' } };
+    const worker = { mode: 'restricted' as const, grants: { 'tasks.view': 'self', 'tasks.edit': 'self' } };
+    const collaboration = '/api/leads/11111111-1111-4111-8111-111111111111/collaboration';
+    expect(permitsTeamRequest(collaborator, collaboration, 'GET')).toBe(true);
+    expect(permitsTeamRequest(collaborator, collaboration, 'POST')).toBe(true);
+    expect(permitsTeamRequest(viewer, collaboration, 'GET')).toBe(false);
+    expect(permitsTeamRequest(worker, '/api/tasks/policy-checkin', 'GET')).toBe(true);
+    expect(permitsTeamRequest(worker, '/api/tasks/policy-checkin', 'POST')).toBe(true);
+    expect(permitsTeamRequest(viewer, '/api/tasks/policy-checkin', 'GET')).toBe(false);
+  });
   it('passes legacy workspace access while failing closed on absent or invalid headers', () => {
     expect(readStaffTeamAccess(JSON.stringify({ mode: 'legacy' }))).toEqual({ mode: 'legacy' });
     expect(readStaffTeamAccess(null)).toEqual({ mode: 'restricted', grants: {} });

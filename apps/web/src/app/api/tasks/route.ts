@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { isRecordType, type WorkspaceTask } from '@crm/shared';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
-import { mineFilter } from '../../../lib/record-owners';
 import { apiActorName, getApiSession } from '../../../lib/api-auth';
 import { endOfAgencyDay } from '../../../lib/agency-time';
 import { parseTaskDueDate } from '../../../lib/task-timeliness';
@@ -12,30 +11,7 @@ import { namedTaskSubject, resolveRecordScope, taskFilter, WorkspaceError } from
 import { databaseError, workspaceApiError, workspaceBody } from '../../../lib/workspace-api';
 import { taskRecordHref } from '../../../lib/task-links';
 import { assertAppointmentTaskAccess } from '../../../lib/appointment-lifecycle';
-import { taskScope, type TaskScope } from '../../../lib/task-access';
-
-async function isAssignedRecord(db: NonNullable<ReturnType<typeof getSupabaseServerClient>>, actor: string, type: string, id: string): Promise<boolean> {
-  if (type !== 'lead' && type !== 'client') return false;
-  const result = await db.from(type === 'lead' ? 'leads' : 'clients').select('id')
-    .eq('id', id).or(mineFilter(actor)).maybeSingle();
-  if (result.error) throw databaseError(result.error);
-  return Boolean(result.data);
-}
-
-async function assertTaskScope(
-  db: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
-  actor: string,
-  scope: TaskScope,
-  task: Pick<WorkspaceTask, 'created_by_user_id' | 'related_type' | 'related_id' | 'account_id'>,
-): Promise<void> {
-  if (scope === 'agency') return;
-  if (scope === 'self' && task.created_by_user_id === actor && !task.related_id && !task.account_id) return;
-  if (scope === 'assigned' && task.created_by_user_id === actor && !task.related_id && !task.account_id) return;
-  if (scope === 'self') throw new WorkspaceError('This task is outside your access.', 403);
-  if ((task.related_type && task.related_id && await isAssignedRecord(db, actor, task.related_type, task.related_id))
-    || (task.account_id && await isAssignedRecord(db, actor, 'client', task.account_id))) return;
-  throw new WorkspaceError('This task is outside your assigned records.', 403);
-}
+import { assertTaskScope, isAssignedRecord, taskScope } from '../../../lib/task-access';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -57,8 +33,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (scope === 'self' && recordHistory) throw new WorkspaceError('Personal tasks cannot be filtered by CRM records.', 403);
     let query = scope === 'assigned'
       ? supabase.rpc('team_assigned_workspace_tasks', { p_actor: session.user.id, p_include_archived: recordHistory }, { count: 'exact', head: countOnly }).select('*')
+      : scope === 'self'
+        ? supabase.rpc('team_self_workspace_tasks', { p_actor: session.user.id }, { count: 'exact', head: countOnly }).select('*')
       : supabase.from(recordHistory ? 'tasks' : 'active_workspace_tasks').select('*', { count: 'exact', head: countOnly });
-    if (scope === 'self') query = query.eq('created_by_user_id', session.user.id).is('related_id', null).is('account_id', null);
     if (status === 'open' || status === 'completed') query = query.eq('status', status);
     else if (status === 'overdue') query = query.eq('status', 'open').lt('due_date', new Date().toISOString());
     else if (status !== 'all') throw new WorkspaceError('Invalid task status filter.', 400);

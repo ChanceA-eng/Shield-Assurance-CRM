@@ -10,6 +10,7 @@ import TaskSnooze from '../../components/crm/TaskSnooze';
 import { useNotifications } from '../../context/NotificationContext';
 import { taskRecordHref } from '../../lib/task-links';
 import { TaskCreateDialog, TaskReassignDialog, TaskRescheduleDialog } from '../../components/crm/TaskDialogs';
+import PolicyCheckinDialog from '../../components/crm/PolicyCheckinDialog';
 import { watchConversationUpdates } from '../../lib/conversation-updates';
 import { useAgencyTimeZone } from '../../hooks/useAgencyTimeZone';
 import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
@@ -103,6 +104,7 @@ export default function TasksPage(): JSX.Element {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkNotice, setBulkNotice] = useState('');
   const [creating, setCreating] = useState(false);
+  const [checkinTask, setCheckinTask] = useState<string | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
@@ -197,10 +199,13 @@ export default function TasksPage(): JSX.Element {
     setBusyId(taskId);
     setError(null);
     try {
-      await workspaceFetch('/api/tasks', {
-        method: 'PATCH',
+      const reopeningCheckin = task.action_category === 'policy_checkin' && patch.status === 'open';
+      await workspaceFetch(reopeningCheckin ? '/api/tasks/policy-checkin' : '/api/tasks', {
+        method: reopeningCheckin ? 'POST' : 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: taskId, expected_updated_at: task.updated_at, ...patch }),
+        body: JSON.stringify(reopeningCheckin
+          ? { action: 'reopen', task_id: taskId, expected_updated_at: task.updated_at }
+          : { id: taskId, expected_updated_at: task.updated_at, ...patch }),
       });
       await fetchTasks();
       await refresh();
@@ -343,7 +348,7 @@ export default function TasksPage(): JSX.Element {
                     <input type="checkbox" aria-label={`Select ${task.subject}`} checked={Boolean(selected[task.id])} disabled={bulkBusy || (selectedCount >= 200 && !selected[task.id])} onChange={() => toggleSelection(task)} className="h-4 w-4 shrink-0" />
                     <button
                       type="button"
-                      onClick={() => void updateTask(task.id, { status: 'completed' })}
+                      onClick={() => task.action_category === 'policy_checkin' ? setCheckinTask(task.id) : void updateTask(task.id, { status: 'completed' })}
                       disabled={bulkBusy || busyId === task.id}
                       className="shrink-0 text-cui-muted transition hover:text-cui-success disabled:opacity-50"
                       title="Mark complete"
@@ -356,7 +361,7 @@ export default function TasksPage(): JSX.Element {
                       <div className="flex items-center gap-2">
                         {isHigh ? <Flag className="h-3.5 w-3.5 shrink-0 text-cui-danger" /> : null}
                         {task.kind === 'reminder' ? <span className="rounded-lg bg-cui-primary/10 px-1.5 text-[10px] font-semibold text-cui-primary">Reminder</span> : null}
-                        {task.action_category ? <span className="rounded-lg bg-cui-light px-1.5 text-[10px] font-semibold text-cui-muted">{task.action_category === 'reply' ? 'Message' : task.action_category === 'service' ? 'Service request' : task.action_category === 'approval' ? 'Approval' : 'Delivery issue'}</span> : null}
+                        {task.action_category ? <span className="rounded-lg bg-cui-light px-1.5 text-[10px] font-semibold text-cui-muted">{task.action_category === 'policy_checkin' ? 'Check-in' : task.action_category === 'reply' ? 'Message' : task.action_category === 'service' ? 'Service request' : task.action_category === 'approval' ? 'Approval' : 'Delivery issue'}</span> : null}
                         {task.related_href || taskRecordHref(task) ? <button type="button" onClick={() => void openRecord(task)}
                           className="truncate text-left text-sm font-semibold text-cui-primary hover:underline">{task.subject}</button>
                           : <p className="truncate text-sm font-semibold text-cui-text">{task.subject}</p>}
@@ -451,6 +456,8 @@ export default function TasksPage(): JSX.Element {
       ) : null}
 
       {creating ? <TaskCreateDialog timeZone={timeZone} ready={Boolean(agency.timeZone)} onClose={closeCreate} onCreated={taskCreated} /> : null}
+      {checkinTask ? <PolicyCheckinDialog taskId={checkinTask} timeZone={timeZone} onClose={() => setCheckinTask(null)}
+        onSaved={async () => { await fetchTasks(); await refresh(); }} /> : null}
       {rescheduling && selectedCount > 0 ? <TaskRescheduleDialog count={selectedCount} timeZone={timeZone} ready={Boolean(agency.timeZone)} onClose={() => setRescheduling(false)} onSubmit={bulkReschedule} /> : null}
       {assignment ? <TaskReassignDialog subject={assignment.subject} initial={assignment.name} onClose={() => setAssignment(null)}
         onSubmit={(name) => patchTask(assignment.id, { assignee: name || null })} /> : null}

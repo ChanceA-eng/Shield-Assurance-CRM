@@ -8,7 +8,7 @@ import { addAgencyDays, agencyInputToIso, type AgencyTimeZone } from '../../lib/
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 
-function TaskDialogShell({ title, description, closeLabel, busy, onClose, children }: {
+export function TaskDialogShell({ title, description, closeLabel, busy, onClose, children }: {
   title: string; description: string; closeLabel: string; busy: boolean; onClose: () => void; children: ReactNode;
 }): JSX.Element {
   return (

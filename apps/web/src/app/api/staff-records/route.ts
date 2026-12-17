@@ -6,6 +6,7 @@ import { accountDocumentReadScope, accountRecordScope, staffPolicyRequestScope }
 import { databaseError, workspaceApiError } from '../../../lib/workspace-api';
 import { isRecord } from '../../../lib/workspace-validation';
 import { isAssignedTo, mineFilter } from '../../../lib/record-owners';
+import { visibleLeadFilter } from '../../../lib/open-lead-access';
 
 const pageSize = 25;
 
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (kind === 'leads') query.is('archived_at', null);
     if (scope === 'assigned') {
       if (policy) query.or(mineFilter(session.user.id), { referencedTable: 'account' });
+      else if (kind === 'leads') query.or(visibleLeadFilter(session.teamAccess, session.user.id) ?? mineFilter(session.user.id));
       else query.or(mineFilter(session.user.id));
     }
     if (search) query.ilike(policy ? 'account.full_name' : 'full_name', pattern);

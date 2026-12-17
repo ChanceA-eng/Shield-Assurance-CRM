@@ -11,6 +11,8 @@ import { downloadAccountDocument, uploadAccountDocument, type AccountDocumentVie
 import { useStaffAccess } from '../../context/StaffWorkspaceContext';
 import Link from 'next/link';
 import type { Route } from 'next';
+import { isActiveLeadStatus } from '../../lib/lead-pipeline';
+import OpenLeadAssignment from './OpenLeadAssignment';
 
 interface Row {
   id: string;
@@ -131,6 +133,7 @@ function AccountContactEditor({ row, onClose, onSaved }: { row: Row; onClose: ()
 export default function StaffRecordList({ kind }: { kind: StaffRecordKind }): JSX.Element {
   const access = useStaffAccess();
   const canViewMessages = access.mode === 'legacy' || access.grants['messages.view'] === 'agency' || access.grants['messages.view'] === 'assigned';
+  const canAssignLeads = access.mode === 'legacy' || access.grants['leads.open_assign'] === 'agency' || access.grants['leads.assign'] === 'agency';
   const [input, setInput] = useState('');
   const [query, setQuery] = useState({ search: '', page: 0 });
   const [retry, setRetry] = useState(0);
@@ -154,7 +157,9 @@ export default function StaffRecordList({ kind }: { kind: StaffRecordKind }): JS
   }, [kind, label, query, retry]);
 
   const changePage = (page: number): void => { setResult(null); setQuery({ ...query, page }); };
-  const hasActions = result?.rows.some((row) => row.canEdit || row.canRequest || row.canReadDocuments || (canViewMessages && kind !== 'policies'));
+  const hasActions = result?.rows.some((row) => row.canEdit || row.canRequest || row.canReadDocuments
+    || (kind === 'leads' && canAssignLeads && isActiveLeadStatus(row.status ?? ''))
+    || (canViewMessages && kind !== 'policies'));
   return <SectionLayout title={label}>
     {kind === 'policies' ? <StaffPolicyInbox /> : null}
     <Card>
@@ -191,6 +196,8 @@ export default function StaffRecordList({ kind }: { kind: StaffRecordKind }): JS
                     : row.canRequest ? <button className="crm-button" onClick={() => { setSubmitted(false); setRequesting(row); }}>Request change</button> : null}
                     {canViewMessages && kind !== 'policies' ? <Link className="crm-button"
                       href={`/communication?conversation=${encodeURIComponent(`${kind === 'leads' ? 'lead' : 'client'}:${row.id}`)}` as Route}>Conversation</Link> : null}
+                    {kind === 'leads' && canAssignLeads && isActiveLeadStatus(row.status ?? '')
+                      ? <OpenLeadAssignment id={row.id} name={row.full_name ?? 'Lead'} onAssigned={() => setRetry((value) => value + 1)} /> : null}
                     {row.canReadDocuments && <button className="crm-button" onClick={() => setViewingDocuments(row)}>Documents</button>}</td> : null}
                 </tr>;
               })}</tbody>

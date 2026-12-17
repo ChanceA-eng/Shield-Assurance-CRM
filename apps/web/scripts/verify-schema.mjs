@@ -42,6 +42,11 @@ const checks = [
   supabase.from('scheduled_messages').select('body_document').limit(0),
   supabase.from('agent_email_attempts').select('email_formatting').limit(0),
   supabase.from('active_workspace_tasks').select('id,related_type,related_id,status').limit(0),
+  supabase.from('policy_checkin_settings').select('id,enabled,personal,commercial,revision').limit(0),
+  supabase.from('policy_checkin_groups').select('task_id,account_id,active').limit(0),
+  supabase.from('policy_checkin_items').select('id,task_id,policy_id,checkpoint_key,status').limit(0),
+  supabase.from('policy_checkin_attempts').select('id,task_id,item_ids,outcome,notes').limit(0),
+  supabase.from('leads').select('id,open_assignment_revision').limit(0),
   supabase.from('workers_comp_evidence').select('id,lead_id,client_id,revision,evidence,updated_at,updated_by', { head: true }),
   supabase.from('quote_intake_jobs').select('id,client_id,file_id,purpose,reviewed_sources,reviewed_records,state,lease_id,result,error_code', { head: true }),
   supabase.from('quote_options').select('id,details', { head: true }),
@@ -278,6 +283,21 @@ checks.push(supabase.from('leads').select('id,agent_user_id,csr_user_id', { head
   if (result.error?.code !== '42501') throw new Error(`CSR assignment contract failed: ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
   const claim = await supabase.rpc('claim_agency_record', { p_actor: null, p_type: 'client', p_record: '00000000-0000-0000-0000-000000000000' });
   if (claim.error?.code !== '42501') throw new Error(`Record claim contract failed: ${claim.error?.message ?? 'Unauthorized actor accepted.'}`);
+}
+for (const [name, args] of [
+  ['open_lead_collaboration', { p_actor: null, p_lead: null }],
+  ['assign_open_lead', { p_actor: null, p_lead: null, p_user: null, p_revision: null }],
+  ['save_policy_checkin_settings', { p_actor: null, p_revision: 1, p_enabled: false, p_personal: [], p_commercial: [] }],
+  ['team_self_workspace_tasks', { p_actor: null }],
+]) {
+  const result = await supabase.rpc(name, args);
+  if (result.error?.code !== '42501') throw new Error(`Policy workflow authorization contract failed (${name}): ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
+}
+{
+  const result = await supabase.rpc('can_work_policy_checkin', { p_actor: null, p_task: null, p_permission: 'tasks.view' });
+  if (result.error || result.data !== false) {
+    throw new Error(`Policy check-in access contract failed: ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
+  }
 }
 if (process.env.CRM_MULTI_AGENT_ENABLED === 'true') {
   checks.push(supabase.from('agency_members').select('user_id,role,active,sender_profile,gmail_ai_opt_in', { head: true }));

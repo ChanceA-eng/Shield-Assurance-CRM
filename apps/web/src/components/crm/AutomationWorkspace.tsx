@@ -6,6 +6,7 @@ import BuiltInAutomationSettings from './BuiltInAutomationSettings';
 import CustomWorkflowSettings from './CustomWorkflowSettings';
 import AgencyOutreachSettings from './AgencyOutreachSettings';
 import ContentStudio from './ContentStudio';
+import PolicyCheckinSettings from './PolicyCheckinSettings';
 
 const sections = [['rules', 'Rules'], ['sequences', 'Sequences'], ['templates', 'Content Studio'], ['sender', 'Sender']] as const;
 export type AutomationSection = typeof sections[number][0];
@@ -29,7 +30,7 @@ export default function AutomationWorkspace({ section: requestedSection, active 
           href={`/settings?tab=automation&section=rules&rules=${ruleId}`}
           aria-current={(custom ? ruleId === 'custom' : ruleId === 'built-in') ? 'page' : undefined}
           className={`border-b-2 pb-2 font-semibold ${(custom ? ruleId === 'custom' : ruleId === 'built-in') ? 'border-cui-primary text-cui-primary' : 'border-transparent text-cui-muted'}`}>{label}</a>)}
-      </nav><div hidden={custom}><BuiltInAutomationSettings /></div><div hidden={!custom}><CustomWorkflowSettings selection={{ rule: rule || null, page }} /></div></> : null}
+      </nav><div hidden={custom} className="space-y-4"><BuiltInAutomationSettings /><PolicyCheckinSettings /></div><div hidden={!custom}><CustomWorkflowSettings selection={{ rule: rule || null, page }} /></div></> : null}
       {id === 'sequences' ? <><BuiltInAutomationSettings sequences /><AgencyOutreachSettings section="sending" /></> : null}
       {id === 'sender' ? <AgencyOutreachSettings section="sender" /> : null}
       {id === 'templates' ? <ContentStudio showChooser /> : null}

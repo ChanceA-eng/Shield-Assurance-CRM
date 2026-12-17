@@ -10,6 +10,7 @@ export const TEAM_PERMISSIONS = {
   'leads.edit': { label: 'Create and edit leads', group: 'Leads', scopes: recordScopes },
   'leads.delete': { label: 'Archive and delete leads', group: 'Leads', scopes: recordScopes },
   'leads.assign': { label: 'Assign leads', group: 'Leads', scopes: agencyScope },
+  'leads.open_assign': { label: 'View and assign open leads', group: 'Leads', scopes: agencyScope },
   'leads.import': { label: 'Import leads', group: 'Leads', scopes: agencyScope },
   'leads.export': { label: 'Export leads', group: 'Leads', scopes: recordScopes },
   'leads.prospect': { label: 'Find and acquire prospects', group: 'Leads', scopes: agencyScope },
@@ -212,9 +213,9 @@ export const STARTER_TEAM_ROLES: readonly TeamRoleBundle[] = [
   { id: 'admin', name: 'Admin', version: 1, grants: (Object.keys(TEAM_PERMISSIONS) as TeamPermission[])
     .filter((permission) => permission !== 'personnel.manage').map((permission) => grant(permission)) },
   { id: 'producer', name: 'Producer', version: 1, grants: [
-    ...customerWork, grant('leads.view'), grant('leads.edit'), grant('leads.prospect'), grant('content.view'),
+    ...customerWork, grant('leads.view'), grant('leads.edit'), grant('leads.open_assign'), grant('leads.prospect'), grant('content.view'),
   ] },
-  { id: 'account-service', name: 'Account service', version: 1, grants: customerWork },
+  { id: 'account-service', name: 'Account service', version: 1, grants: [...customerWork, grant('leads.view', 'assigned'), grant('leads.open_assign')] },
   { id: 'social-marketer', name: 'Social marketer', version: 1, grants: contentWork },
   { id: 'content-writer', name: 'Content writer', version: 1, grants: contentWork },
   { id: 'read-only-reviewer', name: 'Read-only reviewer', version: 1, grants: [grant('content.view'), grant('social.view')] },

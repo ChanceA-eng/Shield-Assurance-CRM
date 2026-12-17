@@ -8,6 +8,46 @@ const lead = (id: string, kind: string, answers: object): OpportunityLead => ({
 });
 
 describe('lead opportunities', () => {
+  it('reads a website review and business profile instead of treating it as a blank lead', () => {
+    const website: OpportunityLead = { id: 'website', full_name: 'Website', account_id: null, primary_coverage: null,
+      line_of_business: null, form_payload: { lead_context: { personalReview: { coverage: 'both' } } } };
+    const [item] = leadOpportunities([website], [], now);
+    expect(item.suggestions.find((entry) => entry.type === 'requested_coverage')?.evidence).toContain('Home and auto');
+    const [commercial] = leadOpportunities([{ ...website, form_payload: { metadata: { businessReview: { employeeCount: '1 - 9' } } } }], [], now);
+    expect(commercial.suggestions.find((entry) => entry.type === 'missing_coverage')?.evidence).toContain('1 - 9 employees');
+  });
+  it('uses imported employee and industry fields for discovery without inventing coverage', () => {
+    const [item] = leadOpportunities([{ ...lead('imported', 'commercial', {}), industry: 'Plumbing', est_employees: '1 - 9' }], [], now);
+    expect(item.suggestions).toMatchObject([{ type: 'missing_coverage' }]);
+    expect(item.suggestions[0].evidence).toContain('1 - 9 employees are recorded for Plumbing');
+  });
+  it('uses numeric staffing from website context but does not infer employees from an invalid range', () => {
+    const record = { ...lead('website-business', 'commercial', {}), form_payload: {
+      lead_context: { businessReview: { employeeCount: 4, industry: 'Plumbing' } },
+    } };
+    const [item] = leadOpportunities([record], [], now);
+    expect(item.suggestions[0].evidence).toContain('4 employees are recorded for Plumbing');
+    const [invalid] = leadOpportunities([{ ...record, form_payload: {
+      lead_context: { businessReview: { employeeCount: '10 - 1' } },
+    } }], [], now);
+    expect(invalid.suggestions[0].evidence).not.toContain('employees are recorded');
+  });
+  it('does not use stale business fields for a personal website review', () => {
+    const [item] = leadOpportunities([{ ...lead('personal', 'personal', {}), est_employees: '5',
+      form_payload: { lead_context: { personalReview: { coverage: 'both' } },
+        metadata: { businessReview: { employeeCount: '3' } } } }], [], now);
+    expect(item.suggestions.map((entry) => entry.type)).toEqual(['requested_coverage']);
+  });
+  it('recognizes personal reviews in metadata and ignores stale personal coverage on commercial intake', () => {
+    const [personal] = leadOpportunities([{ ...lead('personal', 'personal', {}), form_payload: {
+      metadata: { personalReview: { coverage: 'both' }, businessReview: { employeeCount: '3' } },
+    } }], [], now);
+    expect(personal.suggestions).toMatchObject([{ type: 'requested_coverage', evidence: 'Recorded interest: Home and auto.' }]);
+    const [commercial] = leadOpportunities([{ ...lead('business', 'commercial', {}), form_payload: {
+      agent_intake: { kind: 'commercial', answers: {} },
+      lead_context: { personalReview: { coverage: 'Home' } } } }], [], now);
+    expect(commercial.suggestions.map((entry) => entry.type)).toEqual(['missing_coverage']);
+  });
   it('uses the lead’s requested coverage and recorded household assets without asserting gaps', () => {
     const [item] = leadOpportunities([lead('personal', 'personal', { coverages: ['home'], current: { expiration: '2026-07-20' } })],
       [{ lead_id: 'personal', asset_type: 'vehicle' }, { lead_id: 'personal', asset_type: 'vehicle' }], now);
@@ -16,6 +56,21 @@ describe('lead opportunities', () => {
       expect.objectContaining({ evidence: 'Recorded interest: Homeowners. Intake: 2026-06-30.' }),
       expect.objectContaining({ title: 'Review auto coverage', evidence: '2 vehicles are recorded on the lead.' }),
     ]);
+  });
+  it('uses relevant asset details and reopens only when those details change', () => {
+    const record = lead('personal', 'personal', { coverages: ['home'] });
+    const asset = { id: 'vehicle-1', lead_id: 'personal', asset_type: 'vehicle',
+      details: { year: '2021', make: 'Toyota', model: 'Camry', vin: 'private' } };
+    const suggestion = leadOpportunities([record], [asset], now)[0].suggestions.find((entry) => entry.type === 'personal_auto');
+    if (!suggestion) throw new Error('Expected auto review');
+    expect(suggestion.evidence).toContain('2021 Toyota Camry');
+    expect(suggestion.evidence).not.toContain('private');
+    const decision: LeadOpportunityDecision = { lead_id: record.id, suggestion_type: suggestion.type,
+      evidence_key: suggestion.evidence_key, disposition: 'reviewed', notes: '', revision: 1 };
+    const unchanged = leadOpportunities([record], [{ ...asset, details: { ...asset.details, vin: 'different' } }], now);
+    expect(applyLeadDecisions(unchanged, [decision], false)[0].suggestions.some((entry) => entry.type === 'personal_auto')).toBe(false);
+    const changed = leadOpportunities([record], [{ ...asset, details: { ...asset.details, model: 'RAV4' } }], now);
+    expect(applyLeadDecisions(changed, [decision], false)[0].suggestions.find((entry) => entry.type === 'personal_auto')?.decision).toBeNull();
   });
   it('combines commercial exposure while avoiding duplicates for explicitly requested coverage', () => {
     const [item] = leadOpportunities([lead('business', 'commercial', { coverages: ['gl', 'commercial_auto'], business: { employees: '3' } })],
@@ -36,7 +91,7 @@ describe('lead opportunities', () => {
       [{ id: 'vehicle', lead_id: 'unknown', asset_type: 'vehicle' },
         { id: 'property', lead_id: 'unknown', asset_type: 'property', source: 'account' }], now);
     expect(item.suggestions).toMatchObject([{ type: 'missing_coverage',
-      evidence: 'Recorded on the lead or linked account: 1 vehicle, 1 property. 3 employees are recorded in the intake (2026-06-30). Requested coverage needs confirmation.' }]);
+      evidence: 'Recorded on the lead or linked account: 1 vehicle, 1 property. 3 employees are recorded (2026-06-30). Requested coverage needs confirmation.' }]);
     expect(item.suggestions[0].next_step).toContain('Confirm the requested and existing coverage');
     expect(item.priority.reason).toBe('Recorded exposure to review');
     expect(applyLeadDecisions([item], [], false)[0].priority.reason).toBe('Recorded exposure to review');

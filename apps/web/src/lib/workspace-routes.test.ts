@@ -81,14 +81,18 @@ describe('Workspace route contracts', () => {
     expect(calls.at(-1)?.body).toMatchObject({ details: { Vehicles: 'Synthetic car' } });
   });
 
-  it('limits personal task lists to the member’s unlinked tasks', async () => {
+  it('uses the scoped personal task list, including authorized check-ins', async () => {
     vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'tasks.view': 'self' } } });
     respond = () => json([], 200, 0);
-    const response = await getTasks(request('/api/tasks'));
+    const response = await getTasks(request('/api/tasks?status=open&limit=10&offset=10'));
     expect(response.status).toBe(200);
-    expect(calls[0].url.searchParams.get('created_by_user_id')).toBe(`eq.${user.id}`);
-    expect(calls[0].url.searchParams.get('related_id')).toBe('is.null');
-    expect(calls[0].url.searchParams.get('account_id')).toBe('is.null');
+    expect(calls[0].url.pathname).toBe('/rest/v1/rpc/team_self_workspace_tasks');
+    expect(calls[0].body).toEqual({ p_actor: user.id });
+    expect(calls[0].url.searchParams.get('status')).toBe('eq.open');
+    calls.length = 0;
+    expect((await getTasks(request('/api/tasks?count=true'))).status).toBe(200);
+    expect(calls[0].method).toBe('HEAD');
+    expect(calls[0].url.searchParams.get('p_actor')).toBe(user.id);
   });
 
   it('allows an unassigned personal task without task-assignment permission', async () => {

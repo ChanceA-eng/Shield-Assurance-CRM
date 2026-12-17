@@ -3,6 +3,7 @@ import { accountLifecycle, isInForcePolicy } from './account-lifecycle';
 import { createHash } from 'node:crypto';
 import { compareOpportunityPriority, opportunityPriority, opportunityReviewPriority, type OpportunityPriority } from './opportunity-priority';
 import type { SharedOpportunity } from './shared-opportunity-book';
+import { opportunityAssetExamples, opportunityProfile } from './opportunity-profile';
 
 export interface RetentionAccount {
   id: string;
@@ -10,6 +11,7 @@ export interface RetentionAccount {
   account_type?: string | null;
   agent_user_id?: string | null;
   csr_user_id?: string | null;
+  intake_details?: unknown;
 }
 
 export interface RetentionAsset {
@@ -101,12 +103,16 @@ function evidenceKey(type: RetentionSuggestion['type'], account: RetentionAccoun
   }).map((policy) => [policy.id, policy.line_of_business, policy.status, policy.effective_date, policy.expiration_date, policy.renewal_date])
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   const assetType = type === 'commercial_auto' || type === 'home_auto' ? 'vehicle'
-    : type === 'inland_marine' ? 'equipment' : type === 'auto_home' ? 'property' : null;
-  const exposure = assets.filter((asset) => type === 'single_policy_review' || asset.asset_type === assetType)
+    : type === 'inland_marine' ? 'equipment' : type === 'auto_home' || type === 'commercial_property' ? 'property' : null;
+  const exposure = assets.filter((asset) => type === 'single_policy_review' || asset.asset_type === assetType
+    || ((type === 'personal_umbrella' || type === 'commercial_umbrella') && ['vehicle', 'property'].includes(asset.asset_type)))
     .map((asset) => [asset.id ?? '', asset.asset_type, asset.updated_at ?? ''])
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   const research = exposures.filter((item) => item.kind === type).map((item) => item.evidence_key).sort();
-  return createHash('sha256').update(JSON.stringify([type, account.account_type ?? null, relevant, exposure, research])).digest('hex');
+  const profile = type === 'bop_workers_comp' ? opportunityProfile(account.intake_details) : null;
+  const key: unknown[] = [type, account.account_type ?? null, relevant, exposure, research];
+  if (profile?.hasEmployees) key.push(profile);
+  return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
 
 export function applyRetentionDecisions(opportunities: RetentionOpportunity[], decisions: RetentionDecision[],
@@ -147,7 +153,9 @@ export function reprioritizeRetentionOpportunity(opportunity: RetentionOpportuni
     type === 'single_policy_review' && vehicles + properties + equipment + drivers > 0
     || (type === 'home_auto' || type === 'commercial_auto') && vehicles > 0
     || type === 'auto_home' && properties > 0
-    || type === 'inland_marine' && equipment > 0);
+    || type === 'inland_marine' && equipment > 0
+    || (type === 'personal_umbrella' || type === 'commercial_umbrella') && vehicles + properties >= 2
+    || type === 'commercial_property' && properties > 0);
   const hasResearch = opportunity.suggestions.some(({ type }) => type === 'cyber' || type === 'professional_liability');
   return { ...opportunity, priority: opportunityReviewPriority(hasAssets, hasResearch,
     opportunity.suggestions.some(({ type }) => type !== 'single_policy_review')) };
@@ -172,6 +180,11 @@ function lineKind(value: string | null, accountType?: string | null): Line | nul
   if (/^(cyber|cyber liability|cyber insurance)( insurance| policy)?$/.test(line)) return 'cyber';
   if (/^(professional liability|errors and omissions|e o|e&o)( insurance| policy)?$/.test(line)) return 'professional_liability';
   return null;
+}
+
+function assetExamples(assets: RetentionAsset[], kind: 'vehicle' | 'property' | 'equipment'): string {
+  const examples = opportunityAssetExamples(assets, kind);
+  return examples.length ? ` Recorded: ${examples.join('; ')}.` : '';
 }
 
 export function retentionOpportunities(accounts: RetentionAccount[], policies: RetentionPolicy[], now = new Date(), assets: RetentionAsset[] = [],
@@ -220,27 +233,29 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
     const assetCount = (kind: string): number => accountAssets.filter((asset) => asset.asset_type === kind).length;
     const vehicles = assetCount('vehicle'), properties = assetCount('property');
     const equipment = assetCount('equipment'), drivers = assetCount('driver');
-    if (current('home') && !possiblyHeld('personal_auto')) suggestions.push({
-      type: 'home_auto', title: 'Review auto bundling', evidence: `A current home, renters or condo policy is recorded; no current personal auto policy is recorded in the CRM.${vehicles ? ` ${vehicles} ${vehicles === 1 ? 'vehicle is' : 'vehicles are'} recorded.` : ''}`,
+    const profile = opportunityProfile(account.intake_details);
+    if (account.account_type !== 'commercial' && current('home') && vehicles > 0 && !possiblyHeld('personal_auto')) suggestions.push({
+      type: 'home_auto', title: 'Review auto bundling', evidence: `A current home, renters or condo policy is recorded; no current personal auto policy is recorded in the CRM.${vehicles ? ` ${vehicles} ${vehicles === 1 ? 'vehicle is' : 'vehicles are'} recorded.` : ''}${assetExamples(accountAssets, 'vehicle')}`,
       question: 'Ask whether they have auto coverage elsewhere and would like a bundle review.',
     });
-    if ((current('bop') || current('liability') || current('property') || current('commercial_auto')) && !possiblyHeld('workers_comp')) suggestions.push({
-      type: 'bop_workers_comp', title: 'Review workers’ compensation', evidence: 'A current business policy is recorded; no current workers’ compensation policy is recorded in the CRM.',
-      question: 'Ask about employees and existing workers’ compensation coverage.',
+    if ((current('bop') || current('liability') || current('property') || current('commercial_auto')) && profile.hasEmployees && !possiblyHeld('workers_comp')) suggestions.push({
+      type: 'bop_workers_comp', title: 'Review workers’ compensation',
+      evidence: `${profile.employees} employees are recorded${profile.industry ? ` for ${profile.industry}` : ''}; no current workers’ compensation policy is recorded in the CRM.`,
+      question: 'Confirm employee roles, payroll and existing workers’ compensation coverage.',
     });
-    if (current('personal_auto') && !possiblyHeld('home')) suggestions.push({
+    if (account.account_type !== 'commercial' && current('personal_auto') && properties > 0 && !possiblyHeld('home')) suggestions.push({
       type: 'auto_home', title: 'Review home, renters or condo coverage',
-      evidence: `A current personal auto policy is recorded; no home, renters or condo policy is recorded in the CRM.${properties ? ` ${properties} ${properties === 1 ? 'property is' : 'properties are'} recorded; verify its use.` : ''}`,
+      evidence: `A current personal auto policy is recorded; no home, renters or condo policy is recorded in the CRM.${properties ? ` ${properties} ${properties === 1 ? 'property is' : 'properties are'} recorded; verify its use.` : ''}${assetExamples(accountAssets, 'property')}`,
       question: 'Ask whether they own or rent their home, have other vehicles or a business, and what coverage they carry elsewhere.',
     });
-    if ((current('home') || current('personal_auto')) && !possiblyHeld('personal_umbrella')) suggestions.push({
+    if (account.account_type !== 'commercial' && (current('home') || current('personal_auto')) && vehicles + properties >= 2 && !possiblyHeld('personal_umbrella')) suggestions.push({
       type: 'personal_umbrella', title: 'Review personal umbrella coverage',
-      evidence: 'Personal coverage is recorded; no personal umbrella policy is recorded in the CRM.',
+      evidence: `${vehicles} vehicles and ${properties} properties are recorded; no personal umbrella policy is recorded in the CRM.`,
       question: 'Review existing coverage and the client’s needs.',
     });
-    if (current('liability') && !possiblyHeld('bop') && !possiblyHeld('property')) suggestions.push({
+    if (current('liability') && properties > 0 && !possiblyHeld('bop') && !possiblyHeld('property')) suggestions.push({
       type: 'commercial_property', title: 'Review business property coverage',
-      evidence: 'General liability is recorded; no business property or BOP policy is recorded in the CRM.',
+      evidence: `${properties} ${properties === 1 ? 'property is' : 'properties are'} recorded; no business property or BOP policy is recorded in the CRM.`,
       question: 'Review existing coverage and the business’s exposures.',
     });
     if (current('property') && !possiblyHeld('bop') && !possiblyHeld('liability')) suggestions.push({
@@ -256,19 +271,19 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
         .map((item) => `${item.source} (${item.source_as_of})`))].sort();
       return sources.length ? ` Source: ${sources.join(', ')}.` : '';
     };
-    if (commercial && accountAssets.some((asset) => asset.asset_type === 'vehicle') && !possiblyHeld('commercial_auto')) suggestions.push({
+    if (commercial && account.account_type !== 'personal' && accountAssets.some((asset) => asset.asset_type === 'vehicle') && !possiblyHeld('commercial_auto')) suggestions.push({
       type: 'commercial_auto', title: 'Review commercial auto coverage',
-      evidence: 'A vehicle is recorded on this business account; no commercial auto policy is recorded in the CRM.',
+      evidence: `A vehicle is recorded on this business account; no commercial auto policy is recorded in the CRM.${assetExamples(accountAssets, 'vehicle')}`,
       question: 'Review vehicle use and existing coverage.',
     });
     if (commercial && accountAssets.some((asset) => asset.asset_type === 'equipment') && !possiblyHeld('inland_marine')) suggestions.push({
       type: 'inland_marine', title: 'Review tools and equipment coverage',
-      evidence: 'Equipment is recorded on this business account; no inland marine policy is recorded in the CRM.',
+      evidence: `Equipment is recorded on this business account; no inland marine policy is recorded in the CRM.${assetExamples(accountAssets, 'equipment')}`,
       question: 'Review equipment and existing coverage.',
     });
-    if ((current('bop') || current('liability') || current('commercial_auto')) && !possiblyHeld('commercial_umbrella')) suggestions.push({
+    if ((current('bop') || current('liability') || current('commercial_auto')) && vehicles + properties >= 2 && !possiblyHeld('commercial_umbrella')) suggestions.push({
       type: 'commercial_umbrella', title: 'Review commercial umbrella coverage',
-      evidence: 'Business liability or auto coverage is recorded; no commercial umbrella policy is recorded in the CRM.',
+      evidence: `${vehicles} vehicles and ${properties} properties are recorded; no commercial umbrella policy is recorded in the CRM.`,
       question: 'Review limits and existing coverage.',
     });
     if (commercial && accountExposures.some((item) => item.kind === 'cyber') && !possiblyHeld('cyber')) suggestions.push({
@@ -301,7 +316,11 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
             equipment ? `${equipment} equipment ${equipment === 1 ? 'record' : 'records'}` : null,
             drivers ? `${drivers} ${drivers === 1 ? 'driver' : 'drivers'}` : null,
           ].filter(Boolean).join(', ')}.` : ''} Verify current coverage and any coverage held elsewhere.`,
-        question: 'Ask about other vehicles, home ownership or renting, business activities and existing insurance.',
+        question: account.account_type === 'commercial'
+          ? 'Ask about employees, business vehicles, equipment and existing coverage.'
+          : account.account_type === 'personal'
+            ? 'Ask about household vehicles, home ownership or renting and existing coverage.'
+            : 'Ask about household and business exposures and existing coverage.',
       });
     }
     const renewalDates = entries.filter((entry) => entry.effective_date && entry.effective_date <= today

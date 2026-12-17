@@ -136,6 +136,10 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
     return !!(staffRecordScope(access, 'leads') || staffRecordScope(access, 'accounts') || staffRecordScope(access, 'policies'));
   }
   if (policy.handler === 'records') {
+    if (/^\/api\/leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/collaboration$/i.test(pathname)) {
+      return ['GET', 'POST'].includes(method) && staffRecordScope(access, 'leads') !== null
+        && (hasTeamPermission(access, 'leads.open_assign') || hasTeamPermission(access, 'leads.assign'));
+    }
     if (pathname === '/api/retention' || pathname === '/api/retention/renewals') return read && staffRecordScope(access, 'policies') !== null;
     if (pathname === '/api/retention/settings') return read ? staffRecordScope(access, 'policies') !== null
       : method === 'PATCH' && hasTeamPermission(access, 'agency.manage');
@@ -191,7 +195,7 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
     const permission = read ? 'tasks.view' : 'tasks.edit';
     const scope = access.grants[permission];
     if (scope === 'agency') return true;
-    return pathname === '/api/tasks' && ['assigned', 'self'].includes(String(scope));
+    return (pathname === '/api/tasks' || pathname === '/api/tasks/policy-checkin') && ['assigned', 'self'].includes(String(scope));
   }
   if (policy.handler === 'calendar') {
     const permission = read ? 'calendar.view' : 'calendar.edit';

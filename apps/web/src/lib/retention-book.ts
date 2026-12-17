@@ -11,7 +11,7 @@ export async function retentionBook(db: SupabaseClient, scope: 'agency' | 'assig
     : Array.from({ length: Math.ceil(accountIds.length / 100) }, (_, index) => accountIds.slice(index * 100, index * 100 + 100));
   for (const batch of accountBatches) {
     for (let offset = 0; ; offset += 500) {
-      let query = db.from('clients').select('id,full_name,account_type,agent_user_id,csr_user_id').order('id').range(offset, offset + 499);
+      let query = db.from('clients').select('id,full_name,account_type,agent_user_id,csr_user_id,intake_details').order('id').range(offset, offset + 499);
       if (scope === 'assigned') query = query.or(mineFilter(actor));
       if (accountId) query = query.eq('id', accountId);
       if (batch) query = query.in('id', batch);

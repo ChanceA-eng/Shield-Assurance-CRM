@@ -93,6 +93,7 @@ routes(['/leads/archive', '/leads/merge'], { POST: permission('leads.delete') })
 routes(['/leads/attention'], { GET: permission('leads.view'), PATCH: permission('leads.edit') });
 routes(['/leads/duplicates', '/leads/stats', '/leads/opportunities', '/leads/planning-estimates', '/leads/[id]'], { GET: permission('leads.view') });
 routes(['/leads/opportunities/decisions', '/leads/opportunities/shared-decisions', '/leads/opportunities/shared-decisions/batch'], { POST: permission('leads.edit') });
+routes(['/leads/[id]/collaboration'], { GET: handler('records'), POST: handler('records') });
 routes(['/leads/intake'], { GET: permission('leads.view'), POST: permission('leads.edit') });
 routes(['/leads/upload'], { POST: permission('leads.import', false) });
 routes(['/leads/[id]/conversation'], { GET: permission('messages.view') });
@@ -153,7 +154,7 @@ routes(['/sales-templates'], { GET: handler('templates'), PATCH: handler('templa
 routes(['/sales-templates/banner'], { POST: handler('templates') });
 routes(['/account/signature-image', '/account/signature-document'], { POST: handler('personal') });
 routes(['/settings/account-email'], { GET: permission('team.manage', false), POST: permission('team.manage', false) });
-routes(['/settings/automation', '/settings/automation/scheduler'], { GET: permission('automation.view', false), PATCH: permission('automation.manage', false) });
+routes(['/settings/automation', '/settings/automation/scheduler', '/settings/policy-checkins'], { GET: permission('automation.view', false), PATCH: permission('automation.manage', false) });
 routes(['/settings/automation/rules', '/settings/automation/rules/backlog'], { GET: permission('automation.view', false), POST: permission('automation.manage', false) });
 routes(['/settings/email'], { GET: permission('integrations.manage', false), POST: permission('integrations.manage', false) });
 routes(['/settings/integrations'], { GET: permission('integrations.manage', false) });
@@ -163,6 +164,7 @@ routes(['/social-marketing/captions', '/social-marketing/connections', '/social-
 routes(['/social-marketing/connections/callback'], { GET: handler('social') });
 routes(['/social-marketing/connections/oauth', '/social-marketing/reviews'], { POST: handler('social') });
 routes(['/tasks'], { GET: handler('tasks'), POST: handler('tasks'), PATCH: handler('tasks') });
+routes(['/tasks/policy-checkin'], { GET: handler('tasks'), POST: handler('tasks') });
 routes(['/tasks/[taskId]', '/tasks/bulk-reschedule'], { PATCH: handler('tasks') });
 routes(['/vehicles'], { GET: handler('records') });
 routes(['/workday'], { GET: handler('tasks'), PATCH: handler('tasks') });

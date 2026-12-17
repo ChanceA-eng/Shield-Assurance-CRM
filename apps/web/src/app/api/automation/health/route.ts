@@ -7,7 +7,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (session.error) return session.error;
   const db = getSupabaseServerClient();
   if (!db) return NextResponse.json({ message: 'The CRM database is not connected. Contact your administrator.' }, { status: 503 });
-  const jobs = ['website-intake', 'follow-up-routine', 'outreach', 'renewal-radar', 'internal-actions', 'due-reminders', 'scheduled-messages', 'custom-workflows', 'server-heartbeat'];
+  const jobs = ['website-intake', 'follow-up-routine', 'outreach', 'renewal-radar', 'policy-checkins', 'internal-actions', 'due-reminders', 'scheduled-messages', 'custom-workflows', 'server-heartbeat'];
   const results = await Promise.all(jobs.map(async (job) => {
     const latestQuery = db.from('automation_runs').select('*');
     const successQuery = db.from('automation_runs').select('finished_at');

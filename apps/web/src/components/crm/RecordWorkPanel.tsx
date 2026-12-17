@@ -8,6 +8,7 @@ import { workspaceFetch, workspacePages } from '../../lib/workspace-fetch';
 import { useNotifications } from '../../context/NotificationContext';
 import RecordHistory from './RecordHistory';
 import TaskSnooze from './TaskSnooze';
+import PolicyCheckinDialog from './PolicyCheckinDialog';
 import MarketingProfilePanel from './MarketingProfilePanel';
 import { watchConversationUpdates } from '../../lib/conversation-updates';
 import { useAgencyTimeZone } from '../../hooks/useAgencyTimeZone';
@@ -50,6 +51,7 @@ export default function RecordWorkPanel({ target, name, section, compose, refres
   const [editingTask, setEditingTask] = useState<WorkspaceTask | null>(null);
   const [view, setView] = useState<'open' | 'completed'>('open');
   const [busy, setBusy] = useState(false);
+  const [checkinTask, setCheckinTask] = useState<string | null>(null);
   const saveId = useRef<string | null>(null);
   const loadVersion = useRef(0);
   const countCallback = useRef(onTaskCount);
@@ -143,10 +145,18 @@ export default function RecordWorkPanel({ target, name, section, compose, refres
   };
 
   const patchTask = async (task: WorkspaceTask, status: 'open' | 'completed'): Promise<void> => {
+    if (task.action_category === 'policy_checkin' && status === 'completed') {
+      setCheckinTask(task.id);
+      return;
+    }
     setBusy(true); setNotice(null);
     try {
-      await workspaceFetch('/api/tasks', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: task.id, status, expected_updated_at: task.updated_at }) });
+      const reopeningCheckin = task.action_category === 'policy_checkin';
+      await workspaceFetch(reopeningCheckin ? '/api/tasks/policy-checkin' : '/api/tasks',
+        { method: reopeningCheckin ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reopeningCheckin
+            ? { action: 'reopen', task_id: task.id, expected_updated_at: task.updated_at }
+            : { id: task.id, status, expected_updated_at: task.updated_at }) });
       setNotice(status === 'completed' ? 'Task completed. Use Completed to reopen it if needed.' : 'Task reopened.');
       await afterSave();
     } catch (failure) {
@@ -186,6 +196,7 @@ export default function RecordWorkPanel({ target, name, section, compose, refres
 
   return (
     <div className="space-y-3">
+      {checkinTask ? <PolicyCheckinDialog taskId={checkinTask} timeZone={timeZone} onClose={() => setCheckinTask(null)} onSaved={afterSave} /> : null}
       {section === 'notes' ? <MarketingProfilePanel key={`${target.type}:${target.id}`} target={target} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><h3 className="text-sm font-bold text-cui-text">{section === 'notes' ? 'Notes & history' : 'Tasks & reminders'}</h3>

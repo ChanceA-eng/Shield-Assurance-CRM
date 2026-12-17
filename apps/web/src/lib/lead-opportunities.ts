@@ -5,6 +5,7 @@ import { isRenewalCalendarDate } from './renewal-review';
 import { isRecord } from './workspace-validation';
 import { createHash } from 'node:crypto';
 import type { SharedOpportunity } from './shared-opportunity-book';
+import { opportunityAssetExamples, opportunityProfile } from './opportunity-profile';
 
 export interface OpportunityLead {
   id: string;
@@ -15,6 +16,8 @@ export interface OpportunityLead {
   source?: string | null;
   agent_user_id?: string | null;
   csr_user_id?: string | null;
+  industry?: string | null;
+  est_employees?: string | null;
   form_payload: unknown;
 }
 
@@ -24,6 +27,7 @@ export interface LeadOpportunityAsset {
   client_id?: string | null;
   asset_type: string;
   source?: 'lead' | 'account';
+  details?: unknown;
 }
 export type LeadSuggestionType = 'requested_coverage' | 'personal_auto' | 'commercial_auto' | 'property'
   | 'equipment' | 'workers_comp' | 'missing_coverage';
@@ -98,8 +102,14 @@ export function leadOpportunities(leads: OpportunityLead[], assets: LeadOpportun
   }
   const result: LeadOpportunity[] = [];
   for (const lead of leads) {
-    const intake = isRecord(lead.form_payload) && isRecord(lead.form_payload.agent_intake) ? lead.form_payload.agent_intake : null;
+    const payload = isRecord(lead.form_payload) ? lead.form_payload : {};
+    const intake = isRecord(payload.agent_intake) ? payload.agent_intake : null;
     const answers = intake && isRecord(intake.answers) ? intake.answers : null;
+    const context = isRecord(payload.lead_context) ? payload.lead_context : {};
+    const metadata = isRecord(payload.metadata) ? payload.metadata : {};
+    const personalReview = isRecord(context.personalReview) ? context.personalReview
+      : isRecord(metadata.personalReview) ? metadata.personalReview : {};
+    const guide = isRecord(metadata.guide) ? metadata.guide : {};
     const kind = intake?.kind === 'personal' || intake?.kind === 'commercial' ? intake.kind : null;
     const capturedAt = intake && typeof intake.captured_at === 'string' ? Date.parse(intake.captured_at) : NaN;
     const capturedDay = Number.isFinite(capturedAt) ? arizonaDateTimeInput(new Date(capturedAt)).slice(0, 10) : '';
@@ -114,7 +124,10 @@ export function leadOpportunities(leads: OpportunityLead[], assets: LeadOpportun
       const evidence_key = createHash('sha256').update(JSON.stringify([type, facts])).digest('hex');
       suggestions.push({ type, title, evidence, next_step, evidence_key, has_recorded_exposure, decision: null, decision_revision: null });
     };
-    const rawInterest = coverageLabels.length ? coverageLabels.join(', ') : lead.primary_coverage?.trim()
+    const websiteInterest = kind !== 'commercial' && typeof personalReview.coverage === 'string' && personalReview.coverage.trim()
+      ? personalReview.coverage.trim().toLowerCase() === 'both' ? 'Home and auto' : personalReview.coverage.trim()
+      : typeof guide.label === 'string' ? guide.label.trim() : '';
+    const rawInterest = coverageLabels.length ? coverageLabels.join(', ') : websiteInterest || lead.primary_coverage?.trim()
       || (lead.line_of_business && !/^(personal|commercial|general request|business insurance|insurance)$/i.test(lead.line_of_business.trim())
         ? lead.line_of_business.trim() : '');
     const reported = rawInterest.length > 200 ? `${rawInterest.slice(0, 200)}…` : rawInterest;
@@ -127,23 +140,34 @@ export function leadOpportunities(leads: OpportunityLead[], assets: LeadOpportun
     const assetIds = (type: string): string[] => recorded.filter((asset) => asset.asset_type === type).map((asset) => asset.id ?? '').sort();
     const assetSource = (type: string): string => recorded.some((asset) => asset.asset_type === type && asset.source === 'account')
       ? 'on the lead or linked account' : 'on the lead';
+    const examples = {
+      vehicle: opportunityAssetExamples(recorded, 'vehicle'),
+      property: opportunityAssetExamples(recorded, 'property'),
+      equipment: opportunityAssetExamples(recorded, 'equipment'),
+    };
+    const detailsText = (values: string[]): string => values.length ? ` Recorded: ${values.join('; ')}.` : '';
     if (kind && coverageComplete && vehicles && !requested.includes(kind === 'personal' ? 'auto' : 'commercial_auto')) add(
       kind === 'personal' ? 'personal_auto' : 'commercial_auto', kind === 'personal' ? 'Review auto coverage' : 'Review commercial auto coverage',
-      `${vehicles} ${vehicles === 1 ? 'vehicle is' : 'vehicles are'} recorded ${assetSource('vehicle')}.`,
-      'Confirm vehicle use and coverage held elsewhere.', [vehicles, assetIds('vehicle')], true);
+      `${vehicles} ${vehicles === 1 ? 'vehicle is' : 'vehicles are'} recorded ${assetSource('vehicle')}.${detailsText(examples.vehicle)}`,
+      'Confirm vehicle use and coverage held elsewhere.', [vehicles, assetIds('vehicle'), ...(examples.vehicle.length ? [examples.vehicle] : [])], true);
     if (kind === 'personal' && coverageComplete && properties && !requested.some((item) => ['home', 'renters', 'condo', 'landlord'].includes(item))) add(
-      'property', 'Review property coverage', `${properties} ${properties === 1 ? 'property is' : 'properties are'} recorded ${assetSource('property')}.`,
-      'Confirm ownership, use and existing coverage.', [properties, assetIds('property')], true);
+      'property', 'Review property coverage', `${properties} ${properties === 1 ? 'property is' : 'properties are'} recorded ${assetSource('property')}.${detailsText(examples.property)}`,
+      'Confirm ownership, use and existing coverage.', [properties, assetIds('property'), ...(examples.property.length ? [examples.property] : [])], true);
     if (kind === 'commercial' && coverageComplete && equipment && !requested.includes('inland_marine')) add(
-      'equipment', 'Review equipment coverage', `${equipment} equipment ${equipment === 1 ? 'record is' : 'records are'} recorded ${assetSource('equipment')}.`,
-      'Confirm equipment use and existing coverage.', [equipment, assetIds('equipment')], true);
-    const business = answers && isRecord(answers.business) ? answers.business : null;
-    const employees = business && typeof business.employees === 'string' && /^\d+$/.test(business.employees.trim())
-      ? Number(business.employees) : null;
-    if (kind === 'commercial' && coverageComplete && employees !== null && Number.isSafeInteger(employees) && employees > 0 && !requested.includes('wc')) add(
-      'workers_comp', 'Review workers’ compensation', `${employees} ${employees === 1 ? 'employee is' : 'employees are'} recorded in the intake${capturedDay ? ` (${capturedDay})` : ''}.`,
-      'Confirm payroll, employee roles and existing coverage.', [employees], true);
-    const employeeCount = employees !== null && Number.isSafeInteger(employees) && employees > 0 ? employees : 0;
+      'equipment', 'Review equipment coverage', `${equipment} equipment ${equipment === 1 ? 'record is' : 'records are'} recorded ${assetSource('equipment')}.${detailsText(examples.equipment)}`,
+      'Confirm equipment use and existing coverage.', [equipment, assetIds('equipment'), ...(examples.equipment.length ? [examples.equipment] : [])], true);
+    const personalSubmission = kind === 'personal' || (!kind && typeof personalReview.coverage === 'string'
+      && personalReview.coverage.trim().length > 0);
+    const profile = personalSubmission ? opportunityProfile(null) : opportunityProfile(lead.form_payload, lead);
+    const intakeBusiness = answers && isRecord(answers.business) ? answers.business : {};
+    const employeeDate = typeof intakeBusiness.employees === 'string' && intakeBusiness.employees.trim() && capturedDay
+      ? ` (${capturedDay})` : '';
+    const employeeKey = !profile.hasEmployees ? 0
+      : profile.employees && /^\d+$/.test(profile.employees) ? Number(profile.employees) : profile.employees;
+    if (kind === 'commercial' && coverageComplete && profile.hasEmployees && !requested.includes('wc')) add(
+      'workers_comp', 'Review workers’ compensation', `${profile.employees} ${profile.employees === '1' ? 'employee is' : 'employees are'} recorded${profile.industry ? ` for ${profile.industry}` : ''}${employeeDate}.`,
+      'Confirm payroll, employee roles and existing coverage.', profile.industry ? [employeeKey, profile.industry] : [employeeKey], true);
+    const employeeCount = profile.hasEmployees ? profile.employees : null;
     const exposureDetails = [
       vehicles ? `${vehicles} ${vehicles === 1 ? 'vehicle' : 'vehicles'}` : '',
       properties ? `${properties} ${properties === 1 ? 'property' : 'properties'}` : '',
@@ -154,11 +178,15 @@ export function leadOpportunities(leads: OpportunityLead[], assets: LeadOpportun
       const location = recorded.some((asset) => asset.source === 'account' && ['vehicle', 'property', 'equipment', 'driver'].includes(asset.asset_type))
         ? 'on the lead or linked account' : 'on the lead';
       const evidence = [exposureDetails.length ? `Recorded ${location}: ${exposureDetails.join(', ')}.` : '',
-        employeeCount ? `${employeeCount} ${employeeCount === 1 ? 'employee is' : 'employees are'} recorded in the intake${capturedDay ? ` (${capturedDay})` : ''}.` : '']
+        detailsText([...examples.vehicle, ...examples.property, ...examples.equipment]).trim(),
+        employeeCount ? `${employeeCount} ${employeeCount === '1' ? 'employee is' : 'employees are'} recorded${profile.industry ? ` for ${profile.industry}` : ''}${employeeDate}.` : '']
         .filter(Boolean).join(' ');
+      const assetDetails = [examples.vehicle, examples.property, examples.equipment];
       add('missing_coverage', 'Confirm coverage details', `${evidence} Requested coverage needs confirmation.`,
         'Confirm the requested and existing coverage before recommending a review.',
-        [assetIds('vehicle'), assetIds('property'), assetIds('equipment'), assetIds('driver'), employeeCount], true);
+        [assetIds('vehicle'), assetIds('property'), assetIds('equipment'), assetIds('driver'), employeeKey,
+          ...(employeeCount && profile.industry ? [profile.industry] : []),
+          ...(assetDetails.some((values) => values.length) ? [assetDetails] : [])], true);
     }
     if (!suggestions.length) add('missing_coverage', 'Complete coverage details',
       'No requested coverage is identified on the lead.', 'Record the coverage requested before evaluating options.', []);

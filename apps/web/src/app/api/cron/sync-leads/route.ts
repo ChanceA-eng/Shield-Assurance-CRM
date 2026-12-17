@@ -6,6 +6,7 @@ import { requireTeamPermission } from '../../../../lib/team-request-access';
 import { processDueEnrollments } from '../../../../lib/outreach-engine';
 import { processDueProspectingEmailDrafts } from '../../../../lib/prospecting-cadence';
 import { runRenewalRadar } from '../../../../lib/renewal-automation';
+import { runPolicyCheckins } from '../../../../lib/policy-checkin-automation';
 import { applyResubmission } from '../../../../lib/resubmission';
 import { scheduleIntakeTask } from '../../../../lib/intake-task';
 import { sourceSubmissionId } from '../../../../lib/website-intake';
@@ -270,14 +271,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     catch (error) { return NextResponse.json({ message: error instanceof Error ? error.message : 'Automation management permission is required.' }, { status: 403 }); }
   }
   const job = request.nextUrl.searchParams.get('job');
-  const jobs = ['follow-up-routine', 'outreach', 'renewal-radar', 'website-intake', 'internal-actions', 'due-reminders', 'custom-workflows'];
+  const jobs = ['follow-up-routine', 'outreach', 'renewal-radar', 'policy-checkins', 'website-intake', 'internal-actions', 'due-reminders', 'custom-workflows'];
   if (job && !jobs.includes(job)) return NextResponse.json({ message: 'Choose a supported automation job.' }, { status: 400 });
   const bounded = job !== null && request.nextUrl.searchParams.get('bounded') === 'true';
-  const cursor = async (name: string): Promise<string | null> => {
+  const cursor = async (name: string, key = 'next_cursor'): Promise<string | null> => {
     const previous = await supabase.from('automation_runs').select('summary').eq('job', name).eq('status', 'succeeded')
       .order('finished_at', { ascending: false }).limit(1).maybeSingle<{ summary: Record<string, unknown> }>();
     if (previous.error) throw new Error(`Cannot load ${name} continuation: ${previous.error.message}`);
-    const value = previous.data?.summary.next_cursor;
+    const value = previous.data?.summary[key];
     if (value === null || value === undefined) return null;
     if (typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value)) throw new Error(`Invalid ${name} continuation. Investigate the previous run before retrying.`);
     return value;
@@ -299,6 +300,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }));
     if (!job || job === 'renewal-radar') runs.push(await trackedAutomation(supabase, 'renewal-radar', async () => ({ status: 'succeeded',
       summary: await runRenewalRadar(supabase, new Date(), undefined, bounded ? { limit: 25, after: await cursor('renewal-radar') } : undefined) })));
+    if (!job || job === 'policy-checkins') runs.push(await trackedAutomation(supabase, 'policy-checkins', async () => ({ status: 'succeeded',
+      summary: await runPolicyCheckins(supabase, new Date(), bounded ? {
+        limit: 25, after: await cursor('policy-checkins'), afterAccount: await cursor('policy-checkins', 'next_reconcile_cursor'),
+      } : undefined) })));
     if (!job || job === 'website-intake') runs.push(await trackedAutomation(supabase, 'website-intake', async () => {
       const response = await syncWebsite(supabase, bounded);
       const result = await response.json() as Record<string, unknown>;

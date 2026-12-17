@@ -112,7 +112,8 @@ it('uses accessible linked-account assets once per lead without double-counting 
       const makeLead = (id: string) => ({ id, full_name: id, account_id: 'account', primary_coverage: 'Home',
         line_of_business: 'personal', form_payload: { agent_intake: { kind: 'personal', captured_at: '2026-06-30',
           answers: { coverages: ['home'] } } } });
-      const firstAsset = { id: 'one', lead_id: 'lead-1', client_id: 'account', asset_type: 'vehicle' };
+      const firstAsset = { id: 'one', lead_id: 'lead-1', client_id: 'account', asset_type: 'vehicle',
+        metadata: { details: { year: '2021', make: 'Toyota', model: 'Camry', vin: 'private' } } };
       const rows = url.pathname.endsWith('/leads') ? [makeLead('lead-1'), makeLead('lead-2')]
         : url.pathname.endsWith('/clients') ? [{ id: 'account' }]
           : url.pathname.endsWith('/client_assets') ? url.searchParams.has('client_id')
@@ -126,7 +127,7 @@ it('uses accessible linked-account assets once per lead without double-counting 
   expect(body.total_groups).toBe(1);
   for (const item of body.items) {
     expect(item.suggestions.find((entry: { type: string }) => entry.type === 'personal_auto'))
-      .toMatchObject({ evidence: '2 vehicles are recorded on the lead or linked account.' });
+      .toMatchObject({ evidence: '2 vehicles are recorded on the lead or linked account. Recorded: 2021 Toyota Camry.' });
   }
   const accountQuery = requests.find((url) => url.pathname.endsWith('/clients'));
   expect(accountQuery?.searchParams.get('or')).toContain(`agent_user_id.eq.${actor}`);
