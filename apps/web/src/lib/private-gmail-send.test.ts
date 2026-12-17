@@ -93,6 +93,26 @@ it('provides a mailbox-derived reply preview with exact RFC metadata', async () 
   expect(await response.json()).toMatchObject({ replyPreview: preview, messages: [{ outbound: false }] });
 });
 
+it('keeps a designed signature compact without adding a second website', async () => {
+  const block = { id: 'name', type: 'body' as const, color: '#000000', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' as const };
+  vi.mocked(getAgentEmailSender).mockResolvedValue({
+    name: 'Agent', signature: 'Agent signature', agency: 'Shield Assurance',
+    signatureDocument: documentFromText('Agent signature'),
+    signatureRows: [{ id: 'row', background: '#ffffff', columns: [[block, {
+      ...block, id: 'site', type: 'social' as const, links: [{ network: 'website' as const, href: 'https://www.shield-assurance.com/' }],
+    }]] }],
+  } as Awaited<ReturnType<typeof getAgentEmailSender>>);
+  const response = await sendPrivateGmail(privateRequest({ requestId, mode: 'new', to: 'client@example.invalid', subject: 'Hello', body: 'Hello.' }));
+  expect(response.status).toBe(200);
+  const sent = vi.mocked(gmailRequest).mock.calls.find((call) => call[3]?.method === 'POST');
+  const raw = JSON.parse(String(sent?.[3]?.body)).raw as string;
+  const mime = Buffer.from(raw, 'base64url').toString();
+  const htmlPart = mime.split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
+  const html = Buffer.from(htmlPart, 'base64').toString();
+  expect(html.match(/href="https:\/\/www\.shield-assurance\.com\/?"/g)).toHaveLength(1);
+  expect(html).toContain('max-width:400px');
+});
+
 it('marks messages from the connected mailbox as outbound', async () => {
   const outgoing = { messages: thread.messages.map((message) => ({
     ...message, payload: { ...message.payload, headers: message.payload.headers.map((header) =>

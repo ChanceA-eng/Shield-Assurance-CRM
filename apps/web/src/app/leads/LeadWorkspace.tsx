@@ -1631,7 +1631,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
               {conversation.map((item) => {
                 const outbound = (item.direction ?? 'outbound') === 'outbound';
                 return (
-                  <ConversationMessage key={item.id} messageId={item.id} outbound={outbound} channel={item.channel ?? 'email'} subject={item.subject} body={item.body}
+                  <ConversationMessage key={item.id} messageId={item.id} outbound={outbound} channel={item.channel ?? 'email'} subject={item.subject} body={item.body} metadata={item.metadata}
                     header={<>
                       <span className="font-bold uppercase">{item.channel ?? 'email'} · {messageStatusLabel({ id: item.id, channel: item.channel ?? null, direction: item.direction ?? null, automation_type: item.automation_type ?? null, metadata: item.metadata ?? null })}</span>
                       <span>{prettyDateTime(item.sent_at)}</span>
@@ -1655,7 +1655,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
 
         {tab === 'conversation' ? (
           <div className="shrink-0 border-t border-cui-border/60 p-3">
-            <MessageComposer conversationKey={`lead:${lead.id}`} subject={subjectDraft} body={bodyDraft} onSubjectChange={setSubjectDraft} onBodyChange={setBodyDraft}
+            <MessageComposer conversationKey={`lead:${lead.id}`} subject={subjectDraft} body={bodyDraft} onSubjectChange={setSubjectDraft} onBodyChange={setBodyDraft} includeSignaturePreview
               bodyDocument={bodyDocument} onDocumentChange={setBodyDocument}
               emailDesign={salesTemplate?.email_design}
               disabled={scheduleBusy || isSending || isDrafting} sender={<AgentSenderBadge />}

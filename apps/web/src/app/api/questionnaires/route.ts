@@ -87,7 +87,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
         return prospectJson({ id: sent.id, delivery: sent.status, provider: sent.provider });
       }
       const sender = await getAgentEmailSender(db, session.user.id);
-      const signed = appendPersonalSignature(message, sender.signature);
+      const signed = appendPersonalSignature(message, sender.signature, { designed: Boolean(sender.signatureRows) });
       try {
         await sendResendEmail({ to: recipient.to, subject, body: signed, emailDesign, purpose: 'service', requestId: body.request_id,
           signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows,

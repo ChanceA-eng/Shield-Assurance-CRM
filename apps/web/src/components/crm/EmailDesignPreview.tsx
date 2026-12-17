@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { renderEmailHtml, emailDesignErrors, emailDocumentHtml, emailRowsHtml, documentFromText, ensureWebsiteLink, hasSignatureRow, type EmailDesign, type EmailDocument, type EmailFormatting, type EmailRow } from '@crm/shared';
+import React, { useEffect, useState } from 'react';
+import { renderEmailHtml, emailDesignErrors, emailDocumentHtml, emailSignatureRowsHtml, documentFromText, ensureWebsiteLink, hasSignatureRow, type EmailDesign, type EmailDocument, type EmailFormatting, type EmailRow } from '@crm/shared';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { signatureDesignFields, signatureDesignHasFields, type SignatureFields } from '../../lib/signature-fields';
 
@@ -36,7 +36,9 @@ export default function EmailDesignPreview({ body, design, formatting, width, hi
     return () => { active = false; };
   }, [needsFields]);
   const signature = includeSignature && !ownSignature ? sender?.signature?.trim() : '';
-  const previewBody = sender && signature ? ensureWebsiteLink(`${body.trimEnd()}\n-- \n${sender.signature}`, { preserveText: true }) : body;
+  const signedBody = sender && signature && !body.endsWith(signature) && !body.includes(`-- \n${signature}`)
+    ? `${body.trimEnd()}\n\n-- \n${signature}` : body;
+  const previewBody = sender && signature && !sender.signatureRows ? ensureWebsiteLink(signedBody, { preserveText: true }) : signedBody;
   const previewFormatting: EmailFormatting | undefined = sender && signature
     ? { ...formatting, signatureDocument: sender.signatureDocument ?? documentFromText(sender.signature), signatureRows: sender.signatureRows } : formatting;
   const previewDesign = needsFields && fields ? signatureDesignFields(design, fields) : design;
@@ -45,7 +47,7 @@ export default function EmailDesignPreview({ body, design, formatting, width, hi
   let html = '';
   if (!previewErrors.length) {
     try { html = signatureOnly && previewDesign?.rows
-      ? emailRowsHtml(previewDesign.rows, emailDocumentHtml(documentFromText(previewBody)))
+      ? emailSignatureRowsHtml(previewDesign.rows, emailDocumentHtml(documentFromText(previewBody)))
       : renderEmailHtml(previewBody, previewDesign, previewFormatting); }
     catch (error) { previewErrors.push(error instanceof Error ? error.message : 'Review the email formatting.'); }
   }

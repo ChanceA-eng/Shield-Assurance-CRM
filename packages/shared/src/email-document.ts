@@ -257,8 +257,10 @@ export function parseEmailRows(value: unknown, options?: { allowMissingBody?: bo
   }));
 }
 
-export function emailRowsHtml(rows: EmailRow[], bodyHtml: string): string {
-  return rows.map((row) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${row.background};table-layout:fixed"><tr>${
+export function emailRowsHtml(rows: EmailRow[], bodyHtml: string, containerWidth = 600): string {
+  return rows.map((row) => row.signature && containerWidth !== 400
+    ? `<table role="presentation" width="400" cellpadding="0" cellspacing="0" style="width:100%;max-width:400px"><tr><td>${emailRowsHtml([{ ...row, signature: undefined }], bodyHtml, 400)}</td></tr></table>`
+    : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${row.background};table-layout:fixed"><tr>${
     row.columns.map((column, columnIndex) => `<td valign="${row.valign ?? 'top'}" width="${row.widths?.[columnIndex] ?? 100 / row.columns.length}%" style="word-break:break-word${row.gap && columnIndex < row.columns.length - 1 ? `;padding-right:${row.gap}px` : ''}">${
       column.map((block) => {
         let content = '';
@@ -266,7 +268,7 @@ export function emailRowsHtml(rows: EmailRow[], bodyHtml: string): string {
         if (block.type === 'text' && block.document) content = emailDocumentHtml(block.document, true);
         if (block.type === 'button') content = `<a href="${emailEscape(block.href!)}" style="display:inline-block;padding:12px 20px;color:${block.color};background:${block.background};border-radius:${block.radius}px;text-decoration:none;font-weight:bold">${emailEscape(block.text!)}</a>`;
         if (block.type === 'image') {
-          content = `<img src="${emailEscape(block.url!)}" alt="${emailEscape(block.alt ?? '')}" width="${Math.floor(600 * (row.widths?.[columnIndex] ?? 100 / row.columns.length) / 100 * (block.width ?? 100) / 100)}" style="display:block;width:100%;height:auto;border:0;border-radius:${block.radius}px">`;
+          content = `<img src="${emailEscape(block.url!)}" alt="${emailEscape(block.alt ?? '')}" width="${Math.floor(containerWidth * (row.widths?.[columnIndex] ?? 100 / row.columns.length) / 100 * (block.width ?? 100) / 100)}" style="display:block;width:100%;height:auto;border:0;border-radius:${block.radius}px">`;
           if (block.href) content = `<a href="${emailEscape(block.href)}">${content}</a>`;
         }
         if (block.type === 'social') content = (block.links ?? []).map((link) => {

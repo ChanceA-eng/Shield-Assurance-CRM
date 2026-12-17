@@ -34,6 +34,17 @@ describe('shared communication presentation', () => {
     expect(html).not.toContain('Write text');
     expect(html).toContain('disabled=""');
   });
+  it('offers the signature preview for a regular email and shows saved signature snapshots', () => {
+    const composer = renderToStaticMarkup(<MessageComposer {...props} includeSignaturePreview />);
+    expect(composer).toContain('data-conversation-tool="Preview"');
+    expect(composer).toContain('Your signature is added when sent');
+    const rows = [{ id: 'sig', background: '#ffffff', columns: [[{ id: 'body', type: 'body', color: '#000000',
+      background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' }]] }];
+    const message = renderToStaticMarkup(<ConversationMessage outbound channel="email" body={'Hello\n\n-- \nAgent'}
+      metadata={{ email_formatting: { signatureRows: rows } }} />);
+    expect(message).toContain('View sent signature');
+    expect(message).toContain('max-width:400px');
+  });
   it('preserves explicit Gmail reply labels and expansion without inventing features', () => {
     const html = renderToStaticMarkup(<MessageComposer {...props} expanded subjectLabel="Reply subject" bodyLabel="Reply for your review" />);
     expect(html).toContain('aria-label="Reply subject"');

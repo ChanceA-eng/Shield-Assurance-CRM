@@ -318,7 +318,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     catch (error) { return workspaceApiError(error, 'communication/sender'); }
   }
   const messageBody = useGmail || signatureInDesign ? `${body}${linksBlock}` : manualSender
-    ? appendPersonalSignature(`${body}${linksBlock}`, manualSender.signature)
+    ? appendPersonalSignature(`${body}${linksBlock}`, manualSender.signature, { designed: Boolean(manualSender.signatureRows) })
     : systemSignature!.body;
 
   const recheckSendAccess = async (): Promise<void> => {
@@ -351,9 +351,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const requestId = payload.request_id ?? randomUUID();
   let provider: string;
+  const formatting = manualSender ? { signatureDocument: manualSender.signatureDocument, signatureRows: manualSender.signatureRows }
+    : systemSignature ? { signatureRows: systemSignature.signatureRows } : {};
   try {
-    const formatting = manualSender ? { signatureDocument: manualSender.signatureDocument, signatureRows: manualSender.signatureRows }
-      : systemSignature ? { signatureRows: systemSignature.signatureRows } : {};
     await recheckSendAccess();
     const design = signatureDesignHasFields(provenance?.email_design)
       ? signatureDesignFields(provenance?.email_design, automationType.toLowerCase() === 'manual'
@@ -394,6 +394,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         attachment_count: attachments.length,
         ...(provenance ? { sales_template: provenance } : {}),
         ...(bodyDocument ? { body_document: bodyDocument } : {}),
+        ...(formatting.signatureRows ? { email_formatting: formatting } : {}),
       },
     }])
     .select('*')

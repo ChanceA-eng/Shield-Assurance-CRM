@@ -49,9 +49,10 @@ export function appendAgencySignature(body: string, style: SignatureStyle = 'per
 
 export { PERSONAL_SIGNATURE, SYSTEM_SIGNATURE };
 
-export function appendPersonalSignature(body: string, signature: unknown): string {
+export function appendPersonalSignature(body: string, signature: unknown, options?: { designed?: boolean }): string {
   if (typeof signature !== 'string' || !signature.trim()) return appendAgencySignature(body, 'personal');
   const normalized = normalizeBody(body);
-  if (/\n-- ?\n\S/.test(normalized) || normalized.includes(signature.trim())) return ensureWebsiteLink(normalized);
-  return ensureWebsiteLink(`${normalized}\n\n-- \n${signature.trim()}`);
+  const signed = /\n-- ?\n\S/.test(normalized) || normalized.includes(signature.trim())
+    ? normalized : `${normalized}\n\n-- \n${signature.trim()}`;
+  return options?.designed ? signed : ensureWebsiteLink(signed);
 }

@@ -8,6 +8,10 @@ export interface EmailFormatting {
   signatureRows?: EmailRow[];
 }
 
+export function emailSignatureRowsHtml(rows: EmailRow[], bodyHtml: string): string {
+  return `<table role="presentation" width="400" cellpadding="0" cellspacing="0" style="width:100%;max-width:400px"><tr><td>${emailRowsHtml(rows, bodyHtml, 400)}</td></tr></table>`;
+}
+
 export function emailPlainText(body: string, design?: EmailDesign, formatting: EmailFormatting = {}): string {
   const signature = body.search(/(?:^|\n)-- ?\n/);
   if (!formatting.signatureRows || signature < 0) return emailDesignText(body, design);
@@ -68,7 +72,7 @@ export function renderEmailHtml(body: string, value?: EmailDesign, formatting: E
   if (formatting.signatureRows) {
     const rows = parseEmailRows(formatting.signatureRows, { allowMissingBody: true })!;
     const suffix = signatureSuffix(rows, footer, formatting.signatureDocument);
-    signatureHtml = emailRowsHtml(rows, signatureHtml) + (suffix ? `<p>${linkedText(suffix)}</p>` : '');
+    signatureHtml = emailSignatureRowsHtml(rows, signatureHtml) + (suffix ? `<p>${linkedText(suffix)}</p>` : '');
   }
   if (design) {
     if (design.rows) return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${design.background_color}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif"><tr><td>${emailRowsHtml(design.rows, paragraphs)}${footer ? `<div style="padding:24px;background:#ffffff">${signatureHtml}</div>` : ''}</td></tr></table></td></tr></table></body></html>`;

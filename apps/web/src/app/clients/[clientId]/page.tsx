@@ -1629,7 +1629,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                         return (
                           <article key={item.id} data-history-id={item.id} aria-label={inbound ? 'Incoming message' : 'Outgoing message'}
                             className={`flex flex-col ${inbound ? 'items-start' : 'items-end'}`}>
-                              <ConversationMessage outbound={!inbound} channel={item.channel} subject={headline} body={item.body}
+                              <ConversationMessage outbound={!inbound} channel={item.channel} subject={headline} body={item.body} metadata={item.metadata}
                                 header={<>
                                   <span className="font-semibold">{inbound ? client.full_name : 'You'} · {item.channel}</span>
                                   <span>{inbound ? client.email : `To: ${client.email || client.full_name}`}</span>
@@ -1646,7 +1646,7 @@ export default function ClientWorkspacePage(): JSX.Element {
               </ConversationHistory>
                     <section aria-label="Message composer" className="shrink-0 border-t border-slate-200 bg-white p-3">
                       {error ? <p role="alert" className="mb-2 text-sm text-cui-danger">{error}</p> : null}
-                      <MessageComposer conversationKey={`client:${clientId}`} subject={composer.subject} body={composer.body} channel={composer.channel} expanded={conversationExpanded}
+                      <MessageComposer conversationKey={`client:${clientId}`} subject={composer.subject} body={composer.body} channel={composer.channel} expanded={conversationExpanded} includeSignaturePreview
                         bodyDocument={bodyDocument} onDocumentChange={setBodyDocument}
                         emailDesign={salesTemplate?.email_design}
                         emailProvider={emailProvider} onEmailProviderChange={setEmailProvider}

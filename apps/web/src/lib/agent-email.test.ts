@@ -152,6 +152,27 @@ it('resolves personal signature tags in both formatted blocks and the sent messa
   expect(Buffer.from(html ?? '', 'base64').toString()).not.toContain('{{');
   expect(signatureRows[0]!.columns[0]![1]!.document?.content?.[0]?.content?.[0]?.text).toBe('{{agent_email}}');
 });
+it('sends a designed signature without inserting a second agency website into its body block', async () => {
+  const block: EmailRow['columns'][number][number] = { id: 'name', type: 'body', color: '#263238', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' };
+  signature = 'Taylor';
+  const signatureRows: EmailRow[] = [{ id: 'row', background: '#ffffff', widths: [42, 58], columns: [
+    [{ ...block, id: 'image', type: 'image', url: 'https://example.invalid/logo.png' }],
+    [block, { ...block, id: 'social', type: 'social', links: [{ network: 'website', href: 'https://www.shield-assurance.com/' }] }],
+  ] }];
+  const original = respond;
+  respond = call => call.name === 'email_signature_designs'
+    ? Response.json({ document: documentFromText(signature), rows: signatureRows }) : original(call);
+  await sendAgentEmail(db, user, input, options);
+  const attempt = calls.find(call => call.name === 'agent_email_attempts' && call.method === 'POST');
+  expect(attempt?.body?.body).toBe(`${input.body}\n\n-- \nTaylor`);
+  const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
+  const mime = Buffer.from(sent.raw, 'base64url').toString();
+  const html = mime.split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
+  const rendered = Buffer.from(html, 'base64').toString();
+  expect(rendered.match(/href="https:\/\/www\.shield-assurance\.com\/?"/g)).toHaveLength(1);
+  expect(rendered).toContain('max-width:400px');
+  expect(rendered).toContain('width="168"');
+});
 it('keeps personal signature tags when loading a reusable signature template', async () => {
   signature = 'Regards, {{agent_name}}';
   const document = documentFromText(signature);

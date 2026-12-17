@@ -85,6 +85,10 @@ describe('manual conversation send authorization', () => {
     }));
     expect((await send()).status).toBe(201);
     expect(vi.mocked(sendOutboundEmail).mock.calls[0]?.[0]).toMatchObject({ signatureRows });
+    expect(vi.mocked(sendOutboundEmail).mock.calls[0]?.[0].body).toBe('Hello\n\n-- \nAgent');
+    expect(requests.find((entry) => entry.path.endsWith('/communication_log'))?.body).toMatchObject([{
+      metadata: { email_formatting: { signatureRows } },
+    }]);
     const design = { ...DEFAULT_EMAIL_DESIGN, rows: [
       { id: 'main', background: '#ffffff', columns: [[body]] },
       { id: 'copy', background: '#ffffff', signature: true as const, columns: [[{ ...body, id: 'text', type: 'text' as const, document: documentFromText('Copied') }]] },

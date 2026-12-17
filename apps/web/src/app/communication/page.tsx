@@ -493,7 +493,7 @@ export default function CommunicationCenterPage(): JSX.Element {
                 {showThread ? messages.map((message) => {
                   const outbound = (message.direction ?? 'outbound') === 'outbound';
                   return (
-                    <ConversationMessage key={message.id} messageId={message.id} outbound={outbound} channel={message.channel} subject={message.subject} body={message.body}
+                    <ConversationMessage key={message.id} messageId={message.id} outbound={outbound} channel={message.channel} subject={message.subject} body={message.body} metadata={message.metadata}
                       header={<>
                         <span className="font-bold uppercase">{message.channel ?? 'email'} · {messageStatusLabel(message)}</span>
                         <span>{prettyDateTime(message.sent_at)}</span>
@@ -509,7 +509,7 @@ export default function CommunicationCenterPage(): JSX.Element {
                 {sendError ? <div role="alert" className="rounded border border-cui-danger/40 bg-cui-danger/10 px-3 py-1.5 text-sm text-cui-danger">{sendError}</div> : null}
                 {notice ? <div role="status" className="rounded border border-cui-success/40 bg-cui-success/10 px-3 py-1.5 text-sm text-cui-text">{notice}</div> : null}
                 {!canSendToSelected ? <p className="text-sm text-cui-muted">Sending is not available for your current conversation access.</p> : selected.can_email ? (
-                  <MessageComposer conversationKey={selected.key} subject={subjectDraft} body={bodyDraft} onSubjectChange={setSubjectDraft} onBodyChange={setBodyDraft}
+                  <MessageComposer conversationKey={selected.key} subject={subjectDraft} body={bodyDraft} onSubjectChange={setSubjectDraft} onBodyChange={setBodyDraft} includeSignaturePreview
                     bodyDocument={bodyDocument} onDocumentChange={setBodyDocument}
                     emailDesign={salesTemplate?.email_design}
                     disabled={composerBusy} bodyPlaceholder={`Email ${selected.name}…`} sender={<AgentSenderBadge />}

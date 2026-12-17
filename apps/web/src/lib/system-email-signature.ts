@@ -17,8 +17,9 @@ export async function systemEmailSignature(db: SupabaseClient, body: string): Pr
   const replyTo = resendConfiguration(process.env).replyTo ?? '';
   const signature = resolveAgencySignature(shared, sender, replyTo);
   if (!signature) throw new WorkspaceError('Add the agency name to the agency signature before sending.', 409);
-  const signed = appendPersonalSignature(body, signature);
-  if (/\n-- ?\n\S/.test(body) || body.includes(signature)) return { body: signed };
+  const alreadySigned = /\n-- ?\n\S/.test(body) || body.includes(signature);
+  const signed = appendPersonalSignature(body, signature, { designed: !alreadySigned });
+  if (alreadySigned) return { body: signed };
   return { body: signed,
     signatureRows: signatureRowsFields(shared.rows, agencySignatureFields(sender, replyTo)) };
 }
