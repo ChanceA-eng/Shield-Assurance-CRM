@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '../../../../lib/api-auth';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { mineFilter } from '../../../../lib/record-owners';
-import { retentionOpportunities, applyRetentionDecisions, openRetentionSuggestions, type RetentionAsset } from '../../../../lib/retention-opportunities';
+import { retentionOpportunities, applyRetentionDecisions, openRetentionSuggestions, reprioritizeRetentionOpportunity, type RetentionAsset } from '../../../../lib/retention-opportunities';
 import { retentionDecisions } from '../../../../lib/retention-book';
 import { centerRows, retentionSummary, DEFAULT_RETENTION_RISK, type CenterAccount, type CenterPolicy, type CenterReview, type RetentionRiskSettings, type RenewalOffer } from '../../../../lib/retention-center';
 import { getAgencyTimeZone } from '../../../../lib/automation-settings';
@@ -12,6 +12,7 @@ import { databaseError, workspaceApiError } from '../../../../lib/workspace-api'
 import { hasTeamPermission } from '../../../../lib/team-request-access';
 import { retentionWriteScope } from '../../../../lib/retention-access';
 import { retentionExposures } from '../../../../lib/retention-exposures';
+import { sharedOpportunityBook } from '../../../../lib/shared-opportunity-book';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -79,9 +80,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }
     const now = new Date();
     const decisions = await retentionDecisions(db, accounts.map((account) => account.id));
+    const shared = await sharedOpportunityBook(db, session.user.id, session.teamAccess, accounts.map((account) => account.id), now);
     const research = await retentionExposures(db, accounts.map((account) => account.id), hasTeamPermission(session.teamAccess, 'leads.prospect'), now);
-    const opportunities = applyRetentionDecisions(retentionOpportunities(accounts, policies, now, assets, research.exposures), decisions.decisions)
-      .map((item) => ({ ...item, suggestions: openRetentionSuggestions(item.suggestions) }));
+    const opportunities = applyRetentionDecisions(retentionOpportunities(accounts, policies, now, assets, research.exposures), decisions.decisions, shared.items)
+      .map((item) => reprioritizeRetentionOpportunity({ ...item, suggestions: openRetentionSuggestions(item.suggestions) }));
     const selectedView = view === 'overdue' ? 'overdue' : 'renewals';
     const candidates = centerRows(accounts, policies, [], opportunities, selectedView, now, timeZone);
     const allCandidates = summary === 'true'
@@ -118,9 +120,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (summary === 'true') {
       const upcoming = centerRows(accounts, policies, reviews, opportunities, 'renewals', now, timeZone, settings, offers);
       const overdue = centerRows(accounts, policies, reviews, opportunities, 'overdue', now, timeZone, settings, offers);
-      return NextResponse.json({ summary: retentionSummary(upcoming, overdue, opportunities, !decisions.warning,
+      return NextResponse.json({ summary: retentionSummary(upcoming, overdue, opportunities, !decisions.warning && !shared.warning,
         !reviewWarning, !research.warning, !setupWarning), setup_warning: setupWarning, review_warning: reviewWarning,
-        decision_warning: decisions.warning, exposure_warning: research.warning }, { headers: { 'Cache-Control': 'private, no-store' } });
+        decision_warning: decisions.warning, shared_warning: shared.warning, exposure_warning: research.warning }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
     const rows = centerRows(accounts, policies, reviews, opportunities, selectedView, now, timeZone, settings, offers)
       .filter((row) => risk === 'all' || row.renewals.some((entry) => entry.premium_risk === risk));
@@ -130,7 +132,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ items: rows.slice(page * 25, page * 25 + 25), total: rows.length, page,
       settings, viewer_id: session.user.id, can_edit_settings: canEditSettings, can_edit_offers: canEditOffers, can_edit_decisions: canEditOffers,
       can_assign_review: canEditOffers && hasTeamPermission(access, 'accounts.assign'),
-      setup_warning: setupWarning, review_warning: reviewWarning, decision_warning: decisions.warning, exposure_warning: research.warning },
+      setup_warning: setupWarning, review_warning: reviewWarning, decision_warning: decisions.warning, shared_warning: shared.warning, exposure_warning: research.warning },
       { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return workspaceApiError(error, 'retention/renewals');

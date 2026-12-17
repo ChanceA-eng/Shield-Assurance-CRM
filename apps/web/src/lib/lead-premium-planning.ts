@@ -1,0 +1,142 @@
+import { isRecord } from './workspace-validation';
+
+export const PLANNING_ESTIMATE_VERSION = 'public-benchmarks-2026-12';
+
+export interface PlanningLead {
+  state?: string | null;
+  line_of_business?: string | null;
+  primary_coverage?: string | null;
+  industry?: string | null;
+  business?: string | null;
+  bundles?: unknown;
+  form_payload?: unknown;
+}
+
+export type PlanningEstimate =
+  | { status: 'ready'; annual_premium: number; model_version: string; coverages: string[]; inferred: boolean }
+  | { status: 'unavailable'; reason: 'missing_coverage' | 'unsupported_coverage' };
+
+type Coverage = 'auto' | 'home' | 'renters' | 'condo' | 'landlord' | 'motorcycle' | 'life' | 'personal_umbrella' | 'boat' | 'rv' | 'rv_boat' | 'gl' | 'bop' | 'wc'
+  | 'commercial_auto' | 'commercial_property' | 'professional' | 'cyber' | 'commercial_umbrella' | 'inland_marine' | 'liquor' | 'bonds';
+
+const commercial: Record<string, Coverage> = {
+  gl: 'gl', bop: 'bop', wc: 'wc', commercial_auto: 'commercial_auto', property: 'commercial_property',
+  professional: 'professional', cyber: 'cyber', umbrella: 'commercial_umbrella', inland_marine: 'inland_marine', liquor: 'liquor', bonds: 'bonds',
+};
+const personal: Record<string, Coverage> = {
+  auto: 'auto', home: 'home', renters: 'renters', condo: 'condo', landlord: 'landlord', motorcycle: 'motorcycle',
+  life: 'life', umbrella: 'personal_umbrella', rv_boat: 'rv_boat',
+};
+
+function coverageFromText(value: string, commercialLead: boolean): Coverage | null {
+  const text = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (/^(personal auto|auto|automobile|car)( insurance)?$/.test(text)) return commercialLead ? 'commercial_auto' : 'auto';
+  if (/^(home|homeowners?|home owners?)( insurance)?$/.test(text)) return 'home';
+  if (/^renters?( insurance)?$/.test(text)) return 'renters';
+  if (/^(condo|condominium)( insurance)?$/.test(text)) return 'condo';
+  if (/^(landlord|rental dwelling|landlord rental dwelling)( insurance)?$/.test(text)) return 'landlord';
+  if (/^motorcycle( insurance)?$/.test(text)) return 'motorcycle';
+  if (/^(boat|watercraft|personal watercraft)( insurance)?$/.test(text)) return 'boat';
+  if (/^(rv|motorhome|travel trailer|recreational vehicle)( insurance)?$/.test(text)) return 'rv';
+  if (/^rv boat( insurance)?$/.test(text)) return 'rv_boat';
+  if (/^life( insurance)?$/.test(text)) return 'life';
+  if (/^(personal umbrella|umbrella)( insurance)?$/.test(text)) return commercialLead ? 'commercial_umbrella' : 'personal_umbrella';
+  if (/^(general liability|commercial general liability|gl)( insurance)?$/.test(text)) return 'gl';
+  if (/^(business owners? policy|businessowners? policy|bop)( insurance)?$/.test(text)) return 'bop';
+  if (/^(workers?( s)? (comp|compensation)|wc)( insurance)?$/.test(text)) return 'wc';
+  if (/^(commercial auto|business auto)( insurance)?$/.test(text)) return 'commercial_auto';
+  if (/^(commercial property|business property)( insurance)?$/.test(text)) return 'commercial_property';
+  if (/^(professional|professional liability|professional e o|errors and omissions|e o)( insurance)?$/.test(text)) return 'professional';
+  if (/^(cyber|cyber liability)( insurance)?$/.test(text)) return 'cyber';
+  if (/^(commercial umbrella|commercial excess)( insurance)?$/.test(text)) return 'commercial_umbrella';
+  if (/^(inland marine|tools and equipment|tools equipment inland marine)( insurance)?$/.test(text)) return 'inland_marine';
+  if (/^liquor liability( insurance)?$/.test(text)) return 'liquor';
+  if (/^(surety )?bonds?$/.test(text)) return 'bonds';
+  return null;
+}
+
+export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()): PlanningEstimate {
+  const payload = isRecord(lead.form_payload) ? lead.form_payload : {};
+  const intake = isRecord(payload.agent_intake) ? payload.agent_intake : {};
+  const answers = isRecord(intake.answers) ? intake.answers : {};
+  const business = isRecord(answers.business) ? answers.business : {};
+  const metadata = isRecord(payload.metadata) ? payload.metadata : {};
+  const assets = isRecord(metadata.assets) ? metadata.assets : {};
+  const websiteAuto = isRecord(assets.auto) ? assets.auto : {};
+  const commercialLead = intake.kind === 'commercial' || (intake.kind !== 'personal'
+    && (/^(commercial|business)( insurance)?$/i.test(lead.line_of_business?.trim() ?? '') || !!lead.industry?.trim() || !!lead.business?.trim()));
+  const requested = Array.isArray(answers.coverages) ? answers.coverages : [];
+  let coverages: Coverage[];
+  let inferred = false;
+  if (requested.length) {
+    const options = intake.kind === 'personal' ? personal : intake.kind === 'commercial' ? commercial : {};
+    const mapped = requested.map((value) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(options, value)
+      ? options[value] : undefined);
+    if (mapped.some((value) => !value)) return { status: 'unavailable', reason: 'unsupported_coverage' };
+    coverages = mapped.filter((value): value is Coverage => !!value);
+  } else {
+    const raw = lead.primary_coverage?.trim() || lead.line_of_business?.trim() || '';
+    const identified = coverageFromText(raw, commercialLead);
+    const bundles = Array.isArray(lead.bundles) && lead.bundles.length ? lead.bundles
+      : Array.isArray(assets.bundleSelections) ? assets.bundleSelections : [];
+    const bundleCoverages = bundles.map((bundle) => typeof bundle === 'string' ? coverageFromText(bundle, commercialLead) : null);
+    if (bundleCoverages.some((coverage) => !coverage)) return { status: 'unavailable', reason: 'unsupported_coverage' };
+    const identifiedBundles = bundleCoverages.filter((coverage): coverage is Coverage => coverage !== null);
+    if (identified) coverages = [identified];
+    else if ((!raw || /^(personal|commercial|business)( insurance)?$|^general request$/i.test(raw)) && identifiedBundles.length) {
+      coverages = [];
+    }
+    else if (commercialLead && (!raw || /^(commercial|business)( insurance)?$|^general request$/i.test(raw))) {
+      coverages = ['gl'];
+      inferred = true;
+    } else if ((!raw || /^(personal( insurance)?|general request)$/i.test(raw))
+      && (['year', 'make', 'model', 'vin'].some((key) => typeof websiteAuto[key] === 'string' && websiteAuto[key].trim())
+        || Array.isArray(answers.vehicles) && answers.vehicles.some((vehicle) => isRecord(vehicle)
+          && ['year', 'make', 'model', 'vin'].some((key) => typeof vehicle[key] === 'string' && vehicle[key].trim())))) {
+      coverages = ['auto'];
+      inferred = true;
+    }
+    else return { status: 'unavailable', reason: raw ? 'unsupported_coverage' : 'missing_coverage' };
+    coverages.push(...identifiedBundles);
+  }
+  coverages = [...new Set(coverages)];
+  if (coverages.includes('bop')) coverages = coverages.filter((item) => item !== 'gl' && item !== 'commercial_property');
+  const contact = isRecord(answers.contact) ? answers.contact : {};
+  const state = typeof contact.state === 'string' && contact.state.trim() ? contact.state.trim().toUpperCase() : lead.state?.trim().toUpperCase();
+  const vehicles = Array.isArray(answers.vehicles) ? answers.vehicles.filter((vehicle) => isRecord(vehicle)
+    && ['year', 'make', 'model', 'vin'].some((key) => typeof vehicle[key] === 'string' && vehicle[key].trim())).length
+    : ['year', 'make', 'model', 'vin'].some((key) => typeof websiteAuto[key] === 'string' && websiteAuto[key].trim()) ? 1 : 0;
+  const group = typeof business.industry_group === 'string' ? business.industry_group : '';
+  const industry = `${lead.industry ?? ''} ${typeof business.business_type === 'string' ? business.business_type : ''}`.toLowerCase();
+  const construction = group === 'construction' || /\b(construction|contractor|roofing|electrician|plumbing)\b/.test(industry);
+  const dob = typeof answers.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(answers.dob) ? new Date(`${answers.dob}T00:00:00Z`) : null;
+  const validDob = !!dob && Number.isFinite(dob.getTime()) && dob.toISOString().slice(0, 10) === answers.dob;
+  if (coverages.includes('life') && typeof answers.dob === 'string' && answers.dob.trim() && !validDob) {
+    return { status: 'unavailable', reason: 'unsupported_coverage' };
+  }
+  const age = dob && validDob
+    ? now.getUTCFullYear() - dob.getUTCFullYear()
+      - (now.toISOString().slice(5, 10) < dob.toISOString().slice(5, 10) ? 1 : 0) : 40;
+  const life = age >= 15 && age <= 74
+    ? ({ 20: 192, 30: 198, 40: 300, 50: 723, 60: 1988, 70: 8801 } as Record<number, number>)[Math.max(20, Math.min(70, Math.round(age / 10) * 10))]
+    : null;
+  if (coverages.includes('life') && life === null) return { status: 'unavailable', reason: 'unsupported_coverage' };
+  const boat = state && ['AR', 'IL', 'IN', 'IA', 'KS', 'ME', 'MI', 'MN', 'MO', 'MT', 'NE', 'NH', 'PA', 'SD', 'UT', 'VT', 'WI'].includes(state)
+    ? 307.01 : state && ['AL', 'AK', 'CA', 'CT', 'DE', 'FL', 'HI', 'LA', 'MD', 'MA', 'MS', 'NJ', 'NY', 'RI', 'SC', 'TX'].includes(state)
+      ? 662.51 : 413.34;
+  const rv = state === 'AZ' ? 820.38 : 823;
+  const annual: Record<Coverage, number> = {
+    auto: (state === 'AZ' ? 1471.24 : 1431.63) * Math.max(vehicles, 1),
+    home: state === 'AZ' ? 2148 : 2736, renters: 240, condo: state === 'AZ' ? 935 : 510,
+    landlord: state === 'AZ' ? 1715 : 2643, motorcycle: 364, life: life ?? 0, personal_umbrella: 383,
+    boat, rv, rv_boat: (boat + rv) / 2,
+    gl: construction ? 1069 : 538, bop: construction ? 1500 : 990, wc: construction ? 2101 : 648,
+    commercial_auto: /\b(towing|tow truck)\b/.test(industry) ? 7272
+      : /\b(trucking|freight|haulage)\b/.test(industry) ? 11112
+        : construction ? 3120 : 3312,
+    commercial_property: 1296,
+    professional: 1056, cyber: 1548, commercial_umbrella: 1032, inland_marine: 576, liquor: 492, bonds: construction ? 108 : 100,
+  };
+  return { status: 'ready', annual_premium: Math.round(coverages.reduce((sum, coverage) => sum + annual[coverage], 0) * 100) / 100,
+    model_version: PLANNING_ESTIMATE_VERSION, coverages, inferred };
+}

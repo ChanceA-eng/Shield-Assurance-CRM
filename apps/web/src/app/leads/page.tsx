@@ -7,8 +7,10 @@ import SectionLayout from '../../components/crm/SectionLayout';
 import NewLeadModal from './NewLeadModal';
 import PipelineBoard from './PipelineBoard';
 import LeadWorkspace from './LeadWorkspace';
+import LeadOpportunities from '../../components/crm/LeadOpportunities';
 import IntakeRequestDialog from '../../components/crm/IntakeRequestDialog';
-import { LEAD_STATUS_LABELS, type LeadStatus, type LostReason } from '../../lib/lead-pipeline';
+import { isProspectSource, LEAD_STATUS_LABELS, type LeadStatus, type LostReason } from '../../lib/lead-pipeline';
+import { summarizeRecordedLeadPremiums } from '../../lib/lead-premium-summary';
 import TaskSnooze from '../../components/crm/TaskSnooze';
 import { agencyInputToIso, endOfAgencyDay, DEFAULT_AGENCY_TIME_ZONE, formatAgencyDateTime } from '../../lib/agency-time';
 import { workspaceFetch, workspacePages } from '../../lib/workspace-fetch';
@@ -43,6 +45,8 @@ interface Lead {
   est_revenue?: string | null;
   risk_exposure?: string | null;
   estimated_premium?: number | string | null;
+  forecast_premium?: number | null;
+  forecast_inferred?: boolean;
   stage_changed_at?: string | null;
   lost_reason?: string | null;
   form_payload?: Record<string, unknown> | null;
@@ -83,14 +87,8 @@ const STATUS_PILL_TONES: Record<string, string> = {
   inactive: 'bg-cui-light text-cui-muted',
 };
 
-function premiumOf(lead: { estimated_premium?: number | string | null }): number {
-  const raw = lead.estimated_premium;
-  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
-  if (typeof raw === 'string') {
-    const parsed = Number(raw.replace(/[$,]/g, ''));
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
+function premiumOf(lead: { forecast_premium?: number | null }): number {
+  return lead.forecast_premium ?? 0;
 }
 
 /** Displays US phone numbers as (xxx) xxx-xxxx regardless of stored format. */
@@ -150,6 +148,10 @@ function LeadsPageInner(): JSX.Element {
   ownerRef.current = ownerScope;
   const [stats, setStats] = useState<{ active: number; won: number; lost: number; inactive: number }>({ active: 0, won: 0, lost: 0, inactive: 0 });
   const [statsLoaded, setStatsLoaded] = useState(false);
+  const [premiumSummary, setPremiumSummary] = useState<{ count: number; total: number | null; missing: number; partial_total: number | null;
+    estimates: Array<{ id: string; amount: number | null; inferred: boolean }> } | null>(null);
+  const [premiumSummaryError, setPremiumSummaryError] = useState('');
+  const [premiumSummaryRetry, setPremiumSummaryRetry] = useState(0);
   const [listSearch, setListSearch] = useState('');
   const [listSort, setListSort] = useState<{ key: ListSortKey; dir: 'asc' | 'desc' }>({ key: 'created', dir: 'desc' });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -166,6 +168,7 @@ function LeadsPageInner(): JSX.Element {
   const loadingLeadWork = React.useRef(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [editBaseline, setEditBaseline] = useState('');
+  const recordedPremiumBaseline = React.useRef<number | string | null | undefined>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const editTrigger = React.useRef<HTMLButtonElement | null>(null);
   const { confirmDiscard, markSaved } = useUnsavedChanges(Boolean(editingLead) && JSON.stringify(editingLead) !== editBaseline);
@@ -174,6 +177,7 @@ function LeadsPageInner(): JSX.Element {
   };
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [pendingLeadId, setPendingLeadId] = useState<string | null>(null);
+  const [opportunitiesRefresh, setOpportunitiesRefresh] = useState(0);
   const openLead = (lead: Lead | null): void => {
     setSelectedLead(lead);
     const url = new URL(window.location.href);
@@ -191,10 +195,21 @@ function LeadsPageInner(): JSX.Element {
   });
 
   const isProspect = (lead: Lead): boolean => {
-    const source = lead.source?.toLowerCase() ?? '';
-    return source.includes('prospect');
+    return isProspectSource(lead.source);
   };
 
+  useEffect(() => {
+    let active = true;
+    setPremiumSummary(null); setPremiumSummaryError('');
+    if (!leadsLoaded) return () => { active = false; };
+    const params = new URLSearchParams({ owner: ownerScope, audience: pipelineFilter, status: outcomeFilter });
+    void workspaceFetch<{ count: number; total: number | null; missing: number; partial_total: number | null; estimates: Array<{ id: string; amount: number | null; inferred: boolean }> }>(`/api/leads/planning-estimates?${params}`)
+      .then((result) => { if (active) setPremiumSummary(result); })
+      .catch((failure: unknown) => { if (active) setPremiumSummaryError(failure instanceof Error ? failure.message : 'Estimates could not be loaded.'); });
+    return () => { active = false; };
+  }, [ownerScope, pipelineFilter, outcomeFilter, leadsLoaded, leads, premiumSummaryRetry]);
+
+  const forecastByLead = new Map(premiumSummary?.estimates.map((item) => [item.id, item]));
   const filteredLeads = leads.filter((lead) => {
     if (pipelineFilter === 'prospects') {
       return isProspect(lead);
@@ -205,7 +220,8 @@ function LeadsPageInner(): JSX.Element {
     }
 
     return true;
-  });
+  }).map((lead) => ({ ...lead, forecast_premium: forecastByLead.get(lead.id)?.amount ?? null,
+    forecast_inferred: forecastByLead.get(lead.id)?.inferred ?? false }));
 
   const prospectCount = leads.filter((lead) => isProspect(lead)).length;
   const leadCount = leads.length - prospectCount;
@@ -316,7 +332,8 @@ function LeadsPageInner(): JSX.Element {
   };
 
   const selectedLeads = listLeads.filter((lead) => selectedIds.has(lead.id));
-  const selectedPremium = selectedLeads.reduce((sum, lead) => sum + premiumOf(lead), 0);
+  const selectedPremium = summarizeRecordedLeadPremiums(selectedLeads.map((lead) => ({ estimated_premium: lead.forecast_premium })));
+  const selectedMissing = selectedPremium.missing + selectedIds.size - selectedLeads.length;
 
   const runBulk = async (operation: (leadId: string) => Promise<Response>): Promise<void> => {
     setBulkBusy(true);
@@ -640,7 +657,11 @@ function LeadsPageInner(): JSX.Element {
       await workspaceFetch('/api/leads', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingLead),
+        body: JSON.stringify({ id: editingLead.id, full_name: editingLead.full_name, phone: editingLead.phone,
+          email: editingLead.email, address: editingLead.address, line_of_business: editingLead.line_of_business,
+          source: editingLead.source, status: editingLead.status,
+          ...(editingLead.estimated_premium !== recordedPremiumBaseline.current
+            ? { estimated_premium: editingLead.estimated_premium || '0' } : {}) }),
       });
       markSaved();
       setEditingLead(null);
@@ -674,6 +695,15 @@ function LeadsPageInner(): JSX.Element {
           </button>
         </div>
       </div>
+
+      {leadsLoaded ? <p className="mb-3 text-xs text-cui-muted" role={premiumSummaryError ? 'alert' : 'status'}>
+        Estimated annual premium: {premiumSummaryError ? <>{premiumSummaryError}{' '}
+          <button type="button" className="underline" onClick={() => setPremiumSummaryRetry((value) => value + 1)}>Retry</button></>
+          : !premiumSummary ? 'Loading...'
+            : premiumSummary.missing ? `${premiumSummary.partial_total !== null ? `$${premiumSummary.partial_total.toLocaleString()} partial · ` : ''}${premiumSummary.missing} unavailable of ${premiumSummary.count} leads`
+              : premiumSummary.total === null ? 'Unavailable'
+                : `$${premiumSummary.total.toLocaleString()} · ${premiumSummary.count} leads`}
+      </p> : null}
 
       <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 text-xs [&>button]:shrink-0">
         <button
@@ -876,6 +906,7 @@ function LeadsPageInner(): JSX.Element {
             </ul>
           ) : null}
         </div>
+        <LeadOpportunities owner={ownerScope} audience={pipelineFilter} refreshToken={opportunitiesRefresh} onOpen={setPendingLeadId} />
         <OpportunityQueue initiallyOpen={searchParams.get('reviews') === '1'} />
         </>
       ) : null}
@@ -910,9 +941,9 @@ function LeadsPageInner(): JSX.Element {
             <div className="flex flex-wrap items-center gap-2 border-b border-cui-primary-hover/30 bg-cui-primary-strong/10 px-4 py-2">
               <p className="text-sm font-bold text-cui-primary-strong">
                 {selectedIds.size} selected
-                {selectedPremium > 0 ? (
-                  <span className="ml-1 font-semibold text-cui-success">(${selectedPremium.toLocaleString()} est.)</span>
-                ) : null}
+                <span className="ml-1 font-semibold text-cui-muted">({selectedMissing
+                  ? `partial · ${selectedMissing} unavailable` : selectedPremium.total === null
+                    ? 'unavailable' : `$${selectedPremium.total.toLocaleString()} est.`})</span>
               </p>
               <select
                 defaultValue=""
@@ -1005,7 +1036,7 @@ function LeadsPageInner(): JSX.Element {
                         ['name', 'Lead', true, ''],
                         ['contact', 'Contact', false, 'w-44'],
                         ['status', 'Status', true, 'w-28'],
-                        ['premium', 'Premium', true, 'w-24'],
+                        ['premium', 'Est. premium', true, 'w-24'],
                         ['followup', 'Follow-Up', true, 'w-28'],
                         ['source', 'Source', false, 'w-24'],
                         ['created', 'Created', true, 'w-24'],
@@ -1081,7 +1112,8 @@ function LeadsPageInner(): JSX.Element {
                           </span>
                         </td>
                         <td className="px-3 py-2.5 text-right font-semibold text-cui-text">
-                          {premium > 0 ? `$${premium.toLocaleString()}` : <span className="font-normal text-cui-border">--</span>}
+                          {premium > 0 ? <>{`$${premium.toLocaleString()}`}{lead.forecast_inferred ? <span className="block text-xs font-normal text-cui-muted">Inferred coverage</span> : null}</>
+                            : <span className="font-normal text-cui-muted">{premiumSummary ? 'Unavailable' : '--'}</span>}
                         </td>
                         <td className="px-3 py-2.5">
                           {due ? (
@@ -1124,6 +1156,7 @@ function LeadsPageInner(): JSX.Element {
                             className="mr-2 font-semibold text-cui-primary-strong hover:underline"
                             onClick={(event) => {
                               editTrigger.current = event.currentTarget;
+                              recordedPremiumBaseline.current = lead.estimated_premium;
                               setEditBaseline(JSON.stringify(lead));
                               setEditError(null);
                               setEditingLead(lead);
@@ -1243,18 +1276,16 @@ function LeadsPageInner(): JSX.Element {
                 <option value="inactive">Inactive</option>
               </select>
               </label>
-              <label className="block text-sm font-semibold">Estimated premium ($)
+              <label className="block text-sm font-semibold">Recorded premium ($)
               <input
                 type="number"
                 min="0"
-                step="50"
-                placeholder="Estimated premium ($)"
+                step="0.01"
                 className="w-full rounded-lg border border-cui-border px-3 py-2 text-sm"
-                value={editingLead.estimated_premium != null && editingLead.estimated_premium !== '' ? String(editingLead.estimated_premium) : ''}
+                value={editingLead.estimated_premium != null ? String(editingLead.estimated_premium) : ''}
                 onChange={(e) => setEditingLead((prev) => (prev ? { ...prev, estimated_premium: e.target.value } : prev))}
               />
               </label>
-
               <button
                 type="submit"
                 disabled={isSavingEdit}
@@ -1284,6 +1315,7 @@ function LeadsPageInner(): JSX.Element {
           onChanged={() => {
             void fetchLeads(false);
             void fetchLeadTasks();
+            setOpportunitiesRefresh((value) => value + 1);
           }}
         />
       ) : null}

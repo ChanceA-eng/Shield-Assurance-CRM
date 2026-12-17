@@ -36,9 +36,10 @@ export default function OpportunityDashboard(): JSX.Element {
         <div className="my-2 flex flex-wrap gap-2"><select aria-label="Saved search to watch" className="rounded border border-cui-border p-2 text-sm" value={search} onChange={(event) => setSearch(event.target.value)}><option value="">Select my saved search</option>{data.searches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
           <button disabled={busy || !search} className="text-sm text-cui-primary underline" onClick={() => void watch('search', search, true)}>Watch retained search results</button></div>
         <ul className="space-y-2 text-xs">{data.watches.map((item) => <li key={item.id} className="rounded border border-cui-border p-2">
-          <Link className="text-cui-primary underline" href={item.target_type === 'search' ? '/leads/finder' : businessIntelligenceHref({ type: item.target_type, id: item.target_id })}>
-            {item.target_type === 'search' ? data.searches.find((saved) => saved.id === item.target_id)?.name ?? 'Removed saved search' : 'Open watched business'}
-          </Link> · {item.enabled ? 'Watching' : 'Paused'} · {item.last_evaluated_at ? new Date(item.last_evaluated_at).toLocaleString() : 'Not evaluated'}
+          {item.target_type === 'search' ? <Link className="text-cui-primary underline" href="/leads/finder">
+            {data.searches.find((saved) => saved.id === item.target_id)?.name ?? 'Removed saved search'}
+          </Link> : <Link className="text-cui-primary underline" href={businessIntelligenceHref({ type: item.target_type, id: item.target_id })}>Open watched business</Link>}
+          {' · '}{item.enabled ? 'Watching' : 'Paused'} · {item.last_evaluated_at ? new Date(item.last_evaluated_at).toLocaleString() : 'Not evaluated'}
           {item.error ? <p className="text-cui-danger">{item.error}{item.attempts >= 5 ? ' Paused after five attempts; resolve the issue, then re-enable this watch.' : ''}</p> : null}
           <button disabled={busy} className="ml-3 text-cui-primary underline" onClick={() => void watch(item.target_type, item.target_id, !item.enabled || item.attempts >= 5)}>{item.enabled && item.attempts < 5 ? 'Pause' : 'Resume / retry'}</button>
         </li>)}</ul>
@@ -46,8 +47,9 @@ export default function OpportunityDashboard(): JSX.Element {
       </details>
       <details><summary className="cursor-pointer text-sm font-semibold">Weekday digest history</summary>
         <ul className="mt-2 space-y-3 text-xs">{data.digests.map((item) => <li key={item.local_day}>{item.local_day} · {item.items.length} available changed items
-          <ul className="list-inside list-disc">{item.items.map((entry) => <li key={`${entry.type}:${entry.id}`}><Link className="text-cui-primary underline"
-            href={entry.type === 'search' ? '/leads/finder' : businessIntelligenceHref({ type: entry.type, id: entry.id })}>{entry.name} — review current evidence</Link></li>)}</ul>
+          <ul className="list-inside list-disc">{item.items.map((entry) => <li key={`${entry.type}:${entry.id}`}>{entry.type === 'search'
+            ? <Link className="text-cui-primary underline" href="/leads/finder">{entry.name} — review current evidence</Link>
+            : <Link className="text-cui-primary underline" href={businessIntelligenceHref({ type: entry.type, id: entry.id })}>{entry.name} — review current evidence</Link>}</li>)}</ul>
         </li>)}</ul>
         {!data.digests.length ? <p className="mt-2 text-xs">No digest yet. Enable recurring evaluation in Settings and watch a business or saved search. Unchanged evidence is not repeatedly alerted.</p> : null}
       </details>

@@ -237,6 +237,11 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
 
 function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: string, permission: string): boolean {
   return (pathname === '/api/staff-records' && method === 'GET')
+    || (permission === 'leads.view' && method === 'GET'
+      && ['/api/leads/opportunities', '/api/leads/planning-estimates'].includes(pathname))
+    || (permission === 'leads.edit' && method === 'POST'
+      && ['/api/leads/opportunities/decisions', '/api/leads/opportunities/shared-decisions',
+        '/api/leads/opportunities/shared-decisions/batch'].includes(pathname))
     || (pathname === '/api/search' && method === 'GET')
     || (/^\/api\/leads\/[^/]+\/tags$/.test(pathname)
       && (permission === 'leads.view' && method === 'GET' || permission === 'leads.edit' && ['POST', 'DELETE'].includes(method)))

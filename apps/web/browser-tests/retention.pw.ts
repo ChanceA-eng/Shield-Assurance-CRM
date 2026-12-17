@@ -15,7 +15,7 @@ const renewal = {
     renewal_date: '2026-07-01', prior_policy_id: null }, renewal_on: '2026-07-01', days_remaining: 10,
     review: null, offer: null, next_policies: [{ id: 'next', policy_number: 'P2', carrier: 'Example carrier' }], comparison: { current: 1000, renewal: 1100, change: 100, percent: 10,
       source: 'issued', next_policy_id: 'next', next_effective_date: '2026-07-01', next_expiration_date: '2027-07-01' },
-    premium_risk: 'high', risk_reasons: ['Premium increase meets the 10% threshold'], signals: [] }],
+    premium_risk: 'high', risk_reasons: ['Premium increase meets the 10% threshold'], signals: ['Renewal follow-up overdue'] }],
   suggestions: [{ type: 'home_auto', title: 'Review auto bundling',
     evidence: 'A current home policy is recorded; no current personal auto policy is recorded in the CRM.',
     question: 'Review existing coverage.' }],
@@ -36,6 +36,7 @@ test('shows renewal premiums and opens evidence and suggestions on mobile', asyn
   await expect(cards.getByText('Unavailable')).toBeVisible();
   await expect(page.getByText('$1,000.00')).toBeVisible();
   await expect(page.getByText('$1,100.00')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Retention renewals' }).getByText('Renewal follow-up overdue')).toBeVisible();
   await page.getByRole('button', { name: 'Synthetic account' }).click();
   const popup = page.getByRole('dialog');
   await expect(popup.getByText('Premium increase meets the 10% threshold')).toBeVisible();
@@ -88,6 +89,29 @@ test('retention filters continue to search without changing summary counts', asy
   await expect(page.getByLabel('Retention summary').getByText('42', { exact: true })).toBeVisible();
 });
 
+test('keeps retention views in the filter panel and settings visible only to admins', async ({ page }) => {
+  let admin = false;
+  const views: string[] = [];
+  await page.route('**/api/retention/renewals**', (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has('summary')) views.push(url.searchParams.get('view') ?? '');
+    return fulfillRenewals(route, { page: 0, total: 0, items: [], settings, can_edit_settings: admin,
+      can_edit_offers: false, setup_warning: null, review_warning: null });
+  });
+  await page.route('**/api/retention?**', (route) => route.fulfill({ json: { page: 0, total: 0, items: [] } }));
+  await page.goto('/browser-tests/retention-harness.html');
+  const filters = page.getByRole('complementary', { name: 'Retention filters' });
+  await expect(filters.getByRole('button', { name: 'Renewals · 90 days' })).toHaveAttribute('aria-pressed', 'true');
+  await filters.getByRole('button', { name: 'Past due' }).click();
+  await expect.poll(() => views.includes('overdue')).toBe(true);
+  await filters.getByRole('button', { name: 'Sales opportunities' }).click();
+  await expect(filters.getByRole('button', { name: 'Sales opportunities' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Premium risk settings')).toHaveCount(0);
+  admin = true;
+  await filters.getByRole('button', { name: 'Renewals · 90 days' }).click();
+  await expect(page.getByText('Premium risk settings')).toBeVisible();
+});
+
 test('shows single-policy reviews and opens their recorded evidence', async ({ page }) => {
   await page.route('**/api/retention/renewals**', (route) => fulfillRenewals(route, {
     page: 0, total: 0, items: [], settings, can_edit_settings: false, can_edit_offers: false,
@@ -95,7 +119,9 @@ test('shows single-policy reviews and opens their recorded evidence', async ({ p
   }));
   await page.route('**/api/retention?**', (route) => route.fulfill({ json: {
     page: 0, total: 1, items: [{ account_id: renewal.account_id, account_name: 'Synthetic account',
-      assigned_to: null, recorded_policy_count: 1, suggestions: [{ type: 'single_policy_review',
+      assigned_to: null, recorded_policy_count: 1, recorded_assets: { vehicles: 2, properties: 0, equipment: 0, drivers: 0 },
+      priority: { category: 'recorded_exposure', reason: 'Recorded assets to review', renewal_date: null },
+      suggestions: [{ type: 'single_policy_review',
         title: 'Review additional coverage', evidence: 'One policy is recorded in the CRM (Auto). Verify its status.',
         question: 'Ask about other vehicles, home ownership or renting, business activities and existing insurance.',
         evidence_key: 'a'.repeat(64), decision: null, decision_revision: null }] }],
@@ -105,10 +131,12 @@ test('shows single-policy reviews and opens their recorded evidence', async ({ p
   const table = page.getByRole('region', { name: 'Sales opportunities' });
   await expect(table.getByText('1', { exact: true })).toBeVisible();
   await expect(table.getByText('Review additional coverage')).toBeVisible();
+  await expect(table.getByText('Recorded assets to review')).toBeVisible();
   await table.getByRole('button', { name: 'Synthetic account' }).click();
   const popup = page.getByRole('dialog');
   await expect(popup.getByText('One policy is recorded in the CRM (Auto). Verify its status.')).toBeVisible();
   await expect(popup.getByText(/Ask about other vehicles/)).toBeVisible();
+  await expect(popup.getByText('Recorded assets: 2 vehicles')).toBeVisible();
 });
 
 test('distinguishes an unrecorded renewal from a recorded but incomparable term', async ({ page }) => {

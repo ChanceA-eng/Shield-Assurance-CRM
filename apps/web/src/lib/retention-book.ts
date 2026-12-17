@@ -4,17 +4,22 @@ import { databaseError } from './workspace-api';
 import { WorkspaceError } from './record-scope';
 import type { RetentionAccount, RetentionAsset, RetentionDecision, RetentionPolicy } from './retention-opportunities';
 
-export async function retentionBook(db: SupabaseClient, scope: 'agency' | 'assigned', actor: string, search = '', accountId?: string) {
+export async function retentionBook(db: SupabaseClient, scope: 'agency' | 'assigned', actor: string, search = '', accountId?: string, accountIds?: string[]) {
   const accounts: RetentionAccount[] = [];
-  for (let offset = 0; ; offset += 500) {
-    let query = db.from('clients').select('id,full_name,account_type,agent_user_id').order('id').range(offset, offset + 499);
-    if (scope === 'assigned') query = query.or(mineFilter(actor));
-    if (accountId) query = query.eq('id', accountId);
-    if (search) query = query.ilike('full_name', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
-    const result = await query.returns<RetentionAccount[]>();
-    if (result.error) throw databaseError(result.error);
-    accounts.push(...result.data);
-    if (result.data.length < 500) break;
+  const accountBatches: Array<string[] | null> = accountIds === undefined ? [null]
+    : Array.from({ length: Math.ceil(accountIds.length / 100) }, (_, index) => accountIds.slice(index * 100, index * 100 + 100));
+  for (const batch of accountBatches) {
+    for (let offset = 0; ; offset += 500) {
+      let query = db.from('clients').select('id,full_name,account_type,agent_user_id,csr_user_id').order('id').range(offset, offset + 499);
+      if (scope === 'assigned') query = query.or(mineFilter(actor));
+      if (accountId) query = query.eq('id', accountId);
+      if (batch) query = query.in('id', batch);
+      if (search) query = query.ilike('full_name', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
+      const result = await query.returns<RetentionAccount[]>();
+      if (result.error) throw databaseError(result.error);
+      accounts.push(...result.data);
+      if (result.data.length < 500) break;
+    }
   }
   const policies: RetentionPolicy[] = [];
   const assets: RetentionAsset[] = [];
@@ -31,7 +36,7 @@ export async function retentionBook(db: SupabaseClient, scope: 'agency' | 'assig
       if (result.data.length < 500) break;
     }
     for (let offset = 0; ; offset += 500) {
-      const result = await db.from('client_assets').select('id,client_id,asset_type,updated_at')
+      const result = await db.from('client_assets').select('id,client_id,asset_type,updated_at,details')
         .in('client_id', ids).is('archived_at', null).order('id').range(offset, offset + 499).returns<RetentionAsset[]>();
       if (result.error) throw databaseError(result.error);
       assets.push(...result.data);

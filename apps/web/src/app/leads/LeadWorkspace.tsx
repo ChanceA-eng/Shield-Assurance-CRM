@@ -1100,7 +1100,8 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: lead.id,
-          estimated_premium: premiumDraft || '0',
+          ...(premiumDraft !== (toNumber(lead.estimated_premium) > 0 ? String(toNumber(lead.estimated_premium)) : '')
+            ? { estimated_premium: premiumDraft || '0' } : {}),
           full_name: nameDraft.trim() || lead.full_name,
           address: addressDraft.trim(),
           phone: phoneDraft.trim(),
@@ -1728,7 +1729,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
       <Dialog.Content className="fixed left-1/2 top-1/2 z-[100] max-h-[90dvh] w-[min(94vw,30rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded border border-cui-border bg-white text-cui-text shadow-xl">
         <div className="flex items-center justify-between gap-3 border-b border-cui-border px-4 py-3">
           <Dialog.Title className="font-semibold">Edit lead</Dialog.Title>
-          <Dialog.Description className="sr-only">Update lead contact details and estimated premium.</Dialog.Description>
+          <Dialog.Description className="sr-only">Update lead contact details and recorded premium.</Dialog.Description>
           <Dialog.Close asChild>
             <button type="button" disabled={isSavingLead} aria-label="Close lead editor" className="rounded p-1 text-cui-muted hover:bg-cui-light disabled:opacity-60">
               <X className="h-4 w-4" />
@@ -1753,7 +1754,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
               <input type="text" value={addressDraft} onChange={(event) => setAddressDraft(event.target.value)}
                 className="mt-1 w-full rounded border border-cui-border px-3 py-2 font-normal" />
             </label>
-            <label className="block text-sm font-semibold">Estimated premium ($)
+            <label className="block text-sm font-semibold">Recorded premium ($)
               <input type="number" min="0" step="0.01" value={premiumDraft} onChange={(event) => setPremiumDraft(event.target.value)}
                 className="mt-1 w-full rounded border border-cui-border px-3 py-2 font-normal" />
             </label>

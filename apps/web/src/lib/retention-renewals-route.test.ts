@@ -108,6 +108,23 @@ it('denies access without both account and policy permissions', async () => {
   expect(requests).toHaveLength(0);
 });
 
+it('exposes premium-risk controls only to administrators', async () => {
+  vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted',
+    grants: { 'accounts.view': 'agency', 'policies.view': 'agency', 'policies.edit': 'agency' } } });
+  expect(await (await GET(new NextRequest('http://localhost/api/retention/renewals'))).json())
+    .toMatchObject({ can_edit_settings: false });
+  vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted',
+    grants: { 'accounts.view': 'agency', 'policies.view': 'agency', 'agency.manage': 'agency' } } });
+  expect(await (await GET(new NextRequest('http://localhost/api/retention/renewals'))).json())
+    .toMatchObject({ can_edit_settings: true });
+  vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'legacy', policyAdmin: false } });
+  expect(await (await GET(new NextRequest('http://localhost/api/retention/renewals'))).json())
+    .toMatchObject({ can_edit_settings: false });
+  vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'legacy', policyAdmin: true } });
+  expect(await (await GET(new NextRequest('http://localhost/api/retention/renewals'))).json())
+    .toMatchObject({ can_edit_settings: true });
+});
+
 it('shows renewals while explicitly reporting missing review data', async () => {
   missingReviews = true;
   const response = await GET(new NextRequest('http://localhost/api/retention/renewals'));

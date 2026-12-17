@@ -9,6 +9,10 @@ export const LEAD_STATUSES = [...ACTIVE_LEAD_STATUSES, ...TERMINAL_LEAD_STATUSES
 
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
+export function isProspectSource(source: string | null | undefined): boolean {
+  return (source ?? '').toLowerCase().includes('prospect');
+}
+
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   new: 'New',
   contacted: 'Contacted',

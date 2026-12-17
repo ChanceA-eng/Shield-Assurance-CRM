@@ -4,6 +4,7 @@ import { isRecord } from './workspace-validation';
 import { databaseError } from './workspace-api';
 import type { RetentionExposure } from './retention-opportunities';
 import { isRenewalCalendarDate } from './renewal-review';
+import { arizonaDateTimeInput } from './arizona-time';
 
 type Link = { business_id: string; client_id: string };
 type Observation = { id: string; business_id: string; provider: string; record_id: string; fetched_at: string; observation: unknown };
@@ -26,18 +27,24 @@ Promise<{ exposures: RetentionExposure[]; warning: string | null }> {
       if (result.data.length < 500) break;
     }
   }
+  const businessIds = [...new Set(links.map((link) => link.business_id))];
   const observations: Observation[] = [];
-  for (let start = 0; start < links.length; start += 100) {
+  for (let start = 0; start < businessIds.length; start += 100) {
     for (let offset = 0; ; offset += 500) {
       const result = await db.from('business_research_observations').select('id,business_id,provider,record_id,fetched_at,observation')
-        .in('business_id', links.slice(start, start + 100).map((link) => link.business_id))
+        .in('business_id', businessIds.slice(start, start + 100))
         .order('fetched_at', { ascending: false }).order('id').range(offset, offset + 499).returns<Observation[]>();
       if (result.error) throw databaseError(result.error);
       observations.push(...result.data);
       if (result.data.length < 500) break;
     }
   }
-  const clients = new Map(links.map((link) => [link.business_id, link.client_id]));
+  const clients = new Map<string, Set<string>>();
+  for (const link of links) {
+    const accounts = clients.get(link.business_id) ?? new Set<string>();
+    accounts.add(link.client_id);
+    clients.set(link.business_id, accounts);
+  }
   const latest = new Map<string, Observation>();
   for (const item of observations) {
     if (!allowedSources.has(item.provider)) continue;
@@ -48,20 +55,23 @@ Promise<{ exposures: RetentionExposure[]; warning: string | null }> {
   const exposures: RetentionExposure[] = [];
   const industries = new Map<string, Array<{ value: string; exposure: RetentionExposure }>>();
   for (const item of latest.values()) {
-    const clientId = clients.get(item.business_id);
+    const clientIds = clients.get(item.business_id);
     const observation = item.observation;
-    if (!clientId || !isRecord(observation) || !isRecord(observation.values) || !isRenewalCalendarDate(observation.source_as_of)) continue;
-    const age = now.getTime() - Date.parse(`${observation.source_as_of}T00:00:00Z`);
+    if (!clientIds || !isRecord(observation) || !isRecord(observation.values) || !isRenewalCalendarDate(observation.source_as_of)) continue;
+    const sourceAsOf = observation.source_as_of;
+    const age = Date.parse(`${arizonaDateTimeInput(now).slice(0, 10)}T00:00:00Z`) - Date.parse(`${sourceAsOf}T00:00:00Z`);
     if (!Number.isFinite(age) || age < 0 || age > 90 * 86400000) continue;
     const values = observation.values;
-    const evidence = (kind: RetentionExposure['kind'], value: string): RetentionExposure =>
-      ({ client_id: clientId, kind, evidence_key: createHash('sha256')
-        .update(JSON.stringify([item.business_id, item.provider, item.record_id, observation.source_as_of, kind, value])).digest('hex') });
-    if (typeof values.website === 'string' && /^https?:\/\//i.test(values.website)) exposures.push(evidence('cyber', values.website));
-    if (values.classification === 'reported' && typeof values.naics === 'string' && /^\d{2,6}$/.test(values.naics)) {
-      const entries = industries.get(clientId) ?? [];
-      entries.push({ value: values.naics, exposure: evidence('professional_liability', values.naics) });
-      industries.set(clientId, entries);
+    const evidence = (clientId: string, kind: RetentionExposure['kind'], value: string): RetentionExposure =>
+      ({ client_id: clientId, kind, source: item.provider, source_as_of: sourceAsOf, evidence_key: createHash('sha256')
+        .update(JSON.stringify([item.business_id, item.provider, item.record_id, sourceAsOf, kind, value])).digest('hex') });
+    for (const clientId of clientIds) {
+      if (typeof values.website === 'string' && /^https?:\/\//i.test(values.website)) exposures.push(evidence(clientId, 'cyber', values.website));
+      if (values.classification === 'reported' && typeof values.naics === 'string' && /^\d{2,6}$/.test(values.naics)) {
+        const entries = industries.get(clientId) ?? [];
+        entries.push({ value: values.naics, exposure: evidence(clientId, 'professional_liability', values.naics) });
+        industries.set(clientId, entries);
+      }
     }
   }
   for (const entries of industries.values()) {

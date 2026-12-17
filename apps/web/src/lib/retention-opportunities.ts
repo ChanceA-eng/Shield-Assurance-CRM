@@ -1,12 +1,15 @@
 import { arizonaDateTimeInput } from './arizona-time';
 import { accountLifecycle, isInForcePolicy } from './account-lifecycle';
 import { createHash } from 'node:crypto';
+import { compareOpportunityPriority, opportunityPriority, opportunityReviewPriority, type OpportunityPriority } from './opportunity-priority';
+import type { SharedOpportunity } from './shared-opportunity-book';
 
 export interface RetentionAccount {
   id: string;
   full_name: string;
   account_type?: string | null;
   agent_user_id?: string | null;
+  csr_user_id?: string | null;
 }
 
 export interface RetentionAsset {
@@ -14,6 +17,7 @@ export interface RetentionAsset {
   updated_at?: string | null;
   client_id: string | null;
   asset_type: string;
+  details?: unknown;
 }
 
 export interface RetentionPolicy {
@@ -30,6 +34,8 @@ export interface RetentionExposure {
   client_id: string;
   kind: 'cyber' | 'professional_liability';
   evidence_key: string;
+  source?: string;
+  source_as_of?: string;
 }
 
 export interface RetentionSuggestion {
@@ -42,6 +48,9 @@ export interface RetentionSuggestion {
   evidence_key: string;
   decision: RetentionDecision | null;
   decision_revision: number | null;
+  shared?: SharedOpportunity;
+  sharedReviews?: SharedOpportunity[];
+  sharedConflict?: boolean;
 }
 export const RETENTION_SUGGESTION_TYPES: ReadonlyArray<RetentionSuggestion['type']> = [
   'home_auto', 'auto_home', 'personal_umbrella', 'bop_workers_comp', 'commercial_property',
@@ -64,6 +73,8 @@ export interface RetentionOpportunity {
   account_name: string;
   assigned_to: string | null;
   recorded_policy_count: number;
+  recorded_assets: { vehicles: number; properties: number; equipment: number; drivers: number };
+  priority: OpportunityPriority;
   suggestions: RetentionSuggestion[];
 }
 
@@ -89,7 +100,8 @@ function evidenceKey(type: RetentionSuggestion['type'], account: RetentionAccoun
     return type === 'single_policy_review' || (line !== null && relevantLines[type].includes(line));
   }).map((policy) => [policy.id, policy.line_of_business, policy.status, policy.effective_date, policy.expiration_date, policy.renewal_date])
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-  const assetType = type === 'commercial_auto' ? 'vehicle' : type === 'inland_marine' ? 'equipment' : null;
+  const assetType = type === 'commercial_auto' || type === 'home_auto' ? 'vehicle'
+    : type === 'inland_marine' ? 'equipment' : type === 'auto_home' ? 'property' : null;
   const exposure = assets.filter((asset) => type === 'single_policy_review' || asset.asset_type === assetType)
     .map((asset) => [asset.id ?? '', asset.asset_type, asset.updated_at ?? ''])
     .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
@@ -97,18 +109,48 @@ function evidenceKey(type: RetentionSuggestion['type'], account: RetentionAccoun
   return createHash('sha256').update(JSON.stringify([type, account.account_type ?? null, relevant, exposure, research])).digest('hex');
 }
 
-export function applyRetentionDecisions(opportunities: RetentionOpportunity[], decisions: RetentionDecision[]): RetentionOpportunity[] {
+export function applyRetentionDecisions(opportunities: RetentionOpportunity[], decisions: RetentionDecision[],
+  shared: SharedOpportunity[] = []): RetentionOpportunity[] {
   const indexed = new Map(decisions.map((decision) => [`${decision.account_id}:${decision.suggestion_type}`, decision]));
   return opportunities.map((opportunity) => ({ ...opportunity, suggestions: opportunity.suggestions.map((suggestion) => {
     const decision = indexed.get(`${opportunity.account_id}:${suggestion.type}`);
-    return { ...suggestion, decision: decision?.evidence_key === suggestion.evidence_key ? decision : null,
-      decision_revision: decision?.revision ?? null };
+    const links = shared.filter((item) => item.match.accountId === opportunity.account_id && item.match.accountType === suggestion.type);
+    const link = links.length === 1 ? links[0] : undefined;
+    const local = decision?.evidence_key === suggestion.evidence_key ? decision : null;
+    const hasShared = links.some((item) => item.supersedesLocal || item.conflict);
+    const first = links[0]?.decision;
+    const agrees = !!first && links.every((item) => item.decision
+      && item.decision.disposition === first.disposition && item.decision.notes === first.notes);
+    const conflict = links.some((item) => item.conflict)
+      || (links.filter((item) => item.decision).length > 1 && !agrees);
+    const effective = hasShared ? agrees && !conflict && first
+      ? { account_id: opportunity.account_id, suggestion_type: suggestion.type, evidence_key: suggestion.evidence_key,
+        disposition: first.disposition, notes: first.notes, assigned_to: local?.assigned_to ?? first.updated_by, revision: first.revision }
+      : null : local;
+    return { ...suggestion, decision: effective, decision_revision: decision?.revision ?? null,
+      ...(link ? { shared: link } : links.length > 1 ? { sharedReviews: links } : {}),
+      ...(conflict || hasShared && !agrees ? { sharedConflict: true } : {}) };
   }) }));
 }
 
 export function openRetentionSuggestions(suggestions: RetentionSuggestion[]): RetentionSuggestion[] {
-  return suggestions.filter((suggestion) => !suggestion.decision
+  const open = suggestions.filter((suggestion) => !suggestion.decision
     || suggestion.decision.disposition === 'qualified' || suggestion.decision.disposition === 'follow_up');
+  return open.some((suggestion) => suggestion.type !== 'single_policy_review')
+    ? open.filter((suggestion) => suggestion.type !== 'single_policy_review') : open;
+}
+
+export function reprioritizeRetentionOpportunity(opportunity: RetentionOpportunity): RetentionOpportunity {
+  if (opportunity.priority.category === 'renewal_due') return opportunity;
+  const { vehicles, properties, equipment, drivers } = opportunity.recorded_assets;
+  const hasAssets = opportunity.suggestions.some(({ type }) =>
+    type === 'single_policy_review' && vehicles + properties + equipment + drivers > 0
+    || (type === 'home_auto' || type === 'commercial_auto') && vehicles > 0
+    || type === 'auto_home' && properties > 0
+    || type === 'inland_marine' && equipment > 0);
+  const hasResearch = opportunity.suggestions.some(({ type }) => type === 'cyber' || type === 'professional_liability');
+  return { ...opportunity, priority: opportunityReviewPriority(hasAssets, hasResearch,
+    opportunity.suggestions.some(({ type }) => type !== 'single_policy_review')) };
 }
 
 function lineKind(value: string | null, accountType?: string | null): Line | null {
@@ -174,8 +216,12 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
       return (lineKind(policy.line_of_business, account.account_type) === kind || ambiguousAuto) && (!end || end >= today);
     });
     const suggestions: Array<Omit<RetentionSuggestion, 'evidence_key' | 'decision' | 'decision_revision'>> = [];
+    const accountAssets = assetsByAccount.get(account.id) ?? [];
+    const assetCount = (kind: string): number => accountAssets.filter((asset) => asset.asset_type === kind).length;
+    const vehicles = assetCount('vehicle'), properties = assetCount('property');
+    const equipment = assetCount('equipment'), drivers = assetCount('driver');
     if (current('home') && !possiblyHeld('personal_auto')) suggestions.push({
-      type: 'home_auto', title: 'Review auto bundling', evidence: 'A current home, renters or condo policy is recorded; no current personal auto policy is recorded in the CRM.',
+      type: 'home_auto', title: 'Review auto bundling', evidence: `A current home, renters or condo policy is recorded; no current personal auto policy is recorded in the CRM.${vehicles ? ` ${vehicles} ${vehicles === 1 ? 'vehicle is' : 'vehicles are'} recorded.` : ''}`,
       question: 'Ask whether they have auto coverage elsewhere and would like a bundle review.',
     });
     if ((current('bop') || current('liability') || current('property') || current('commercial_auto')) && !possiblyHeld('workers_comp')) suggestions.push({
@@ -184,7 +230,7 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
     });
     if (current('personal_auto') && !possiblyHeld('home')) suggestions.push({
       type: 'auto_home', title: 'Review home, renters or condo coverage',
-      evidence: 'A current personal auto policy is recorded; no home, renters or condo policy is recorded in the CRM.',
+      evidence: `A current personal auto policy is recorded; no home, renters or condo policy is recorded in the CRM.${properties ? ` ${properties} ${properties === 1 ? 'property is' : 'properties are'} recorded; verify its use.` : ''}`,
       question: 'Ask whether they own or rent their home, have other vehicles or a business, and what coverage they carry elsewhere.',
     });
     if ((current('home') || current('personal_auto')) && !possiblyHeld('personal_umbrella')) suggestions.push({
@@ -204,8 +250,12 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
     });
     const commercial = (account.account_type === 'commercial' && accountLifecycle(entries, now) === 'Active client')
       || current('bop') || current('liability') || current('property') || current('commercial_auto');
-    const accountAssets = assetsByAccount.get(account.id) ?? [];
     const accountExposures = exposuresByAccount.get(account.id) ?? [];
+    const sourceDetails = (kind: RetentionExposure['kind']): string => {
+      const sources = [...new Set(accountExposures.filter((item) => item.kind === kind && item.source && item.source_as_of)
+        .map((item) => `${item.source} (${item.source_as_of})`))].sort();
+      return sources.length ? ` Source: ${sources.join(', ')}.` : '';
+    };
     if (commercial && accountAssets.some((asset) => asset.asset_type === 'vehicle') && !possiblyHeld('commercial_auto')) suggestions.push({
       type: 'commercial_auto', title: 'Review commercial auto coverage',
       evidence: 'A vehicle is recorded on this business account; no commercial auto policy is recorded in the CRM.',
@@ -223,12 +273,12 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
     });
     if (commercial && accountExposures.some((item) => item.kind === 'cyber') && !possiblyHeld('cyber')) suggestions.push({
       type: 'cyber', title: 'Review cyber coverage',
-      evidence: 'A recent linked business source reports a website; no cyber policy is recorded in the CRM.',
+      evidence: `A recent linked business source reports a website; no cyber policy is recorded in the CRM.${sourceDetails('cyber')}`,
       question: 'Review the client’s digital exposures and existing coverage.',
     });
     if (commercial && accountExposures.some((item) => item.kind === 'professional_liability') && !possiblyHeld('professional_liability')) suggestions.push({
       type: 'professional_liability', title: 'Review professional liability coverage',
-      evidence: 'A recent linked business source reports professional services; no professional liability policy is recorded in the CRM.',
+      evidence: `A recent linked business source reports professional services; no professional liability policy is recorded in the CRM.${sourceDetails('professional_liability')}`,
       question: 'Review the client’s professional services and existing coverage.',
     });
     const recorded = recordedByAccount.get(account.id) ?? [];
@@ -236,7 +286,7 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
       const end = policy.expiration_date ?? policy.renewal_date;
       return isInForcePolicy(policy) && (!policy.effective_date || policy.effective_date <= today) && (!end || end >= today);
     });
-    if ((recorded.length === 1 || potentiallyCurrent.length === 1) && suggestions.length === 0) {
+    if (recorded.length === 1 || potentiallyCurrent.length === 1) {
       const reviewPolicy = recorded.length === 1 ? recorded[0] : potentiallyCurrent[0];
       const line = reviewPolicy.line_of_business?.trim();
       suggestions.push({
@@ -245,15 +295,31 @@ export function retentionOpportunities(accounts: RetentionAccount[], policies: R
         evidence: `${recorded.length === 1 ? 'One policy is recorded in the CRM' : 'One potentially current policy is recorded'}`
           + `${line ? ` (${line})` : ''}. Recorded status: ${reviewPolicy.status?.trim() || 'unknown'}; term: `
           + `${reviewPolicy.effective_date || 'unknown'} to ${reviewPolicy.expiration_date || reviewPolicy.renewal_date || 'unknown'}. `
-          + 'Verify current coverage and any coverage held elsewhere.',
+          + `${vehicles || properties || equipment || drivers ? ` Recorded assets: ${[
+            vehicles ? `${vehicles} ${vehicles === 1 ? 'vehicle' : 'vehicles'}` : null,
+            properties ? `${properties} ${properties === 1 ? 'property' : 'properties'}` : null,
+            equipment ? `${equipment} equipment ${equipment === 1 ? 'record' : 'records'}` : null,
+            drivers ? `${drivers} ${drivers === 1 ? 'driver' : 'drivers'}` : null,
+          ].filter(Boolean).join(', ')}.` : ''} Verify current coverage and any coverage held elsewhere.`,
         question: 'Ask about other vehicles, home ownership or renting, business activities and existing insurance.',
       });
     }
-    if (suggestions.length) results.push({ account_id: account.id, account_name: account.full_name, assigned_to: account.agent_user_id ?? null,
+    const renewalDates = entries.filter((entry) => entry.effective_date && entry.effective_date <= today
+      && (entry.expiration_date ?? entry.renewal_date ?? '') >= today)
+      .map((entry) => entry.renewal_date ?? entry.expiration_date ?? '').filter(Boolean);
+    if (suggestions.length) {
+      const opportunity: RetentionOpportunity = { account_id: account.id, account_name: account.full_name, assigned_to: account.agent_user_id ?? null,
       recorded_policy_count: recorded.length,
+      recorded_assets: { vehicles, properties, equipment, drivers },
+      priority: opportunityPriority(today, renewalDates, false, false),
       suggestions: suggestions.map((suggestion) => ({ ...suggestion,
         evidence_key: evidenceKey(suggestion.type, account, suggestion.type === 'single_policy_review' ? recorded : entries,
-          accountAssets, accountExposures), decision: null, decision_revision: null })) });
+          accountAssets, accountExposures), decision: null, decision_revision: null })) };
+      results.push({ ...opportunity, priority: reprioritizeRetentionOpportunity({
+        ...opportunity, suggestions: openRetentionSuggestions(opportunity.suggestions),
+      }).priority });
+    }
   }
-  return results.sort((a, b) => a.account_name.localeCompare(b.account_name) || a.account_id.localeCompare(b.account_id));
+  return results.sort((a, b) => compareOpportunityPriority(a.priority, b.priority)
+    || a.account_name.localeCompare(b.account_name) || a.account_id.localeCompare(b.account_id));
 }

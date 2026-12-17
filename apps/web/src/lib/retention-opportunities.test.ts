@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { retentionOpportunities, applyRetentionDecisions, openRetentionSuggestions, type RetentionPolicy, type RetentionDecision } from './retention-opportunities';
+import { retentionOpportunities, applyRetentionDecisions, openRetentionSuggestions, reprioritizeRetentionOpportunity, type RetentionPolicy, type RetentionDecision } from './retention-opportunities';
 
 const now = new Date('2026-07-01T18:00:00Z');
 const accounts = [{ id: 'a', full_name: 'Example client', account_type: 'personal' }];
@@ -7,7 +7,8 @@ function policy(line: string, changes: Partial<RetentionPolicy> = {}): Retention
   return { id: line, client_id: 'a', line_of_business: line, status: 'active', effective_date: '2026-01-01',
     expiration_date: '2026-12-31', renewal_date: null, ...changes };
 }
-const suggestions = (policies: RetentionPolicy[]) => retentionOpportunities(accounts, policies, now)[0]?.suggestions.map((item) => item.type) ?? [];
+const suggestions = (policies: RetentionPolicy[]) => openRetentionSuggestions(retentionOpportunities(accounts, policies, now)[0]?.suggestions ?? [])
+  .map((item) => item.type);
 
 describe('retention suggestions', () => {
   it('identifies actionable recorded home and BOP evidence without claiming coverage gaps', () => {
@@ -63,6 +64,25 @@ describe('retention suggestions', () => {
     const changed = retentionOpportunities(unknownAccount, [policy('Auto', { expiration_date: null })], now);
     expect(openRetentionSuggestions(applyRetentionDecisions(changed, [decision])[0].suggestions)).toHaveLength(1);
   });
+  it('offers broad discovery after specific single-policy reviews close, without duplicating open reviews', () => {
+    const [original] = retentionOpportunities(accounts, [policy('Home')], now);
+    expect(openRetentionSuggestions(original.suggestions).map((item) => item.type))
+      .toEqual(['home_auto', 'personal_umbrella']);
+    const decisions: RetentionDecision[] = original.suggestions
+      .filter((item) => item.type !== 'single_policy_review')
+      .map((item) => ({ account_id: 'a', suggestion_type: item.type, evidence_key: item.evidence_key,
+        disposition: 'reviewed', notes: '', assigned_to: 'agent', revision: 1 }));
+    const afterSpecific = applyRetentionDecisions([original], decisions)[0];
+    expect(openRetentionSuggestions(afterSpecific.suggestions).map((item) => item.type)).toEqual(['single_policy_review']);
+    const fallback = afterSpecific.suggestions.find((item) => item.type === 'single_policy_review');
+    if (!fallback) throw new Error('Expected single-policy discovery');
+    const afterAll = applyRetentionDecisions([original], [...decisions, { account_id: 'a', suggestion_type: fallback.type,
+      evidence_key: fallback.evidence_key, disposition: 'reviewed', notes: '', assigned_to: 'agent', revision: 1 }])[0];
+    expect(openRetentionSuggestions(afterAll.suggestions)).toEqual([]);
+    const reopened = applyRetentionDecisions(retentionOpportunities(accounts, [policy('Home')], now,
+      [{ id: 'vehicle', client_id: 'a', asset_type: 'vehicle' }]), decisions)[0];
+    expect(openRetentionSuggestions(reopened.suggestions).map((item) => item.type)).toEqual(['home_auto']);
+  });
   it('groups suggestions per matching account and excludes unrelated policies', () => {
     const result = retentionOpportunities([...accounts, { id: 'b', full_name: 'Other' }],
       [policy('Home'), policy('BOP'), policy('BOP', { client_id: 'missing' })], now);
@@ -73,11 +93,47 @@ describe('retention suggestions', () => {
     expect(suggestions([policy('Auto')])).toEqual(['auto_home', 'personal_umbrella']);
     const result = retentionOpportunities([{ id: 'a', full_name: 'Business', account_type: 'commercial' }],
       [policy('General Liability')], now, [{ client_id: 'a', asset_type: 'vehicle' }, { client_id: 'a', asset_type: 'equipment' }]);
-    expect(result[0].suggestions.map((entry) => entry.type)).toEqual([
+    expect(openRetentionSuggestions(result[0].suggestions).map((entry) => entry.type)).toEqual([
       'bop_workers_comp', 'commercial_property', 'commercial_auto', 'inland_marine', 'commercial_umbrella',
     ]);
     expect(retentionOpportunities([{ id: 'a', full_name: 'Business', account_type: 'commercial' }], [], now,
       [{ client_id: 'a', asset_type: 'vehicle' }, { client_id: 'a', asset_type: 'equipment' }])).toEqual([]);
+  });
+  it('uses recorded assets as evidence and reopens the relevant review when they change', () => {
+    const original = retentionOpportunities(accounts, [policy('Home')], now);
+    const home = original[0].suggestions.find((entry) => entry.type === 'home_auto');
+    if (!home) throw new Error('Expected home opportunity');
+    const decision: RetentionDecision = { account_id: 'a', suggestion_type: home.type, evidence_key: home.evidence_key,
+      disposition: 'reviewed', notes: '', assigned_to: 'agent', revision: 1 };
+    const changed = retentionOpportunities(accounts, [policy('Home')], now,
+      [{ id: 'v1', client_id: 'a', asset_type: 'vehicle' }, { id: 'v2', client_id: 'a', asset_type: 'vehicle' }]);
+    const review = applyRetentionDecisions(changed, [decision])[0].suggestions.find((entry) => entry.type === 'home_auto');
+    expect(review?.evidence).toContain('2 vehicles are recorded');
+    expect(review?.decision).toBeNull();
+    expect(changed[0].recorded_assets.vehicles).toBe(2);
+  });
+  it('prioritizes actual upcoming renewals and then recorded exposures without inventing a likelihood', () => {
+    const clients = [{ id: 'a', full_name: 'Alpha' }, { id: 'b', full_name: 'Beta' }, { id: 'c', full_name: 'Charlie' }];
+    const result = retentionOpportunities(clients, [
+      policy('Auto', { client_id: 'a' }), policy('Auto', { id: 'b', client_id: 'b' }),
+      policy('Auto', { id: 'c', client_id: 'c', expiration_date: '2026-07-20', renewal_date: '2026-07-20' }),
+    ], now, [{ id: 'asset', client_id: 'b', asset_type: 'vehicle' }]);
+    expect(result.map((item) => item.account_id)).toEqual(['c', 'b', 'a']);
+    expect(result.map((item) => item.priority.reason)).toEqual(['Renewal in 19 days', 'Recorded assets to review', 'Needs discovery']);
+    expect(result[1].suggestions[0].evidence).toContain('1 vehicle');
+  });
+  it('only prioritizes evidence relevant to the visible recommendations', () => {
+    const [item] = retentionOpportunities(accounts, [policy('Home')], now,
+      [{ id: 'vehicle', client_id: 'a', asset_type: 'vehicle' }]);
+    expect(item.priority.reason).toBe('Recorded assets to review');
+    const home = item.suggestions.find((entry) => entry.type === 'home_auto');
+    if (!home) throw new Error('Expected home opportunity');
+    const decision: RetentionDecision = { account_id: 'a', suggestion_type: home.type, evidence_key: home.evidence_key,
+      disposition: 'outside_coverage', notes: '', assigned_to: 'agent', revision: 1 };
+    const [reviewed] = applyRetentionDecisions([item], [decision]);
+    const open = reprioritizeRetentionOpportunity({ ...reviewed, suggestions: openRetentionSuggestions(reviewed.suggestions) });
+    expect(open.suggestions.map((entry) => entry.type)).toEqual(['personal_umbrella']);
+    expect(open.priority.reason).toBe('Coverage review');
   });
   it('suppresses closed decisions until relevant evidence changes, while preserving the previous version', () => {
     const original = retentionOpportunities(accounts, [policy('Home')], now);

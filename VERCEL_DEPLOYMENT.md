@@ -1,5 +1,47 @@
 # Vercel Deployment Checklist
 
+## Lead opportunity decisions and planning estimates
+
+Apply the individually reviewed `20261216190000_lead_opportunity_decisions.sql`
+and `20261216200000_shared_opportunity_decisions.sql` migrations in that order
+before deploying the corresponding web code. They add decision history,
+evidence locking, and shared reviews for equivalent linked lead and account
+opportunities. Decisions require scoped access; changed evidence reopens reviews
+and conflicting local changes require another review. Run
+`node scripts/test-lead-opportunity-locks.cjs` and
+`node scripts/test-shared-opportunity-decisions.cjs` from `apps/web` against
+an isolated Docker PostgreSQL container before release.
+
+Lead estimates are annual planning guesses calculated on read, not carrier
+quotes. Recorded manual premiums, quotes, and policies remain separate.
+Unsupported or unidentified coverage produces an incomplete total; displayed
+board totals cover displayed leads. The benchmark model is versioned in
+`lead-premium-planning.ts`, has not been calibrated to agency outcomes, and
+does not yet snapshot estimate history. Source figures and assumptions require
+periodic human review.
+
+Public benchmark sources include [NAIC auto expenditures](https://content.naic.org/sites/default/files/2024-adb-average-premium-supplement.pdf),
+[Insurify homeowners](https://insurify.com/homeowners-insurance/states/),
+[NerdWallet condo](https://www.nerdwallet.com/insurance/homeowners/learn/condo-insurance-cost)
+and [term life](https://www.nerdwallet.com/insurance/life/learn/average-life-insurance-rates),
+[RentalRealEstate landlord](https://rentalrealestate.com/data/landlord-insurance-cost/),
+[MoneyGeek motorcycle](https://www.moneygeek.com/insurance/motorcycle/average-cost-of-motorcycle-insurance/),
+Progressive [RV](https://www.progressive.com/answers/rv-insurance-cost/),
+[Arizona RV](https://www.progressive.com/answers/arizona-rv-insurance/),
+[boat](https://www.progressive.com/answers/average-boat-insurance-cost/),
+[renters](https://www.progressive.com/answers/average-renters-insurance-cost/),
+[umbrella](https://www.progressive.com/answers/umbrella-insurance-cost/) and
+[commercial auto](https://www.progressivecommercial.com/commercial-auto-insurance/commercial-auto-cost/),
+and Insureon [small business](https://www.insureon.com/small-business-insurance/cost),
+[construction](https://www.insureon.com/construction-contracting-business-insurance/cost),
+[inland marine](https://www.insureon.com/small-business-insurance/inland-marine/cost),
+[liquor liability](https://www.insureon.com/small-business-insurance/liquor-liability/cost)
+and [surety](https://www.insureon.com/small-business-insurance/surety-bonds/cost).
+National benchmarks, one vehicle where none is recorded, an inferred general
+liability review for an identifiable business, and sample life policies are
+planning assumptions. The combined RV/boat selection uses a midpoint for one
+unspecified recreational risk, not an estimate for both.
+
 ## Retention workspace
 
 The configured CRM database has the renewal-review, Retention settings and
@@ -19,8 +61,7 @@ potentially current policy for a coverage review when no more specific
 suggestion applies. This includes ambiguous Auto records and unverified or
 inactive single records; it does not assert current coverage or ownership of
 additional assets. Historical policy records are counted separately from
-current coverage. Lead estimated premiums remain agent-entered, not automatic
-carrier quotes.
+current coverage.
 
 ## Private Gmail conversations
 

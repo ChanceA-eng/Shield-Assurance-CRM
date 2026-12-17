@@ -13,7 +13,7 @@ import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import { canTransitionRenewalReview, isRenewalReviewStatus, type RenewalReviewStatus } from '../../lib/renewal-review';
 
 type View = 'renewals' | 'overdue' | 'opportunities';
-interface Result<T> { items: T[]; total: number; page: number; decision_warning?: string | null; exposure_warning?: string | null;
+interface Result<T> { items: T[]; total: number; page: number; decision_warning?: string | null; shared_warning?: string | null; exposure_warning?: string | null;
   can_edit_decisions?: boolean; can_assign_review?: boolean; viewer_id?: string }
 interface RenewalResult extends Result<CenterRow> {
   settings: RetentionRiskSettings;
@@ -87,11 +87,22 @@ export default function RetentionPage(): JSX.Element {
     </div>
     {summaryError ? <p role="alert" className="mb-4 text-sm text-cui-danger">Summary: {summaryError} <button type="button" className="underline" onClick={() => setRetry((value) => value + 1)}>Retry</button></p> : null}
     <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-    <Card><CardBody>
+    <aside aria-label="Retention filters"><Card><CardBody>
       <h3 className="mb-3 font-semibold">Filters</h3>
       <form className="grid gap-3" onSubmit={(event) => {
         event.preventDefault(); setQuery((current) => ({ ...current, search: name.trim(), page: 0 }));
       }}>
+        <fieldset aria-label="Retention views" className="grid gap-2">
+          <legend className="mb-2 text-sm font-bold">View</legend>
+          {([
+            ['renewals', 'Renewals · 90 days'],
+            ['overdue', 'Past due'],
+            ['opportunities', 'Sales opportunities'],
+          ] as const).map(([view, label]) => <button key={view} type="button"
+            className={`crm-button w-full text-left ${query.view === view ? 'font-bold ring-2 ring-cui-primary' : ''}`}
+            aria-pressed={query.view === view}
+            onClick={() => setQuery((current) => ({ ...current, view, page: 0 }))}>{label}</button>)}
+        </fieldset>
         <label className="text-sm font-bold">Search clients
           <input type="search" className="crm-input mt-1" maxLength={100} value={name}
             placeholder="Search clients" onChange={(event) => setName(event.target.value)} />
@@ -106,22 +117,13 @@ export default function RetentionPage(): JSX.Element {
           onChange={(event) => { setIncludeClosed(event.target.checked); setQuery((current) => ({ ...current, page: 0 })); }} /> Show closed decisions</label> : null}
         <button type="submit" className="crm-button">Search</button>
       </form>
-    </CardBody></Card>
+    </CardBody></Card></aside>
     <Card><CardBody>
-      <div className="flex flex-wrap gap-2 border-b border-cui-border pb-3" aria-label="Retention views">
-        {([
-          ['renewals', 'Renewals · 90 days'],
-          ['overdue', 'Past due'],
-          ['opportunities', 'Sales opportunities'],
-        ] as const).map(([view, label]) => <button key={view} type="button"
-          className={`crm-button ${query.view === view ? 'font-bold ring-2 ring-cui-primary' : ''}`}
-          aria-pressed={query.view === view}
-          onClick={() => setQuery((current) => ({ ...current, view, page: 0 }))}>{label}</button>)}
-      </div>
       {renewals?.setup_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{renewals.setup_warning}</p> : null}
       {renewals?.review_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{renewals.review_warning}</p> : null}
       {result?.decision_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{result.decision_warning}</p> : null}
       {result?.exposure_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{result.exposure_warning}</p> : null}
+      {result?.shared_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{result.shared_warning}</p> : null}
       {renewals?.can_edit_settings && !renewals.setup_warning ? <RiskSettings key={renewals.settings.revision}
         settings={renewals.settings} onSaved={() => setRetry((value) => value + 1)} /> : null}
       {error ? <p role="alert" className="mt-4 text-sm text-cui-danger">{error} <button type="button" className="underline" onClick={() => setRetry((value) => value + 1)}>Retry</button></p>
@@ -143,6 +145,8 @@ export default function RetentionPage(): JSX.Element {
             const high = row.renewals.some((entry) => entry.premium_risk === 'high');
             const unknown = row.renewals.some((entry) => entry.premium_risk === 'unknown');
             const hasNextTerm = row.renewals.some((entry) => entry.offer || entry.next_policies.length);
+            const attention = [...new Set(row.renewals.flatMap((entry) => entry.signals)
+              .filter((signal) => signal !== 'Renewal premium not recorded or not comparable'))];
             return <tr key={row.account_id} className="border-t border-cui-border">
               <td className="p-3"><button type="button" className="font-semibold text-cui-primary-strong hover:underline"
                 onClick={() => setSelection({ kind: 'renewal', row })}>{row.account_name}</button></td>
@@ -153,7 +157,8 @@ export default function RetentionPage(): JSX.Element {
               <td className="p-3 whitespace-nowrap">{totals.current === null ? 'Unavailable' : money(totals.current)}</td>
               <td className="p-3 whitespace-nowrap">{totals.renewal === null ? totals.partial ? 'Partial' : hasNextTerm ? 'Not comparable' : 'Not recorded' : money(totals.renewal)}</td>
               <td className="p-3 whitespace-nowrap">{totals.change === null ? totals.partial ? 'Partial' : 'Not comparable' : `${totals.change > 0 ? '+' : ''}${money(totals.change)}`}</td>
-              <td className="p-3">{high ? 'High' : unknown ? 'Unknown' : 'Below thresholds'}</td>
+              <td className="p-3">{high ? 'High' : unknown ? 'Unknown' : 'Below thresholds'}
+                {attention.map((signal) => <span key={signal} className="block text-xs text-cui-muted">{signal}</span>)}</td>
               <td className="p-3">{row.suggestions.length ? row.suggestions.map((suggestion) => suggestion.title).join(', ') : 'None recorded'}</td>
               <td className="p-3">{renewals.review_warning ? 'Unavailable' : row.renewals.length === 1 ? (row.renewals[0].review?.status ?? 'Not started').replaceAll('_', ' ') : 'View policies'}
                 {row.renewals.length === 1 && row.renewals[0].review?.assigned_to ? <span className="block text-xs text-cui-muted">
@@ -165,11 +170,12 @@ export default function RetentionPage(): JSX.Element {
       {opportunities && opportunities.items.length > 0 ? <div className="mt-3 overflow-x-auto rounded-lg border border-cui-border" role="region" aria-label="Sales opportunities" tabIndex={0}>
         <table className="w-full text-left text-sm">
           <thead className="bg-cui-light text-cui-muted"><tr><th className="p-3">Client</th><th className="p-3">Recorded policies</th>
-            <th className="p-3">Review</th><th className="p-3">Owner</th></tr></thead>
+            <th className="p-3">Priority</th><th className="p-3">Review</th><th className="p-3">Owner</th></tr></thead>
           <tbody>{opportunities.items.map((row) => <tr key={row.account_id} className="border-t border-cui-border">
             <td className="p-3"><button type="button" className="font-semibold text-cui-primary-strong hover:underline"
               onClick={() => setSelection({ kind: 'opportunity', row })}>{row.account_name}</button></td>
             <td className="p-3">{row.recorded_policy_count}</td>
+            <td className="p-3">{row.priority.reason}</td>
             <td className="p-3">{row.suggestions.map((suggestion) => suggestion.title).join(', ')}</td>
             <td className="p-3">{row.assigned_to ? row.assigned_to === result?.viewer_id ? 'You' : 'Assigned' : 'Unassigned'}</td>
           </tr>)}</tbody>
@@ -239,12 +245,21 @@ export default function RetentionPage(): JSX.Element {
           </section> : null}
           <section className="mt-5">
             <h3 className="font-semibold">Sales opportunities</h3>
+            {selection.kind === 'opportunity' && (selection.row.recorded_assets.vehicles || selection.row.recorded_assets.properties
+              || selection.row.recorded_assets.equipment || selection.row.recorded_assets.drivers) ? <p className="mt-2 text-sm text-cui-muted">
+              Recorded assets: {[
+                selection.row.recorded_assets.vehicles ? `${selection.row.recorded_assets.vehicles} vehicles` : null,
+                selection.row.recorded_assets.properties ? `${selection.row.recorded_assets.properties} properties` : null,
+                selection.row.recorded_assets.equipment ? `${selection.row.recorded_assets.equipment} equipment records` : null,
+                selection.row.recorded_assets.drivers ? `${selection.row.recorded_assets.drivers} drivers` : null,
+              ].filter(Boolean).join(', ')}</p> : null}
             {selection.row.suggestions.length ? <ul className="mt-2 space-y-2">{selection.row.suggestions.map((suggestion) => <li key={suggestion.type} className="rounded-lg bg-cui-body p-3 text-sm">
               <p className="font-semibold">{suggestion.title}</p><p className="mt-1 text-cui-muted">{suggestion.evidence}</p>
               <p className="mt-1">{suggestion.question}</p>
               <p className="mt-1">Status: {suggestion.decision?.disposition.replaceAll('_', ' ') ?? 'Not reviewed'} · Owner: {
                 (suggestion.decision?.assigned_to ?? selection.row.assigned_to)
                   ? (suggestion.decision?.assigned_to ?? selection.row.assigned_to) === result?.viewer_id ? 'You' : 'Assigned' : 'Unassigned'}</p>
+              {suggestion.sharedConflict ? <p role="status" className="mt-1 text-cui-warning">Linked decision changed. Review again.</p> : null}
               {result?.can_edit_decisions && !result.decision_warning ? <>
                 <button type="button" className="mt-2 font-semibold text-cui-primary-strong hover:underline" onClick={() => {
                   if ((editingPolicy || editingSuggestion || editingReview) && !confirmDiscard()) return;
@@ -392,20 +407,29 @@ function DecisionEditor({ suggestion, accountId, canAssign, onDirty, onSaved }: 
   const [assignedTo, setAssignedTo] = useState('');
   const [members, setMembers] = useState<Array<{ user_id: string; email: string; active: boolean }>>([]);
   const [assignmentError, setAssignmentError] = useState('');
+  const links = suggestion.sharedReviews ?? (suggestion.shared ? [suggestion.shared] : []);
+  const shareDecision = links.length > 0 && links.every((item) => item.canEdit);
   useEffect(() => {
-    if (!canAssign) return;
+    if (!canAssign || shareDecision) return;
     let active = true;
     void workspaceFetch<{ members?: Array<{ user_id: string; email: string; active: boolean }> } | null>(
       `/api/agency/assignment?record_type=client&record_id=${encodeURIComponent(accountId)}`)
       .then((response) => { if (active) setMembers((response?.members ?? []).filter((member) => member.active)); })
       .catch((failure: unknown) => { if (active) setAssignmentError(failure instanceof Error ? failure.message : 'Owners could not be loaded.'); });
     return () => { active = false; };
-  }, [accountId, canAssign]);
+  }, [accountId, canAssign, shareDecision]);
   return <form className="mt-3 space-y-2" onChange={onDirty} onSubmit={(event) => {
     event.preventDefault(); setSaving(true); setError('');
-    void workspaceFetch('/api/retention/decisions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ account_id: accountId, suggestion_type: suggestion.type, evidence_key: suggestion.evidence_key,
-        disposition, notes, revision: suggestion.decision_revision, ...(assignedTo ? { assigned_to: assignedTo } : {}) }) })
+    const entries = links.map((item) => ({ lead_id: item.match.leadId, lead_type: item.match.leadType,
+      lead_evidence: item.match.leadEvidence, account_evidence: item.match.accountEvidence,
+      lead_revision: item.leadRevision, account_revision: item.accountRevision, revision: item.revision }));
+    const body = shareDecision ? links.length === 1 ? { ...entries[0], account_id: accountId, disposition, notes }
+      : { account_id: accountId, account_type: suggestion.type, entries, disposition, notes }
+      : { account_id: accountId, suggestion_type: suggestion.type, evidence_key: suggestion.evidence_key,
+        disposition, notes, revision: suggestion.decision_revision, ...(assignedTo ? { assigned_to: assignedTo } : {}) };
+    const url = shareDecision ? `/api/leads/opportunities/shared-decisions${links.length > 1 ? '/batch' : ''}` : '/api/retention/decisions';
+    void workspaceFetch(url,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(onSaved).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Opportunity could not be saved.'))
       .finally(() => setSaving(false));
   }}>
@@ -419,9 +443,9 @@ function DecisionEditor({ suggestion, accountId, canAssign, onDirty, onSaved }: 
     </select></label>
     <label className="block">Notes (optional)<textarea className="crm-input mt-1 block w-full" maxLength={2000}
       value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
-    <label className="block">Owner<select className="crm-input mt-1 block w-full" value={assignedTo} onChange={(event) => setAssignedTo(event.target.value)}>
+    {!shareDecision ? <label className="block">Owner<select className="crm-input mt-1 block w-full" value={assignedTo} onChange={(event) => setAssignedTo(event.target.value)}>
       <option value="">Assign to me</option>{members.map((member) => <option key={member.user_id} value={member.user_id}>{member.email}</option>)}
-    </select></label>
+    </select></label> : null}
     {assignmentError ? <p role="alert" className="text-cui-danger">{assignmentError} You can still assign this to yourself.</p> : null}
     <button className="crm-button" disabled={saving}>{saving ? 'Saving...' : 'Save decision'}</button>
     {error ? <p role="alert" className="text-cui-danger">{error}</p> : null}
@@ -489,6 +513,5 @@ function RiskSettings({ settings, onSaved }: { settings: RetentionRiskSettings; 
       <button className="crm-button" disabled={saving}>{saving ? 'Saving...' : 'Save thresholds'}</button>
       {error ? <p role="alert" className="text-cui-danger">{error}</p> : null}
     </form>
-    <p className="mt-2 text-cui-muted">An increase meeting either threshold is flagged high.</p>
   </details>;
 }

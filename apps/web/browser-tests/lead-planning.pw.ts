@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test';
+
+test('pipeline shows computed annual estimates and marks incomplete totals', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/browser-tests/lead-planning-harness.html');
+  await expect(page.getByText('$1.5K est.')).toBeVisible();
+  await expect(page.getByText('Shown: partial (1 missing)')).toBeVisible();
+  await expect(page.getByText('$9K', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('$5K', { exact: true })).toHaveCount(0);
+});
+
+test('lead page displays automatic estimates separately from recorded premiums', async ({ page }) => {
+  const lead = { id: 'one', full_name: 'Synthetic lead', status: 'new', source: 'referral',
+    line_of_business: 'Auto', estimated_premium: 9000, created_at: '2026-01-01' };
+  await page.route('**/node_modules/.vite/deps/next_server.js*', (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: 'export default {};' }));
+  await page.route('**/api/**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/leads') return route.fulfill({ json: [lead] });
+    if (url.pathname === '/api/leads/planning-estimates') return route.fulfill({ json: {
+      count: 1, total: 1471.24, partial_total: 1471.24, missing: 0, estimates: [{ id: 'one', amount: 1471.24 }],
+    } });
+    if (url.pathname === '/api/leads/stats') return route.fulfill({ json: { active: 1, won: 0, lost: 0, inactive: 0 } });
+    if (url.pathname === '/api/agency/time-zone') return route.fulfill({ json: { time_zone: 'America/Phoenix' } });
+    if (url.pathname === '/api/tasks') return route.fulfill({ json: [] });
+    return route.fulfill({ json: { items: [], total: 0, page: 0 } });
+  });
+  await page.goto('/browser-tests/lead-planning-page-harness.html?view=list');
+  await expect(page.getByText('Estimated annual premium: $1,471.24 · 1 leads')).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: 'Synthetic lead' });
+  await expect(row.getByText('$1,471.24')).toBeVisible();
+  await expect(row.getByText('$9,000')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Edit Synthetic lead' }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit Lead' }).getByLabel('Recorded premium ($)')).toHaveValue('9000');
+  const unchanged = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/leads' && request.method() === 'PATCH');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  expect((await unchanged).postDataJSON()).not.toHaveProperty('estimated_premium');
+  await row.getByRole('button', { name: 'Edit Synthetic lead' }).click();
+  await page.getByRole('dialog', { name: 'Edit Lead' }).getByLabel('Recorded premium ($)').fill('8500');
+  const changed = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/leads' && request.method() === 'PATCH');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  expect((await changed).postDataJSON()).toMatchObject({ estimated_premium: '8500' });
+  await page.goto('/browser-tests/lead-planning-page-harness.html?view=queue');
+  await expect(page.getByRole('region', { name: 'Lead opportunities' })).toBeVisible();
+  await page.getByText('Business reviews and next actions').click();
+  await expect(page.getByRole('button', { name: 'Refresh business reviews' })).toBeVisible();
+});

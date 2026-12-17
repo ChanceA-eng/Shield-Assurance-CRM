@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Mail, Phone } from 'lucide-react';
 import {
   DndContext,
@@ -21,6 +21,7 @@ import {
   type LeadStatus,
   type LostReason,
 } from '../../lib/lead-pipeline';
+import { summarizeRecordedLeadPremiums } from '../../lib/lead-premium-summary';
 
 export interface PipelineLead {
   do_not_contact?: boolean;
@@ -32,6 +33,8 @@ export interface PipelineLead {
   source?: string | null;
   status: string;
   estimated_premium?: number | string | null;
+  forecast_premium?: number | null;
+  forecast_inferred?: boolean;
   stage_changed_at?: string | null;
   created_at: string;
 }
@@ -127,7 +130,7 @@ function LeadCard({
   onSelect?: (lead: PipelineLead) => void;
   dragging?: boolean;
 }): JSX.Element {
-  const premium = toNumber(lead.estimated_premium);
+  const premium = toNumber(lead.forecast_premium);
   return (
     <div
       onClick={onSelect ? () => onSelect(lead) : undefined}
@@ -169,7 +172,8 @@ function LeadCard({
               <Mail className="h-3.5 w-3.5" />
             </a>
           ) : null}
-          {premium > 0 ? <span className="text-xs font-bold text-cui-success">{formatMoney(premium)}</span> : null}
+          {premium > 0 ? <span className="text-xs font-bold text-cui-success" title="Estimated annual premium">{formatMoney(premium)} {lead.forecast_inferred ? 'inferred est.' : 'est.'}</span>
+            : lead.forecast_premium === null ? <span className="text-xs text-cui-muted">Unavailable</span> : null}
         </div>
       </div>
     </div>
@@ -210,7 +214,7 @@ function StageColumn({
   onSelectLead: (lead: PipelineLead) => void;
 }): JSX.Element {
   const { setNodeRef, isOver } = useDroppable({ id: status });
-  const totalPremium = leads.reduce((sum, lead) => sum + toNumber(lead.estimated_premium), 0);
+  const premium = summarizeRecordedLeadPremiums(leads.map((lead) => ({ estimated_premium: lead.forecast_premium })));
 
   return (
     <div
@@ -222,7 +226,9 @@ function StageColumn({
         <p className="text-sm font-bold text-cui-text">
           {LEAD_STATUS_LABELS[status]} <span className="font-normal text-cui-muted">({leads.length})</span>
         </p>
-        {totalPremium > 0 ? <p className="text-xs font-bold text-cui-success">{formatMoney(totalPremium)}</p> : null}
+        {leads.length ? <p className="text-xs font-bold text-cui-muted">{premium.total === null
+          ? premium.missing ? `Shown: partial (${premium.missing} missing)` : 'Shown: unavailable'
+          : `Shown: ${formatMoney(premium.total)}`}</p> : null}
       </div>
       <div ref={setNodeRef} className="flex flex-1 flex-col gap-2 overflow-y-auto p-2 pt-0">
         {leads.length === 0 ? (
