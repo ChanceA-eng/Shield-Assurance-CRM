@@ -13,6 +13,22 @@ function Person({ skin, top, hairBack, hairFront, extra }: { skin: string; top: 
     <ellipse cx="32" cy="29" rx="12" ry="13.5" fill={skin} />{hairFront}{eyes()}{smile()}{extra}</>;
 }
 
+function Anime({ skin, hair, outfit, eye, style, accessory }: { skin: string; hair: string; outfit: string; eye: string; style: 'long' | 'short' | 'twin' | 'spiky'; accessory?: ReactNode }): JSX.Element {
+  return <>
+    {style === 'twin' ? <><ellipse cx="15" cy="35" rx="7" ry="19" fill={hair} /><ellipse cx="49" cy="35" rx="7" ry="19" fill={hair} /></> : null}
+    <path d={style === 'long' ? 'M15 31Q13 7 32 8T49 31L52 55H12Z' : 'M16 31Q14 8 32 8T48 31L45 42H19Z'} fill={hair} />
+    <path d="M8 64Q11 47 27 46H37Q53 47 56 64Z" fill={outfit} />
+    <path d="M25 47L32 55L39 47L36 45H28Z" fill="#fff" />
+    <path d="M27 39H37V48L32 51L27 48Z" fill={skin} />
+    <path d="M19 26Q19 15 32 15T45 26V32Q44 43 32 46Q20 43 19 32Z" fill={skin} />
+    <path d={style === 'spiky' ? 'M17 27L14 17L22 19L22 10L29 15L35 7L38 15L48 13L45 27L39 21L32 26L30 19L23 27Z' : 'M18 27Q16 10 32 10T46 27L43 25L40 19Q36 24 31 25L32 19Q26 26 18 27Z'} fill={hair} />
+    {[25, 39].map((x) => <g key={x}><ellipse cx={x} cy="32" rx="3.3" ry="4.3" fill="#fff" /><ellipse cx={x} cy="32.5" rx="2.1" ry="3.3" fill={eye} /><circle cx={x - 0.6} cy="31" r="0.9" fill="#fff" /><path d={`M${x - 3.5} 29q3.5-2 7 0`} stroke="#30222d" strokeWidth="1.1" fill="none" /></g>)}
+    <path d="M29.5 40Q32 42 34.5 40" fill="none" stroke="#a95758" strokeWidth="1" strokeLinecap="round" />
+    <ellipse cx="21" cy="37" rx="2" ry="1" fill="#ed9b9b" opacity=".55" /><ellipse cx="43" cy="37" rx="2" ry="1" fill="#ed9b9b" opacity=".55" />
+    {accessory}
+  </>;
+}
+
 interface Art { bg: string; art: JSX.Element }
 const ARTS: Record<string, Art> = {
   'preset-1': { bg: '#1e88e5', art: <Person skin="#f1c7a0" top="#ffffff" hairFront={<path d="M19.5 27c-1-14 24-16 25 0-4-5-8-7-12.5-7s-8 2-12.5 7z" fill="#3b2a1d" />} /> },
@@ -39,6 +55,26 @@ const ARTS: Record<string, Art> = {
   'preset-22': { bg: '#0d1b4a', art: <><circle cx="10" cy="12" r="1.2" fill="#fff" /><circle cx="54" cy="20" r="1.2" fill="#fff" /><circle cx="50" cy="8" r="1" fill="#fff" /><circle cx="32" cy="32" r="21" fill="#eceff1" /><rect x="17" y="21" width="30" height="22" rx="11" fill="#1a237e" /><path d="M22 27q10-6 20 0" stroke="#64b5f6" strokeWidth="3" fill="none" strokeLinecap="round" /><circle cx="25" cy="38" r="1.5" fill="#fff" /><rect x="22" y="50" width="20" height="14" rx="5" fill="#cfd8dc" /></> },
   'preset-23': { bg: '#37474f', art: <><circle cx="32" cy="32" r="20" fill="#212121" /><rect x="16" y="26" width="32" height="10" rx="5" fill="#f1c7a0" />{eyes(31, 7, '#111', 2.2)}<path d="M14 24c10-4 26-4 36 0v-3c-10-5-26-5-36 0z" fill="#d32f2f" /><path d="M50 22l8 6-8 2z" fill="#d32f2f" /><rect x="22" y="50" width="20" height="14" rx="4" fill="#212121" /></> },
   'preset-24': { bg: '#ffe082', art: <><path d="M12 22l6 8-8 2zM52 22l-6 8 8 2z" fill="#2e7d32" /><path d="M24 8l3 9h-6zM40 8l3 9h-6z" fill="#fbc02d" /><path d="M32 12c-12 0-18 8-18 20 0 10 8 18 18 18s18-8 18-18c0-12-6-20-18-20z" fill="#43a047" /><ellipse cx="32" cy="42" rx="10" ry="7" fill="#a5d6a7" /><circle cx="28" cy="42" r="1.3" fill="#1b5e20" /><circle cx="36" cy="42" r="1.3" fill="#1b5e20" /><path d="M20 28q5-4 9 0M35 28q5-4 9 0" stroke="#1b5e20" strokeWidth="2" fill="none" /><circle cx="24" cy="31" r="2" fill="#ffeb3b" /><circle cx="40" cy="31" r="2" fill="#ffeb3b" /></> },
+  'preset-25': { bg: '#f9d9a8', art: <><path d="M15 29Q10 19 15 9L25 20M49 29Q54 19 49 9L39 20" fill="#cd834d" stroke="#a66039" strokeWidth="2" /><path d="M14 34Q14 17 32 18T50 34Q51 50 32 53Q13 50 14 34Z" fill="#e9a76e" /><path d="M24 21L32 31L40 21Q39 35 46 41Q43 51 32 53Q21 51 18 41Q25 35 24 21Z" fill="#fff3e1" />{eyes(34, 8, '#412d25', 2.2)}<ellipse cx="32" cy="40" rx="3" ry="2" fill="#56352c" /><path d="M29 43q3 3 6 0" fill="none" stroke="#8c5045" strokeWidth="1.5" /><ellipse cx="20" cy="39" rx="2.5" ry="1.5" fill="#f3a5a0" /><ellipse cx="44" cy="39" rx="2.5" ry="1.5" fill="#f3a5a0" /></> },
+  'preset-26': { bg: '#ffe1e7', art: <><path d="M16 28L13 14Q13 9 19 13L25 21M48 28L51 14Q51 9 45 13L39 21" fill="#f5a5b3" /><circle cx="32" cy="34" r="19" fill="#ffc2ce" />{eyes(31, 8, '#57383b', 2.2)}<ellipse cx="32" cy="40" rx="8" ry="6" fill="#ee9cac" /><circle cx="29" cy="40" r="1.2" fill="#b65c70" /><circle cx="35" cy="40" r="1.2" fill="#b65c70" /><circle cx="19" cy="38" r="2.5" fill="#f49bac" /><circle cx="45" cy="38" r="2.5" fill="#f49bac" /></> },
+  'preset-27': { bg: '#d8efe8', art: <><circle cx="15" cy="25" r="9" fill="#a5aeb0" /><circle cx="49" cy="25" r="9" fill="#a5aeb0" /><circle cx="15" cy="25" r="5" fill="#f1c6c7" /><circle cx="49" cy="25" r="5" fill="#f1c6c7" /><circle cx="32" cy="34" r="18" fill="#bfc9c9" />{eyes(32, 7, '#35434a', 2.1)}<ellipse cx="32" cy="39" rx="4" ry="6" fill="#52616a" /><path d="M28 46q4 3 8 0" stroke="#6f7776" strokeWidth="1.5" fill="none" /></> },
+  'preset-28': { bg: '#ffebc5', art: <><circle cx="17" cy="22" r="7" fill="#d9915a" /><circle cx="47" cy="22" r="7" fill="#d9915a" /><circle cx="32" cy="34" r="19" fill="#edb77e" /><ellipse cx="20" cy="39" rx="7" ry="6" fill="#ffe5c9" /><ellipse cx="44" cy="39" rx="7" ry="6" fill="#ffe5c9" />{eyes(31, 7, '#533a35', 2.4)}<path d="M29 38h6l-3 3z" fill="#cc7b81" /><path d="M27 43q5 4 10 0" fill="none" stroke="#98605c" strokeWidth="1.5" /></> },
+  'preset-29': { bg: '#ccecf2', art: <><circle cx="17" cy="22" r="6" fill="#795244" /><circle cx="47" cy="22" r="6" fill="#795244" /><circle cx="32" cy="34" r="19" fill="#9b6b55" /><ellipse cx="32" cy="40" rx="13" ry="9" fill="#ead1ad" />{eyes(31, 7, '#342d29', 2.2)}<ellipse cx="32" cy="38" rx="3" ry="2" fill="#4a3730" /><path d="M26 42q6 5 12 0M18 40l7 1M39 41l7-1" stroke="#765c50" strokeWidth="1.3" fill="none" /></> },
+  'preset-30': { bg: '#e4e6d6', art: <><path d="M14 29L15 13L25 20M50 29L49 13L39 20" fill="#a94738" stroke="#eee1c5" strokeWidth="3" /><circle cx="32" cy="34" r="19" fill="#c86549" /><path d="M16 33q8 2 11-7l5 8 5-8q3 9 11 7-1 18-16 20-15-2-16-20z" fill="#f6e8d1" /><path d="M18 28q4-5 9 0M37 28q5-5 9 0" stroke="#8c4438" strokeWidth="3" fill="none" />{eyes(32, 7, '#3c3431', 2.1)}<path d="M29 40h6l-3 3z" fill="#533b38" /></> },
+  'preset-31': { bg: '#dcebcf', art: <><circle cx="32" cy="34" r="19" fill="#b49b7c" /><path d="M16 31q8-10 14 1-3 10-10 9-6-1-4-10M48 31q-8-10-14 1 3 10 10 9 6-1 4-10" fill="#78695e" />{eyes(33, 7, '#332e2b', 1.8)}<ellipse cx="32" cy="40" rx="3.5" ry="2.5" fill="#55483d" /><path d="M27 44q5 3 10 0" stroke="#6b5549" strokeWidth="1.4" fill="none" /></> },
+  'preset-32': { bg: '#e6d9f4', art: <><g fill="#fffaf1"><circle cx="19" cy="22" r="8" /><circle cx="29" cy="18" r="8" /><circle cx="39" cy="18" r="8" /><circle cx="47" cy="24" r="8" /><circle cx="18" cy="36" r="8" /><circle cx="46" cy="36" r="8" /><circle cx="32" cy="40" r="15" /></g><ellipse cx="32" cy="34" rx="13" ry="14" fill="#d8c6b5" />{eyes(32, 5, '#483f42', 1.8)}<path d="M29 39q3 3 6 0" fill="none" stroke="#806a67" strokeWidth="1.3" /><circle cx="21" cy="38" r="2" fill="#edaeb1" /><circle cx="43" cy="38" r="2" fill="#edaeb1" /></> },
+  'preset-33': { bg: '#cfecf5', art: <><path d="M25 18q-4-9 3-10l4 7q4-8 9-5l-3 9" fill="#ffe27a" /><circle cx="32" cy="35" r="19" fill="#ffe27a" />{eyes(31, 7, '#544437', 2.1)}<path d="M26 37q6-3 12 0l-6 6z" fill="#f29e4c" /><circle cx="19" cy="38" r="2.5" fill="#f6b2a1" /><circle cx="45" cy="38" r="2.5" fill="#f6b2a1" /></> },
+  'preset-34': { bg: '#d7e8f7', art: <><path d="M17 26L14 13Q18 10 24 20M47 26L50 13Q46 10 40 20" fill="#e4bdac" /><circle cx="32" cy="34" r="19" fill="#faf6ea" /><path d="M18 26q6-10 12-7l-4 10-8 4zM43 40q8-4 5-12l-6 2z" fill="#574b49" />{eyes(32, 7, '#403b38', 2)}<ellipse cx="32" cy="41" rx="9" ry="6" fill="#eebfc0" /><circle cx="29" cy="41" r="1.2" fill="#bd8587" /><circle cx="35" cy="41" r="1.2" fill="#bd8587" /></> },
+  'preset-35': { bg: '#d7e8fa', art: <><path d="M16 28L7 20M15 34L5 33M16 40L7 46M48 28L57 20M49 34L59 33M48 40L57 46" stroke="#f08caa" strokeWidth="4" strokeLinecap="round" /><ellipse cx="32" cy="35" rx="19" ry="16" fill="#f7b7cc" />{eyes(33, 7, '#513a4a', 2.3)}<path d="M28 40q4 4 8 0" stroke="#9e596e" strokeWidth="1.4" fill="none" /><circle cx="21" cy="39" r="2.5" fill="#f294b0" /><circle cx="43" cy="39" r="2.5" fill="#f294b0" /></> },
+  'preset-36': { bg: '#d8eddb', art: <><circle cx="18" cy="21" r="5" fill="#926c52" /><circle cx="46" cy="21" r="5" fill="#926c52" /><path d="M13 34Q13 19 32 19T51 34V42Q49 52 32 52T13 42Z" fill="#b88c69" /><path d="M15 39q17-7 34 0v5q-3 8-17 8t-17-8z" fill="#d0aa83" />{eyes(32, 8, '#44352e', 2)}<ellipse cx="32" cy="40" rx="4" ry="2.5" fill="#644c3e" /><path d="M28 44q4 3 8 0" fill="none" stroke="#745646" strokeWidth="1.3" /><circle cx="48" cy="12" r="5" fill="#f8a7b3" /><circle cx="48" cy="12" r="2" fill="#f7df75" /></> },
+  'preset-37': { bg: '#fce1ee', art: <Anime skin="#f5cbb4" hair="#d97ea3" outfit="#8a6ab6" eye="#8d5b9c" style="twin" accessory={<><circle cx="17" cy="17" r="3" fill="#f7e19f" /><circle cx="47" cy="17" r="3" fill="#f7e19f" /></>} /> },
+  'preset-38': { bg: '#d7eafa', art: <Anime skin="#e7b28d" hair="#344b74" outfit="#e3a65c" eye="#478da6" style="spiky" accessory={<path d="M20 20Q32 17 44 20" stroke="#e9bd73" strokeWidth="2" fill="none" />} /> },
+  'preset-39': { bg: '#e9e1fa', art: <Anime skin="#f6d5bd" hair="#8570bd" outfit="#555d98" eye="#6f70bc" style="long" accessory={<path d="M42 14l1.5 3 3.5.5-2.5 2.5.5 3.5-3-1.6-3 1.6.5-3.5-2.5-2.5 3.5-.5z" fill="#f8df83" />} /> },
+  'preset-40': { bg: '#d9f1e7', art: <Anime skin="#b97956" hair="#38334f" outfit="#5c9384" eye="#7aaa87" style="short" accessory={<><circle cx="17" cy="29" r="2.7" fill="#dfb96e" /><circle cx="47" cy="29" r="2.7" fill="#dfb96e" /></>} /> },
+  'preset-41': { bg: '#ffe8d2', art: <Anime skin="#f4c3a5" hair="#e7975f" outfit="#b75867" eye="#a67351" style="short" accessory={<path d="M20 16l-4-7 8 3M44 16l4-7-8 3" fill="#e7975f" stroke="#b86c51" strokeWidth="1.5" />} /> },
+  'preset-42': { bg: '#dce6fa', art: <Anime skin="#c9906a" hair="#718dbb" outfit="#344b70" eye="#6488bc" style="long" accessory={<path d="M19 20q13-5 26 0" stroke="#e7e9f8" strokeWidth="2.5" fill="none" />} /> },
+  'preset-43': { bg: '#f9dce1', art: <Anime skin="#f3c6a9" hair="#523b4c" outfit="#ad6b82" eye="#aa7869" style="twin" accessory={<><path d="M14 18l4-3 3 3-3 3zM43 18l3-3 4 3-4 3z" fill="#ec98af" /><circle cx="18" cy="18" r="1.3" fill="#fff0b0" /><circle cx="46" cy="18" r="1.3" fill="#fff0b0" /></>} /> },
+  'preset-44': { bg: '#e4f1ed', art: <Anime skin="#ecc29f" hair="#5b857c" outfit="#806798" eye="#729c82" style="spiky" accessory={<path d="M41 14l3-3 3 3-3 3z" fill="#f3d16f" />} /> },
 };
 
 export const AVATAR_LABELS: Record<string, string> = {
@@ -47,6 +83,11 @@ export const AVATAR_LABELS: Record<string, string> = {
   'preset-9': 'Cat', 'preset-10': 'Dog', 'preset-11': 'Fox', 'preset-12': 'Panda', 'preset-13': 'Owl', 'preset-14': 'Bear',
   'preset-15': 'Rabbit', 'preset-16': 'Penguin', 'preset-17': 'Lion', 'preset-18': 'Frog',
   'preset-19': 'Robot', 'preset-20': 'Alien', 'preset-21': 'Wizard', 'preset-22': 'Astronaut', 'preset-23': 'Ninja', 'preset-24': 'Dragon',
+  'preset-25': 'Corgi', 'preset-26': 'Piglet', 'preset-27': 'Koala', 'preset-28': 'Hamster', 'preset-29': 'Otter', 'preset-30': 'Red panda',
+  'preset-31': 'Sloth', 'preset-32': 'Lamb', 'preset-33': 'Duckling', 'preset-34': 'Calf', 'preset-35': 'Axolotl', 'preset-36': 'Capybara',
+  'preset-37': 'Anime pink twin tails', 'preset-38': 'Anime blue-haired adventurer', 'preset-39': 'Anime lavender star',
+  'preset-40': 'Anime short-haired traveler', 'preset-41': 'Anime cat ears', 'preset-42': 'Anime blue-haired dreamer',
+  'preset-43': 'Anime ribbon twin tails', 'preset-44': 'Anime green-haired hero',
 };
 
 function Preset({ id }: { id: string }): JSX.Element {

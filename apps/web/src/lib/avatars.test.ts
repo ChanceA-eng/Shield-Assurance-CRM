@@ -6,7 +6,9 @@ const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2
 describe('validAvatar', () => {
   it('accepts built-in avatars and real JPEG uploads only', () => {
     expect(validAvatar('preset', 'preset-24')).toBe(true);
-    expect(validAvatar('preset', 'preset-25')).toBe(false);
+    expect(validAvatar('preset', 'preset-25')).toBe(true);
+    expect(validAvatar('preset', 'preset-44')).toBe(true);
+    expect(validAvatar('preset', 'preset-45')).toBe(false);
     expect(validAvatar('upload', jpeg)).toBe(true);
     expect(validAvatar('upload', `data:image/jpeg;base64,${Buffer.from('<svg onload=x>').toString('base64')}`)).toBe(false);
     expect(validAvatar('upload', 'data:image/svg+xml;base64,AAAA')).toBe(false);

@@ -45,7 +45,7 @@ export default function AvatarPicker(): JSX.Element {
         <button type="button" disabled={busy} onClick={() => file.current?.click()} className="text-sm text-cui-primary underline">Upload your own</button>
       </div>
     </div>
-    <div role="group" aria-label="Choose an avatar" className="grid grid-cols-8 gap-2 sm:grid-cols-12">
+    <div role="group" aria-label="Choose an avatar" className="grid grid-cols-[repeat(auto-fill,40px)] gap-2">
       {AVATAR_PRESETS.map((id) => <button key={id} type="button" disabled={busy} aria-label={AVATAR_LABELS[id]} aria-pressed={avatar?.value === id} onClick={() => void save('preset', id)}
         className={`rounded-full p-0.5 ${avatar?.value === id ? 'ring-2 ring-cui-primary' : 'hover:ring-2 hover:ring-cui-border'}`}><Avatar avatar={{ kind: 'preset', value: id }} size={36} /></button>)}
     </div>
