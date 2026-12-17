@@ -354,6 +354,11 @@ if (usernameGuard.error?.code !== '42501') {
   throw new Error(`Username authorization contract failed: ${usernameGuard.error?.message ?? 'An unauthorized actor was accepted.'}`);
 }
 
+const recoveryGuard = await supabase.rpc('clear_mfa_recovery_codes', { p_actor: null, p_target: null, p_action: 'schema-check' });
+if (recoveryGuard.error?.code !== '42501') {
+  throw new Error(`MFA recovery contract failed: ${recoveryGuard.error?.message ?? 'An unauthorized actor was accepted.'}`);
+}
+
 const avatarGuard = await supabase.rpc('set_member_avatar', { p_actor: null, p_kind: 'preset', p_value: 'preset-1' });
 if (avatarGuard.error?.code !== '42501') {
   throw new Error(`Avatar authorization contract failed: ${avatarGuard.error?.message ?? 'An unauthorized actor was accepted.'}`);

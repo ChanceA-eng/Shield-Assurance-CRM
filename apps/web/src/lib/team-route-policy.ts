@@ -25,6 +25,8 @@ routes(['/settings/agency-information'], { GET: permission('agency.manage', fals
 routes(['/account/email', '/account/password'], { POST: handler('personal') });
 routes(['/account/username'], { GET: handler('personal'), POST: handler('personal') });
 routes(['/account/avatar'], { GET: handler('personal'), PUT: handler('personal') });
+routes(['/account/mfa-recovery'], { GET: handler('personal'), POST: handler('personal') });
+routes(['/auth/mfa-recovery'], { POST: handler('personal') });
 routes(['/agency'], { GET: handler('agency'), POST: handler('agency'), PUT: handler('agency'), PATCH: handler('agency') });
 routes(['/agency/assignment', '/agency/sender', '/agency/time-zone'], { GET: handler('agency') });
 routes(['/agency/claim'], { POST: handler('agency') });

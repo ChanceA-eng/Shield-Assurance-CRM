@@ -3,6 +3,7 @@ import { assertTeamDelegation, TeamAccessError, type TeamAccess } from '@crm/sha
 import type { NextRequest } from 'next/server';
 import { accountMailReady, sendAccountMail, sendTeamInviteMail } from './account-mail';
 import { accountOrigin, securityLimit } from './account-security';
+import { removeAllFactors } from './mfa-recovery';
 import { teamInviteRedirect } from './agency-membership';
 import { WorkspaceError } from './record-scope';
 import { parseTeamProfileGrants } from './team-profile-permissions';
@@ -151,6 +152,16 @@ export async function writeTeamSettings(request: NextRequest, db: SupabaseClient
     const result = await db.rpc('save_team_contact', { p_actor: actor, p_target: body.user_id, p_version: body.version,
       p_name: name, p_phone: phone, p_address: address });
     if (result.error) throw databaseError(result.error);
+    return;
+  }
+  if (action === 'reset-mfa') {
+    if (!isUuid(body.user_id)) throw new WorkspaceError('Choose an active team member.', 400);
+    const authorized = await db.rpc('authorize_team_reset', { p_actor: actor, p_target: body.user_id });
+    if (authorized.error) throw databaseError(authorized.error);
+    if (typeof authorized.data !== 'string' || !authorized.data) throw new WorkspaceError('Two-step reset is unavailable.', 503);
+    await removeAllFactors(db, body.user_id);
+    const cleared = await db.rpc('clear_mfa_recovery_codes', { p_actor: actor, p_target: body.user_id, p_action: 'mfa_reset_by_admin' });
+    if (cleared.error) throw databaseError(cleared.error);
     return;
   }
   if (action === 'reset') {

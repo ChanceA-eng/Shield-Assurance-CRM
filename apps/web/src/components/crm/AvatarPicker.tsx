@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AVATAR_PRESETS } from '../../lib/avatars';
 import { workspaceFetch } from '../../lib/workspace-fetch';
-import Avatar, { type AvatarValue } from './Avatar';
+import Avatar, { AVATAR_LABELS, type AvatarValue } from './Avatar';
 
 // Resizes to a 192px square JPEG so uploads stay small and are always re-encoded.
 async function toJpeg(file: File): Promise<string> {
@@ -46,7 +46,7 @@ export default function AvatarPicker(): JSX.Element {
       </div>
     </div>
     <div role="group" aria-label="Choose an avatar" className="grid grid-cols-8 gap-2 sm:grid-cols-12">
-      {AVATAR_PRESETS.map((id) => <button key={id} type="button" disabled={busy} aria-label={`Avatar ${id.replace('preset-', '')}`} aria-pressed={avatar?.value === id} onClick={() => void save('preset', id)}
+      {AVATAR_PRESETS.map((id) => <button key={id} type="button" disabled={busy} aria-label={AVATAR_LABELS[id]} aria-pressed={avatar?.value === id} onClick={() => void save('preset', id)}
         className={`rounded-full p-0.5 ${avatar?.value === id ? 'ring-2 ring-cui-primary' : 'hover:ring-2 hover:ring-cui-border'}`}><Avatar avatar={{ kind: 'preset', value: id }} size={36} /></button>)}
     </div>
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}

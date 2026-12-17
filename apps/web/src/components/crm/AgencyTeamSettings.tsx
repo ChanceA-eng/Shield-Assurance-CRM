@@ -444,6 +444,11 @@ export default function AgencyTeamSettings({ initial }: { initial: TeamSettingsD
                 void run({ action: 'reset', user_id: profile.member.user_id }, 'Password reset email accepted by the provider. Delivery is not confirmed.');
               }
             }}>Send password reset</button> : <p className="text-sm text-cui-muted">Password reset is unavailable for this member.</p>}
+            {canEdit(profile.member) && profile.member.active ? <button type="button" className="crm-button ml-2" disabled={busy || profileLoading} onClick={() => {
+              if (window.confirm(`Reset two-step verification for ${profile.member.email}? They will need to set it up again.`)) {
+                void run({ action: 'reset-mfa', user_id: profile.member.user_id }, 'Two-step verification was reset.');
+              }
+            }}>Reset two-step verification</button> : null}
             {setupPending(profile.member) && withinAuthority(profile.member) && <div className="flex flex-wrap gap-2">
               <button type="button" className="crm-button" disabled={busy || profileLoading || Boolean(team?.invitationIssue)}
                 onClick={() => void run({ action: 'resend', user_id: profile.member.user_id }, 'Email accepted by the provider. Delivery is not confirmed.')}>Resend setup</button>

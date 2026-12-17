@@ -1,6 +1,7 @@
 export type MfaDecision = 'allow' | 'challenge' | 'enroll';
 
 export const MFA_REMINDER_HEADER = 'x-crm-mfa-reminder';
+const MFA_RECOVERY_PATH = '/api/auth/mfa-recovery';
 
 export interface MfaInput {
   enabled: boolean;
@@ -22,7 +23,10 @@ export function mfaEnabled(env: string | undefined): boolean {
 
 export async function mfaDecision(input: MfaInput): Promise<{ decision: MfaDecision; remind: boolean }> {
   if (!input.enabled) return { decision: 'allow', remind: false };
-  if (input.hasVerifiedFactor) return { decision: input.level === 'aal2' ? 'allow' : 'challenge', remind: false };
+  if (input.hasVerifiedFactor) {
+    if (input.level !== 'aal2' && input.pathname === MFA_RECOVERY_PATH) return { decision: 'allow', remind: false };
+    return { decision: input.level === 'aal2' ? 'allow' : 'challenge', remind: false };
+  }
   if (await input.isAdmin()) return { decision: mfaEnrollmentPath(input.pathname) ? 'allow' : 'enroll', remind: true };
   return { decision: 'allow', remind: true };
 }

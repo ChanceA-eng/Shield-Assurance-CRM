@@ -18,6 +18,7 @@ export default function LoginForm({ redirectTo }: LoginFormProps): JSX.Element {
   const [showPassword, setShowPassword] = useState(false);
   const [factorId, setFactorId] = useState('');
   const [code, setCode] = useState('');
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
 
   const requireSecondStep = async (): Promise<boolean> => {
     const supabase = createSupabaseBrowserAuthClient();
@@ -48,6 +49,13 @@ export default function LoginForm({ redirectTo }: LoginFormProps): JSX.Element {
     setErrorMessage('');
 
     try {
+      if (factorId && useRecoveryCode) {
+        await workspaceFetch<{ message: string }>('/api/auth/mfa-recovery', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+        });
+        window.location.replace('/account?tab=security&mfa=required');
+        return;
+      }
       if (factorId) {
         const { error } = await createSupabaseBrowserAuthClient().auth.mfa.challengeAndVerify({ factorId, code: code.trim() });
         if (error) {
@@ -105,9 +113,9 @@ export default function LoginForm({ redirectTo }: LoginFormProps): JSX.Element {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {factorId ? <div className="space-y-2">
-            <label htmlFor="code" className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-300">Authentication code</label>
-            <input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required autoFocus value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+            <label htmlFor="code" className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-300">{useRecoveryCode ? 'Recovery code' : 'Authentication code'}</label>
+            <input id="code" inputMode={useRecoveryCode ? 'text' : 'numeric'} autoComplete="one-time-code" {...(useRecoveryCode ? { maxLength: 11 } : { pattern: '[0-9]{6}', maxLength: 6 })} required autoFocus value={code}
+              onChange={(event) => setCode(useRecoveryCode ? event.target.value : event.target.value.replace(/\D/g, ''))}
               className="w-full rounded-2xl border border-white/12 bg-slate-950/50 px-4 py-3 text-center text-lg tracking-[0.4em] text-white outline-none transition focus:border-cyan-300/70 focus:bg-slate-950/70"
               placeholder="000000" />
           </div> : <>
@@ -167,7 +175,10 @@ export default function LoginForm({ redirectTo }: LoginFormProps): JSX.Element {
           >
             {submitting ? factorId ? 'Verifying...' : recovery ? 'Requesting...' : 'Signing in...' : factorId ? 'Verify' : recovery ? 'Send reset link' : 'Sign in'}
           </button>
-          {factorId ? <button type="button" className="text-sm text-cyan-200 underline" onClick={() => void cancelSecondStep()}>Use a different account</button>
+          {factorId ? <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <button type="button" className="text-sm text-cyan-200 underline" onClick={() => { setUseRecoveryCode((value) => !value); setCode(''); setErrorMessage(''); }}>{useRecoveryCode ? 'Use authenticator code' : 'Lost your authenticator? Use a recovery code'}</button>
+            <button type="button" className="text-sm text-cyan-200 underline" onClick={() => void cancelSecondStep()}>Use a different account</button>
+          </div>
             : <button type="button" className="text-sm text-cyan-200 underline" onClick={() => {
               setRecovery((value) => !value); setErrorMessage(''); setNotice(''); setPassword('');
             }}>{recovery ? 'Back to sign in' : 'Forgot password?'}</button>}

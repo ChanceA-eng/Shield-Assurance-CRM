@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { createSupabaseBrowserAuthClient } from '../../lib/supabase-auth-browser';
+import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 
 interface Enrollment { factorId: string; qr: string; secret: string }
@@ -13,11 +14,16 @@ export default function MfaSettings({ required = false }: { required?: boolean }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [password, setPassword] = useState('');
 
   const load = useCallback(async (): Promise<void> => {
     const result = await createSupabaseBrowserAuthClient().auth.mfa.listFactors();
     if (result.error) throw result.error;
-    setFactorId(result.data.totp.find((factor) => factor.status === 'verified')?.id ?? null);
+    const id = result.data.totp.find((factor) => factor.status === 'verified')?.id ?? null;
+    setFactorId(id);
+    if (id) setRemaining((await workspaceFetch<{ remaining: number }>('/api/account/mfa-recovery')).remaining);
   }, []);
   useEffect(() => {
     void load().catch(() => { setFactorId(null); setError('Two-step verification status could not load. Reload and retry.'); });
@@ -64,7 +70,22 @@ export default function MfaSettings({ required = false }: { required?: boolean }
       {factorId === undefined ? <p role="status" className="text-sm text-cui-muted">Loading...</p>
         : factorId ? <>
           <p className="text-sm">On. You enter a code from your authenticator app each time you sign in.</p>
-          <button type="button" disabled={busy} onClick={() => void disable()} className="text-sm text-cui-danger underline disabled:opacity-50">Turn off</button>
+          {codes ? <div className="space-y-2 rounded border border-cui-border p-3">
+            <p className="text-sm font-semibold">Save these recovery codes now. Each works once, and they will not be shown again.</p>
+            <ul className="grid grid-cols-2 gap-1 font-mono text-sm">{codes.map((item) => <li key={item}>{item}</li>)}</ul>
+            <button type="button" className="text-sm underline" onClick={() => { void navigator.clipboard.writeText(codes.join('\n')); setNotice('Recovery codes copied.'); }}>Copy codes</button>
+            <button type="button" className="ml-3 text-sm underline" onClick={() => setCodes(null)}>I saved them</button>
+          </div> : <form className="space-y-2" onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              const result = await workspaceFetch<{ codes: string[] }>('/api/account/mfa-recovery', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current_password: password }) });
+              setCodes(result.codes); setPassword(''); setRemaining(result.codes.length);
+            });
+          }}>
+            <p className="text-sm">{remaining ? `${remaining} recovery codes left.` : 'No recovery codes yet.'} Use one if you lose your authenticator app.</p>
+            <label className="block text-sm font-semibold">Current password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className={input} /></label>
+            <button disabled={busy || !password} className="rounded border border-cui-primary px-3 py-2 text-sm font-semibold text-cui-primary disabled:opacity-50">{remaining ? 'Replace recovery codes' : 'Create recovery codes'}</button>
+          </form>}          <button type="button" disabled={busy} onClick={() => void disable()} className="text-sm text-cui-danger underline disabled:opacity-50">Turn off</button>
         </> : enrollment ? <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void confirm(); }}>
           <p className="text-sm">Scan this code with Google Authenticator, Microsoft Authenticator or a similar app, then enter the 6-digit code it shows.</p>
           <img src={enrollment.qr} alt="Authenticator QR code" width={176} height={176} className="rounded border border-cui-border bg-white p-2" />

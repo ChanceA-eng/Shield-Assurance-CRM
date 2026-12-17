@@ -7,6 +7,7 @@ describe('mfaDecision', () => {
   it('challenges enrolled users who have not completed the second step', async () => {
     expect(await mfaDecision({ ...base, hasVerifiedFactor: true })).toEqual({ decision: 'challenge', remind: false });
     expect(await mfaDecision({ ...base, hasVerifiedFactor: true, level: 'aal2' })).toEqual({ decision: 'allow', remind: false });
+    expect(await mfaDecision({ ...base, hasVerifiedFactor: true, pathname: '/api/auth/mfa-recovery' })).toEqual({ decision: 'allow', remind: false });
   });
   it('forces administrators without a factor to enroll but keeps account setup reachable', async () => {
     const admin = { ...base, isAdmin: async () => true };
