@@ -24,7 +24,7 @@ describe('retention suggestions', () => {
   });
   it('uses the lifecycle dates and statuses and ignores expired complementary coverage', () => {
     expect(suggestions([policy('Home', { effective_date: '2026-08-01' }), policy('BOP', { status: 'cancelled' })])).toEqual([]);
-    expect(suggestions([policy('Home', { expiration_date: '2026-06-30' })])).toEqual([]);
+    expect(suggestions([policy('Home', { expiration_date: '2026-06-30' })])).toEqual(['single_policy_review']);
     expect(suggestions([policy('Home'), policy('Auto', { expiration_date: '2026-06-30' })])).toEqual(['home_auto', 'personal_umbrella']);
     expect(suggestions([policy('Home', { expiration_date: null, renewal_date: '2026-12-31', status: 'issued' })])).toEqual(['home_auto', 'personal_umbrella']);
   });
@@ -32,10 +32,36 @@ describe('retention suggestions', () => {
     expect(suggestions([policy('Home'), policy('Commercial Auto')])).toEqual(['home_auto', 'bop_workers_comp', 'personal_umbrella', 'commercial_umbrella']);
     expect(suggestions([policy('Business Insurance'), policy('Home and Auto')])).toEqual([]);
     expect(suggestions([policy('BOP'), policy('WC')])).toEqual(['commercial_umbrella']);
-    expect(retentionOpportunities([{ id: 'a', full_name: 'Unknown' }], [policy('Auto')], now)).toEqual([]);
+    expect(retentionOpportunities([{ id: 'a', full_name: 'Unknown' }], [policy('Auto')], now)[0].suggestions
+      .map((entry) => entry.type)).toEqual(['single_policy_review']);
     expect(retentionOpportunities([{ id: 'a', full_name: 'Unknown' }], [policy('Auto'), policy('Home')], now)[0]
       .suggestions.map((entry) => entry.type)).not.toContain('home_auto');
-    expect(retentionOpportunities([{ id: 'a', full_name: 'Unknown' }], [policy('Auto Insurance')], now)).toEqual([]);
+    expect(retentionOpportunities([{ id: 'a', full_name: 'Unknown' }], [policy('Auto Insurance')], now)[0].suggestions
+      .map((entry) => entry.type)).toEqual(['single_policy_review']);
+  });
+  it('flags single policy records without assuming their coverage or status', () => {
+    const unknownAccount = [{ id: 'a', full_name: 'Unknown' }];
+    for (const changes of [{}, { status: 'cancelled' }, { effective_date: null, expiration_date: null }]) {
+      const [result] = retentionOpportunities(unknownAccount, [policy('Auto', changes)], now);
+      expect(result.recorded_policy_count).toBe(1);
+      expect(result.suggestions[0]).toMatchObject({ type: 'single_policy_review' });
+      expect(result.suggestions[0].question).toContain('other vehicles');
+      expect(result.suggestions[0].evidence).toContain('Verify');
+    }
+    const [withHistory] = retentionOpportunities(unknownAccount,
+      [policy('Auto'), policy('Auto', { id: 'old', status: 'expired', expiration_date: '2025-12-31' })], now);
+    expect(withHistory.suggestions[0].evidence).toContain('potentially current');
+    expect(retentionOpportunities(unknownAccount, [policy('Auto'), policy('Auto', { id: 'second' })], now)).toEqual([]);
+  });
+  it('respects decisions on single-policy reviews and reopens them when policy evidence changes', () => {
+    const unknownAccount = [{ id: 'a', full_name: 'Unknown' }];
+    const original = retentionOpportunities(unknownAccount, [policy('Auto')], now);
+    const suggestion = original[0].suggestions[0];
+    const decision: RetentionDecision = { account_id: 'a', suggestion_type: suggestion.type, evidence_key: suggestion.evidence_key,
+      disposition: 'reviewed', notes: '', assigned_to: 'agent', revision: 1 };
+    expect(openRetentionSuggestions(applyRetentionDecisions(original, [decision])[0].suggestions)).toHaveLength(0);
+    const changed = retentionOpportunities(unknownAccount, [policy('Auto', { expiration_date: null })], now);
+    expect(openRetentionSuggestions(applyRetentionDecisions(changed, [decision])[0].suggestions)).toHaveLength(1);
   });
   it('groups suggestions per matching account and excludes unrelated policies', () => {
     const result = retentionOpportunities([...accounts, { id: 'b', full_name: 'Other' }],

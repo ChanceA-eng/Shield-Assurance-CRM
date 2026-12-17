@@ -14,6 +14,14 @@ Offers are agent-entered proposals, not issued coverage. Suggestions are
 prompts to review recorded evidence, not proof of missing coverage. Past-due
 policies require investigation and are not automatically treated as lost.
 
+The sales view also flags single recorded policies and accounts with one
+potentially current policy for a coverage review when no more specific
+suggestion applies. This includes ambiguous Auto records and unverified or
+inactive single records; it does not assert current coverage or ownership of
+additional assets. Historical policy records are counted separately from
+current coverage. Lead estimated premiums remain agent-entered, not automatic
+carrier quotes.
+
 ## Private Gmail conversations
 
 Apply `20261211050000_private_gmail_sending.sql` before deploying private Gmail

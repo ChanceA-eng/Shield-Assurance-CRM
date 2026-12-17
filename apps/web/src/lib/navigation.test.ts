@@ -16,6 +16,10 @@ describe('release navigation', () => {
   it('selects exactly the appropriate pipeline view and nested destination', () => {
     expect(navigationCategories.find((category) => category.id === 'leads')?.label).toBe('Opportunities');
     expect(navigationCategories.find((category) => category.id === 'opportunities')?.label).toBe('Retention');
+    expect(navigationCategories.find((category) => category.id === 'leads')?.icon).toBe('DollarSign');
+    expect(navigationCategories.find((category) => category.id === 'opportunities')?.icon).toBe('Magnet');
+    expect(navigationCategories.findIndex((category) => category.id === 'opportunities'))
+      .toBe(navigationCategories.findIndex((category) => category.id === 'communication') + 1);
     expect(activeNavigationHref('/opportunities', '')).toBe('/opportunities');
     expect(activeNavigationHref('/leads', 'view=queue')).toBe('/leads?view=queue');
     expect(activeNavigationHref('/leads', 'view=list&lead=test')).toBe('/leads');

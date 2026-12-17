@@ -86,23 +86,15 @@ export default function RetentionPage(): JSX.Element {
       </div>)}
     </div>
     {summaryError ? <p role="alert" className="mb-4 text-sm text-cui-danger">Summary: {summaryError} <button type="button" className="underline" onClick={() => setRetry((value) => value + 1)}>Retry</button></p> : null}
+    <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
     <Card><CardBody>
-      <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:items-end" onSubmit={(event) => {
+      <h3 className="mb-3 font-semibold">Filters</h3>
+      <form className="grid gap-3" onSubmit={(event) => {
         event.preventDefault(); setQuery((current) => ({ ...current, search: name.trim(), page: 0 }));
       }}>
         <label className="text-sm font-bold">Search clients
           <input type="search" className="crm-input mt-1" maxLength={100} value={name}
             placeholder="Search clients" onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label className="text-sm font-bold">View
-          <select className="crm-input mt-1" value={query.view} onChange={(event) => {
-            const view = event.target.value;
-            if (view === 'renewals' || view === 'overdue' || view === 'opportunities') setQuery((current) => ({ ...current, view, page: 0 }));
-          }}>
-            <option value="renewals">Renewals · next 90 days</option>
-            <option value="overdue">Past due</option>
-            <option value="opportunities">Sales opportunities</option>
-          </select>
         </label>
         {query.view !== 'opportunities' ? <label className="text-sm font-bold">Premium risk
           <select className="crm-input mt-1" value={risk} onChange={(event) => {
@@ -114,6 +106,18 @@ export default function RetentionPage(): JSX.Element {
           onChange={(event) => { setIncludeClosed(event.target.checked); setQuery((current) => ({ ...current, page: 0 })); }} /> Show closed decisions</label> : null}
         <button type="submit" className="crm-button">Search</button>
       </form>
+    </CardBody></Card>
+    <Card><CardBody>
+      <div className="flex flex-wrap gap-2 border-b border-cui-border pb-3" aria-label="Retention views">
+        {([
+          ['renewals', 'Renewals · 90 days'],
+          ['overdue', 'Past due'],
+          ['opportunities', 'Sales opportunities'],
+        ] as const).map(([view, label]) => <button key={view} type="button"
+          className={`crm-button ${query.view === view ? 'font-bold ring-2 ring-cui-primary' : ''}`}
+          aria-pressed={query.view === view}
+          onClick={() => setQuery((current) => ({ ...current, view, page: 0 }))}>{label}</button>)}
+      </div>
       {renewals?.setup_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{renewals.setup_warning}</p> : null}
       {renewals?.review_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{renewals.review_warning}</p> : null}
       {result?.decision_warning ? <p role="status" className="mt-3 text-sm text-cui-warning">{result.decision_warning}</p> : null}
@@ -125,7 +129,7 @@ export default function RetentionPage(): JSX.Element {
           : !result.items.length ? <p className="mt-4 text-sm text-cui-muted">{result.total
             ? 'No clients on this page. Go back to see the remaining clients.'
             : query.view === 'renewals' ? 'No renewals found in the next 90 days.'
-              : query.view === 'overdue' ? 'No past-due policies found.' : 'No sales opportunities found in recorded current policies.'}</p>
+              : query.view === 'overdue' ? 'No past-due policies found.' : 'No sales opportunities found in recorded policies.'}</p>
             : <p className="mt-4 text-sm text-cui-muted">{result.total} {result.total === 1 ? 'client' : 'clients'}</p>}
       {renewals && renewals.items.length > 0 ? <div className="mt-3 overflow-x-auto rounded-lg border border-cui-border" role="region" aria-label="Retention renewals" tabIndex={0}>
         <table className="w-full text-left text-sm">
@@ -138,6 +142,7 @@ export default function RetentionPage(): JSX.Element {
             const totals = summarizePremiums(row.renewals);
             const high = row.renewals.some((entry) => entry.premium_risk === 'high');
             const unknown = row.renewals.some((entry) => entry.premium_risk === 'unknown');
+            const hasNextTerm = row.renewals.some((entry) => entry.offer || entry.next_policies.length);
             return <tr key={row.account_id} className="border-t border-cui-border">
               <td className="p-3"><button type="button" className="font-semibold text-cui-primary-strong hover:underline"
                 onClick={() => setSelection({ kind: 'renewal', row })}>{row.account_name}</button></td>
@@ -146,10 +151,10 @@ export default function RetentionPage(): JSX.Element {
               <td className="p-3 whitespace-nowrap">{row.renewal_on}<span className="block text-xs text-cui-muted">{row.renewals[0].days_remaining < 0
                 ? `${Math.abs(row.renewals[0].days_remaining)} days past due` : `${row.renewals[0].days_remaining} days remaining`}</span></td>
               <td className="p-3 whitespace-nowrap">{totals.current === null ? 'Unavailable' : money(totals.current)}</td>
-              <td className="p-3 whitespace-nowrap">{totals.renewal === null ? totals.partial ? 'Partial' : 'Unavailable' : money(totals.renewal)}</td>
-              <td className="p-3 whitespace-nowrap">{totals.change === null ? totals.partial ? 'Partial' : 'Unavailable' : `${totals.change > 0 ? '+' : ''}${money(totals.change)}`}</td>
+              <td className="p-3 whitespace-nowrap">{totals.renewal === null ? totals.partial ? 'Partial' : hasNextTerm ? 'Not comparable' : 'Not recorded' : money(totals.renewal)}</td>
+              <td className="p-3 whitespace-nowrap">{totals.change === null ? totals.partial ? 'Partial' : 'Not comparable' : `${totals.change > 0 ? '+' : ''}${money(totals.change)}`}</td>
               <td className="p-3">{high ? 'High' : unknown ? 'Unknown' : 'Below thresholds'}</td>
-              <td className="p-3">{row.suggestions.length}</td>
+              <td className="p-3">{row.suggestions.length ? row.suggestions.map((suggestion) => suggestion.title).join(', ') : 'None recorded'}</td>
               <td className="p-3">{renewals.review_warning ? 'Unavailable' : row.renewals.length === 1 ? (row.renewals[0].review?.status ?? 'Not started').replaceAll('_', ' ') : 'View policies'}
                 {row.renewals.length === 1 && row.renewals[0].review?.assigned_to ? <span className="block text-xs text-cui-muted">
                   {row.renewals[0].review.assigned_to === result?.viewer_id ? 'You' : 'Assigned'}</span> : null}</td>
@@ -157,13 +162,19 @@ export default function RetentionPage(): JSX.Element {
           })}</tbody>
         </table>
       </div> : null}
-      {opportunities && opportunities.items.length > 0 ? <ul className="mt-3 divide-y divide-cui-border">
-        {opportunities.items.map((row) => <li key={row.account_id} className="flex items-center justify-between gap-4 py-3">
-          <button type="button" className="font-semibold text-cui-primary-strong hover:underline" onClick={() => setSelection({ kind: 'opportunity', row })}>{row.account_name}</button>
-          <span className="text-sm text-cui-muted">{row.suggestions.length} {row.suggestions.length === 1 ? 'opportunity' : 'opportunities'}
-            {' · '}{row.assigned_to ? row.assigned_to === result?.viewer_id ? 'Your account' : 'Assigned account' : 'Unassigned account'}</span>
-        </li>)}
-      </ul> : null}
+      {opportunities && opportunities.items.length > 0 ? <div className="mt-3 overflow-x-auto rounded-lg border border-cui-border" role="region" aria-label="Sales opportunities" tabIndex={0}>
+        <table className="w-full text-left text-sm">
+          <thead className="bg-cui-light text-cui-muted"><tr><th className="p-3">Client</th><th className="p-3">Recorded policies</th>
+            <th className="p-3">Review</th><th className="p-3">Owner</th></tr></thead>
+          <tbody>{opportunities.items.map((row) => <tr key={row.account_id} className="border-t border-cui-border">
+            <td className="p-3"><button type="button" className="font-semibold text-cui-primary-strong hover:underline"
+              onClick={() => setSelection({ kind: 'opportunity', row })}>{row.account_name}</button></td>
+            <td className="p-3">{row.recorded_policy_count}</td>
+            <td className="p-3">{row.suggestions.map((suggestion) => suggestion.title).join(', ')}</td>
+            <td className="p-3">{row.assigned_to ? row.assigned_to === result?.viewer_id ? 'You' : 'Assigned' : 'Unassigned'}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : null}
       {result && (query.page > 0 || (query.page + 1) * 25 < result.total) ? <nav className="mt-4 flex items-center gap-2" aria-label="Retention pages">
         <button type="button" className="crm-button" disabled={query.page === 0} onClick={() => setQuery((current) => ({ ...current, page: current.page - 1 }))}>Previous</button>
         <span className="text-sm">Page {query.page + 1}</span>
@@ -171,6 +182,7 @@ export default function RetentionPage(): JSX.Element {
           onClick={() => setQuery((current) => ({ ...current, page: current.page + 1 }))}>Next</button>
       </nav> : null}
     </CardBody></Card>
+    </div>
     <Dialog.Root open={selection !== null} onOpenChange={(open) => {
       if (!open && confirmDiscard()) { setSelection(null); setOfferDirty(false); setEditingPolicy(null); setEditingSuggestion(null); setEditingReview(null); }
     }}>
@@ -229,6 +241,7 @@ export default function RetentionPage(): JSX.Element {
             <h3 className="font-semibold">Sales opportunities</h3>
             {selection.row.suggestions.length ? <ul className="mt-2 space-y-2">{selection.row.suggestions.map((suggestion) => <li key={suggestion.type} className="rounded-lg bg-cui-body p-3 text-sm">
               <p className="font-semibold">{suggestion.title}</p><p className="mt-1 text-cui-muted">{suggestion.evidence}</p>
+              <p className="mt-1">{suggestion.question}</p>
               <p className="mt-1">Status: {suggestion.decision?.disposition.replaceAll('_', ' ') ?? 'Not reviewed'} · Owner: {
                 (suggestion.decision?.assigned_to ?? selection.row.assigned_to)
                   ? (suggestion.decision?.assigned_to ?? selection.row.assigned_to) === result?.viewer_id ? 'You' : 'Assigned' : 'Unassigned'}</p>

@@ -88,6 +88,43 @@ test('retention filters continue to search without changing summary counts', asy
   await expect(page.getByLabel('Retention summary').getByText('42', { exact: true })).toBeVisible();
 });
 
+test('shows single-policy reviews and opens their recorded evidence', async ({ page }) => {
+  await page.route('**/api/retention/renewals**', (route) => fulfillRenewals(route, {
+    page: 0, total: 0, items: [], settings, can_edit_settings: false, can_edit_offers: false,
+    setup_warning: null, review_warning: null,
+  }));
+  await page.route('**/api/retention?**', (route) => route.fulfill({ json: {
+    page: 0, total: 1, items: [{ account_id: renewal.account_id, account_name: 'Synthetic account',
+      assigned_to: null, recorded_policy_count: 1, suggestions: [{ type: 'single_policy_review',
+        title: 'Review additional coverage', evidence: 'One policy is recorded in the CRM (Auto). Verify its status.',
+        question: 'Ask about other vehicles, home ownership or renting, business activities and existing insurance.',
+        evidence_key: 'a'.repeat(64), decision: null, decision_revision: null }] }],
+  } }));
+  await page.goto('/browser-tests/retention-harness.html');
+  await page.getByRole('button', { name: 'Sales opportunities', exact: true }).click();
+  const table = page.getByRole('region', { name: 'Sales opportunities' });
+  await expect(table.getByText('1', { exact: true })).toBeVisible();
+  await expect(table.getByText('Review additional coverage')).toBeVisible();
+  await table.getByRole('button', { name: 'Synthetic account' }).click();
+  const popup = page.getByRole('dialog');
+  await expect(popup.getByText('One policy is recorded in the CRM (Auto). Verify its status.')).toBeVisible();
+  await expect(popup.getByText(/Ask about other vehicles/)).toBeVisible();
+});
+
+test('distinguishes an unrecorded renewal from a recorded but incomparable term', async ({ page }) => {
+  const missing = { ...renewal, renewals: [{ ...renewal.renewals[0], comparison: null, next_policies: [] }] };
+  const incomparable = { ...missing, account_id: 'other', account_name: 'Other account',
+    renewals: [{ ...missing.renewals[0], next_policies: [{ id: 'next', policy_number: 'P2', carrier: 'Example carrier' }] }] };
+  await page.route('**/api/retention/renewals**', (route) => fulfillRenewals(route, {
+    page: 0, total: 2, items: [missing, incomparable], settings, can_edit_settings: false, can_edit_offers: false,
+    setup_warning: null, review_warning: null,
+  }));
+  await page.goto('/browser-tests/retention-harness.html');
+  const table = page.getByRole('region', { name: 'Retention renewals' });
+  await expect(table.getByRole('row', { name: /Synthetic account/ }).getByText('Not recorded')).toBeVisible();
+  await expect(table.getByRole('row', { name: /Other account/ }).getByText('Not comparable')).toHaveCount(2);
+});
+
 test('reports failed requests and supports retry', async ({ page }) => {
   let attempts = 0;
   await page.route('**/api/retention/renewals**', (route) => {

@@ -37,15 +37,9 @@ export const navigationCategories: NavCategory[] = [
     href: '/clients',
   },
   {
-    id: 'opportunities',
-    label: 'Retention',
-    icon: 'DollarSign',
-    href: '/opportunities',
-  },
-  {
     id: 'leads',
     label: 'Opportunities',
-    icon: 'Users',
+    icon: 'DollarSign',
     sections: [
       {
         title: 'Pipeline',
@@ -91,6 +85,12 @@ export const navigationCategories: NavCategory[] = [
         ],
       },
     ],
+  },
+  {
+    id: 'opportunities',
+    label: 'Retention',
+    icon: 'Magnet',
+    href: '/opportunities',
   },
   {
     id: 'reports',
