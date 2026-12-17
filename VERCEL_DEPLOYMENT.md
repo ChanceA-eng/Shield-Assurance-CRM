@@ -2,9 +2,9 @@
 
 ## Lead opportunity decisions and planning estimates
 
-Apply the individually reviewed `20261216190000_lead_opportunity_decisions.sql`
-and `20261216200000_shared_opportunity_decisions.sql` migrations in that order
-before deploying the corresponding web code. They add decision history,
+The individually reviewed `20261216190000_lead_opportunity_decisions.sql`
+and `20261216200000_shared_opportunity_decisions.sql` migrations are applied
+to the configured CRM database. They add decision history,
 evidence locking, and shared reviews for equivalent linked lead and account
 opportunities. Decisions require scoped access; changed evidence reopens reviews
 and conflicting local changes require another review. Run
@@ -14,8 +14,12 @@ an isolated Docker PostgreSQL container before release.
 
 Lead estimates are annual planning guesses calculated on read, not carrier
 quotes. Recorded manual premiums, quotes, and policies remain separate.
-Unsupported or unidentified coverage produces an incomplete total; missing
-coverage links to the lead editor and other profile issues link to the lead.
+Website review forms, guide choices, and submitted bundles contribute to the
+estimate. Unknown or unsupported coverage uses a reviewable baseline: the
+midpoint of auto and home benchmarks for personal or unclassified leads, or
+the general liability benchmark for commercial leads. Invalid or unsupported
+life ages use an age-40 sample and require review. Missing coverage links to
+the lead editor and other profile issues link to the lead.
 Displayed board totals cover displayed leads. The benchmark model is versioned in
 `lead-premium-planning.ts`, has not been calibrated to agency outcomes, and
 does not yet snapshot estimate history. Source figures and assumptions require

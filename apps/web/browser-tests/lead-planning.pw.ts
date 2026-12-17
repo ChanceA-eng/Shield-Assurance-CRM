@@ -105,14 +105,15 @@ test('opens the editor to add missing coverage', async ({ page }) => {
     if (url.pathname === '/api/leads/planning-estimates') return route.fulfill({ json: lead.line_of_business ? {
       count: 1, total: 1471.24, partial_total: 1471.24, missing: 0,
       estimates: [{ id: 'missing', amount: 1471.24, inferred: false }],
-    } : { count: 1, total: null, partial_total: null, missing: 1,
-      estimates: [{ id: 'missing', amount: null, inferred: false, issue: 'missing_coverage' }] } });
+    } : { count: 1, total: 1809.62, partial_total: 1809.62, missing: 0,
+      estimates: [{ id: 'missing', amount: 1809.62, inferred: true, issue: 'missing_coverage' }] } });
     if (url.pathname === '/api/leads/stats') return route.fulfill({ json: { active: 1, won: 0, lost: 0, inactive: 0 } });
     if (url.pathname === '/api/agency/time-zone') return route.fulfill({ json: { time_zone: 'America/Phoenix' } });
     if (url.pathname === '/api/tasks') return route.fulfill({ json: [] });
     return route.fulfill({ json: { items: [], total: 0, page: 0 } });
   });
   await page.goto('/browser-tests/lead-planning-page-harness.html?view=list');
+  await expect(page.getByRole('row').filter({ hasText: 'Coverage needed' }).getByText('$1,809.62')).toBeVisible();
   await page.getByRole('button', { name: 'Add coverage' }).click();
   await page.getByRole('dialog', { name: 'Edit Lead' }).getByLabel('Line of Business').fill('Auto');
   await page.getByRole('button', { name: 'Save Changes' }).click();

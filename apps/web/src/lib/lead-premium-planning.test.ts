@@ -60,12 +60,14 @@ describe('lead planning estimates', () => {
       .toMatchObject({ status: 'ready', annual_premium: 2086 });
     expect(estimateLeadPlanningPremium(intake(['bop', 'gl']))).toMatchObject({ status: 'ready', annual_premium: 990, coverages: ['bop'] });
   });
-  it('does not silently invent coverage for unknown or unsupported profiles', () => {
-    expect(estimateLeadPlanningPremium({})).toMatchObject({ status: 'unavailable', reason: 'missing_coverage' });
-    expect(estimateLeadPlanningPremium({ line_of_business: 'Personal' })).toMatchObject({ status: 'unavailable', reason: 'missing_coverage' });
-    expect(estimateLeadPlanningPremium({ line_of_business: 'Pet insurance' })).toMatchObject({ status: 'unavailable', reason: 'unsupported_coverage' });
+  it('provides a reviewable baseline when coverage is unknown or unsupported', () => {
+    expect(estimateLeadPlanningPremium({})).toMatchObject({ status: 'ready', annual_premium: 2083.82, issue: 'missing_coverage', coverages: ['baseline'] });
+    expect(estimateLeadPlanningPremium({ line_of_business: 'Personal' })).toMatchObject({ status: 'ready', issue: 'missing_coverage' });
+    expect(estimateLeadPlanningPremium({ line_of_business: 'Pet insurance' })).toMatchObject({ status: 'ready', issue: 'unsupported_coverage' });
     expect(estimateLeadPlanningPremium({ form_payload: { agent_intake: { kind: 'personal', answers: { coverages: ['toString'] } } } }))
-      .toMatchObject({ status: 'unavailable', reason: 'unsupported_coverage' });
+      .toMatchObject({ status: 'ready', issue: 'unsupported_coverage' });
+    expect(estimateLeadPlanningPremium({ form_payload: { agent_intake: { kind: 'personal', answers: { coverages: ['auto', 'unknown'] } } } }))
+      .toMatchObject({ status: 'ready', issue: 'unsupported_coverage', coverages: ['auto', 'baseline'] });
   });
   it('uses website interests and vehicle details rather than ignoring submitted data', () => {
     expect(estimateLeadPlanningPremium({ state: 'AZ', line_of_business: 'Personal', bundles: ['Home', 'Auto'] }))
@@ -75,6 +77,23 @@ describe('lead planning estimates', () => {
       .toMatchObject({ annual_premium: 1471.24, inferred: true, coverages: ['auto'] });
     expect(estimateLeadPlanningPremium({ business: 'Example', line_of_business: 'General Request' }))
       .toMatchObject({ annual_premium: 538, inferred: true, coverages: ['gl'] });
+  });
+  it('uses the website review form and guide even when lead columns are empty', () => {
+    expect(estimateLeadPlanningPremium({ state: 'AZ', form_payload: { lead_context: { personalReview: {
+      coverage: 'both', make: 'Example',
+    } } } })).toMatchObject({ status: 'ready', annual_premium: 3619.24, coverages: ['home', 'auto'] });
+    expect(estimateLeadPlanningPremium({ state: 'AZ', line_of_business: 'Home', form_payload: { lead_context: { personalReview: {
+      coverage: 'both',
+    } } } })).toMatchObject({ status: 'ready', annual_premium: 3619.24, coverages: ['home', 'auto'] });
+    expect(estimateLeadPlanningPremium({ state: 'AZ', line_of_business: 'Personal', business: 'Stale business field',
+      form_payload: { lead_context: { personalReview: { coverage: 'Auto & Home' } } } }))
+      .toMatchObject({ status: 'ready', annual_premium: 3619.24, coverages: ['home', 'auto'] });
+    expect(estimateLeadPlanningPremium({ state: 'AZ', form_payload: { insurance_line: 'property',
+      metadata: { guide: { label: 'home', category: 'home' } } } }))
+      .toMatchObject({ status: 'ready', annual_premium: 2148, coverages: ['home'] });
+    expect(estimateLeadPlanningPremium({ form_payload: { insurance_line: 'commercial', metadata: { businessReview: {
+      industry: 'Plumbing', employeeCount: '1 - 9',
+    } } } })).toMatchObject({ status: 'ready', coverages: ['gl', 'wc'] });
   });
   it('uses published recreational vehicle and boat benchmarks for broad planning', () => {
     expect(estimateLeadPlanningPremium({ state: 'AZ', primary_coverage: 'RV / boat' }))
@@ -92,8 +111,8 @@ describe('lead planning estimates', () => {
     expect(estimateLeadPlanningPremium(profile('1996-01-01'), new Date('2026-07-01T00:00:00Z')))
       .toMatchObject({ status: 'ready', annual_premium: 198 });
     expect(estimateLeadPlanningPremium(profile('2026-02-30'), new Date('2026-07-01T00:00:00Z')))
-      .toMatchObject({ status: 'unavailable', reason: 'invalid_birth_date' });
+      .toMatchObject({ status: 'ready', annual_premium: 300, issue: 'invalid_birth_date' });
     expect(estimateLeadPlanningPremium(profile('1920-01-01'), new Date('2026-07-01T00:00:00Z')))
-      .toMatchObject({ status: 'unavailable', reason: 'unsupported_age' });
+      .toMatchObject({ status: 'ready', annual_premium: 300, issue: 'unsupported_age' });
   });
 });

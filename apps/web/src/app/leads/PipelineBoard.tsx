@@ -174,7 +174,7 @@ function LeadCard({
               <Mail className="h-3.5 w-3.5" />
             </a>
           ) : null}
-          {premium > 0 ? <span className="text-xs font-bold text-cui-success" title="Estimated annual premium">{formatMoney(premium)} est.</span>
+          {premium > 0 ? <span className="text-xs font-bold text-cui-success" title="Estimated annual premium">{formatMoney(premium)} est.{lead.forecast_issue ? ' · Review' : ''}</span>
             : lead.forecast_premium === null ? <span className="text-xs text-cui-muted">{lead.forecast_issue === 'missing_coverage'
               ? 'Add coverage' : lead.forecast_issue ? 'Review profile' : 'Unavailable'}</span> : null}
         </div>

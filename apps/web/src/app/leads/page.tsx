@@ -1130,7 +1130,12 @@ function LeadsPageInner(): JSX.Element {
                           </span>
                         </td>
                         <td className="px-3 py-2.5 text-right font-semibold text-cui-text">
-                          {premium > 0 ? `$${premium.toLocaleString()}`
+                          {premium > 0 ? <>{`$${premium.toLocaleString()}`}{lead.forecast_issue ? <button type="button"
+                            className="block text-xs font-normal text-cui-primary-strong underline" onClick={(event) => {
+                              event.stopPropagation();
+                              if (lead.forecast_issue === 'missing_coverage') editLead(lead, event.currentTarget);
+                              else openLead(lead);
+                            }}>{lead.forecast_issue === 'missing_coverage' ? 'Add coverage' : 'Review profile'}</button> : null}</>
                             : lead.forecast_issue ? <button type="button" className="font-normal text-cui-primary-strong underline"
                               onClick={(event) => {
                                 event.stopPropagation();

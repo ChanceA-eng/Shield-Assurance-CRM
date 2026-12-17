@@ -43,7 +43,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         if (audience !== 'all' && (audience === 'prospects') !== prospect) continue;
         const estimate = estimateLeadPlanningPremium(lead);
         estimates.push(estimate.status === 'ready'
-          ? { id: lead.id, amount: estimate.annual_premium, inferred: estimate.inferred }
+          ? { id: lead.id, amount: estimate.annual_premium, inferred: estimate.inferred, ...(estimate.issue ? { issue: estimate.issue } : {}) }
           : { id: lead.id, amount: null, inferred: false, issue: estimate.reason });
       }
       if (result.data.length < 500) break;

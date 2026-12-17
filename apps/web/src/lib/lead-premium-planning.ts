@@ -1,6 +1,6 @@
 import { isRecord } from './workspace-validation';
 
-export const PLANNING_ESTIMATE_VERSION = 'profile-benchmarks-2026-12';
+export const PLANNING_ESTIMATE_VERSION = 'website-profile-benchmarks-2026-12';
 
 export interface PlanningLead {
   state?: string | null;
@@ -17,11 +17,11 @@ export interface PlanningLead {
 export type PlanningEstimateReason = 'missing_coverage' | 'unsupported_coverage' | 'invalid_birth_date' | 'unsupported_age';
 
 export type PlanningEstimate =
-  | { status: 'ready'; annual_premium: number; model_version: string; coverages: string[]; inferred: boolean }
+  | { status: 'ready'; annual_premium: number; model_version: string; coverages: string[]; inferred: boolean; issue?: PlanningEstimateReason }
   | { status: 'unavailable'; reason: PlanningEstimateReason };
 
 type Coverage = 'auto' | 'home' | 'renters' | 'condo' | 'landlord' | 'motorcycle' | 'life' | 'personal_umbrella' | 'boat' | 'rv' | 'rv_boat' | 'gl' | 'bop' | 'wc'
-  | 'commercial_auto' | 'commercial_property' | 'professional' | 'cyber' | 'commercial_umbrella' | 'inland_marine' | 'liquor' | 'bonds';
+  | 'commercial_auto' | 'commercial_property' | 'professional' | 'cyber' | 'commercial_umbrella' | 'inland_marine' | 'liquor' | 'bonds' | 'baseline';
 
 const commercial: Record<string, Coverage> = {
   gl: 'gl', bop: 'bop', wc: 'wc', commercial_auto: 'commercial_auto', property: 'commercial_property',
@@ -102,31 +102,53 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
   const financials = isRecord(profile.financials_990) ? profile.financials_990 : {};
   const metadata = isRecord(payload.metadata) ? payload.metadata : {};
   const assets = isRecord(metadata.assets) ? metadata.assets : {};
+  const context = isRecord(payload.lead_context) ? payload.lead_context : {};
+  const websiteBusiness = isRecord(metadata.businessReview) ? metadata.businessReview
+    : isRecord(context.businessReview) ? context.businessReview : {};
+  const websitePersonal = isRecord(context.personalReview) ? context.personalReview
+    : isRecord(metadata.personalReview) ? metadata.personalReview : {};
+  const guide = isRecord(metadata.guide) ? metadata.guide : {};
   const websiteAuto = isRecord(assets.auto) ? assets.auto : {};
-  const commercialLead = intake.kind === 'commercial' || (intake.kind !== 'personal'
-    && (/^(commercial|business)( insurance)?$/i.test(lead.line_of_business?.trim() ?? '') || !!lead.industry?.trim() || !!lead.business?.trim()));
-  const employees = firstExposure(business.employees, lead.est_employees, company.employees);
+  const websiteHome = isRecord(assets.home) ? assets.home : {};
+  const submittedLine = [lead.line_of_business, payload.insurance_line, payload.line_of_business, payload.line]
+    .find((value): value is string => typeof value === 'string' && value.trim().length > 0) ?? '';
+  const personalReviewSelected = typeof websitePersonal.coverage === 'string' && websitePersonal.coverage.trim().length > 0;
+  const personalLead = intake.kind === 'personal' || (intake.kind !== 'commercial'
+    && (personalReviewSelected || /^personal( insurance)?$/i.test(submittedLine.trim())));
+  const commercialLead = !personalLead && (intake.kind === 'commercial'
+    || /^(commercial|business)( insurance)?$/i.test(submittedLine.trim()) || !!lead.industry?.trim() || !!lead.business?.trim()
+    || [websiteBusiness.businessName, websiteBusiness.industry, websiteBusiness.employeeCount]
+      .some((value) => typeof value === 'string' && value.trim().length > 0));
+  const employees = firstExposure(business.employees, lead.est_employees, company.employees, websiteBusiness.employeeCount, websiteBusiness.employees);
   const revenue = firstExposure(business.annual_revenue, lead.est_revenue, company.sales_range, financials.revenue);
   const payroll = firstExposure(business.annual_payroll);
-  const commercialVehicles = firstExposure(dot.units);
+  const commercialVehicles = firstExposure(dot.units, websiteBusiness.vehicles);
   const requested = Array.isArray(answers.coverages) ? answers.coverages : [];
   let coverages: Coverage[];
   let inferred = false;
+  let issue: PlanningEstimateReason | undefined;
   if (requested.length) {
     const options = intake.kind === 'personal' ? personal : intake.kind === 'commercial' ? commercial : {};
     const mapped = requested.map((value) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(options, value)
       ? options[value] : undefined);
-    if (mapped.some((value) => !value)) return { status: 'unavailable', reason: 'unsupported_coverage' };
     coverages = mapped.filter((value): value is Coverage => !!value);
+    if (mapped.some((value) => !value)) { coverages.push('baseline'); issue = 'unsupported_coverage'; inferred = true; }
   } else {
-    const raw = lead.primary_coverage?.trim() || lead.line_of_business?.trim() || '';
+    const raw = lead.primary_coverage?.trim() || submittedLine.trim();
+    const personalChoice = typeof websitePersonal.coverage === 'string' ? websitePersonal.coverage.trim().toLowerCase() : '';
+    const websiteChoices = /^(both|home\s*(?:and|&|\+|\/)\s*auto|auto\s*(?:and|&|\+|\/)\s*home)$/.test(personalChoice)
+      ? ['home', 'auto'] : [personalChoice, guide.label, guide.category, payload.primaryCoverage, payload.primary_coverage,
+        payload.insurance_line, payload.line_of_business, payload.line];
     const identified = coverageFromText(raw, commercialLead);
+    const websiteCoverages = websiteChoices.map((choice) => typeof choice === 'string' ? coverageFromText(choice, commercialLead) : null)
+      .filter((choice): choice is Coverage => choice !== null);
     const bundles = Array.isArray(lead.bundles) && lead.bundles.length ? lead.bundles
       : Array.isArray(assets.bundleSelections) ? assets.bundleSelections : [];
     const bundleCoverages = bundles.map((bundle) => typeof bundle === 'string' ? coverageFromText(bundle, commercialLead) : null);
-    if (bundleCoverages.some((coverage) => !coverage)) return { status: 'unavailable', reason: 'unsupported_coverage' };
+    if (bundleCoverages.some((coverage) => !coverage)) { issue = 'unsupported_coverage'; inferred = true; }
     const identifiedBundles = bundleCoverages.filter((coverage): coverage is Coverage => coverage !== null);
-    if (identified) coverages = [identified];
+    if (identified) coverages = [identified, ...(personalChoice ? websiteCoverages : [])];
+    else if (websiteCoverages.length) coverages = websiteCoverages;
     else if ((!raw || /^(personal|commercial|business)( insurance)?$|^general request$/i.test(raw)) && identifiedBundles.length) {
       coverages = [];
     }
@@ -137,14 +159,23 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
       inferred = true;
     } else if ((!raw || /^(personal( insurance)?|general request)$/i.test(raw))
       && (['year', 'make', 'model', 'vin'].some((key) => typeof websiteAuto[key] === 'string' && websiteAuto[key].trim())
+        || ['year', 'make', 'model'].some((key) => typeof websitePersonal[key] === 'string' && websitePersonal[key].trim())
         || Array.isArray(answers.vehicles) && answers.vehicles.some((vehicle) => isRecord(vehicle)
           && ['year', 'make', 'model', 'vin'].some((key) => typeof vehicle[key] === 'string' && vehicle[key].trim())))) {
       coverages = ['auto'];
       inferred = true;
     }
-    else return { status: 'unavailable', reason: !raw || /^(personal|commercial|business)( insurance)?$|^general request$/i.test(raw)
-      ? 'missing_coverage' : 'unsupported_coverage' };
+    else if ((!raw || /^(personal( insurance)?|general request)$/i.test(raw))
+      && typeof websiteHome.address === 'string' && websiteHome.address.trim()) {
+      coverages = ['home']; inferred = true;
+    } else {
+      coverages = ['baseline'];
+      issue = !raw || /^(personal|commercial|business)( insurance)?$|^general request$/i.test(raw)
+        ? 'missing_coverage' : 'unsupported_coverage';
+      inferred = true;
+    }
     coverages.push(...identifiedBundles);
+    if (bundleCoverages.some((coverage) => !coverage)) coverages.push('baseline');
   }
   coverages = [...new Set(coverages)];
   if (coverages.includes('bop')) coverages = coverages.filter((item) => item !== 'gl' && item !== 'commercial_property');
@@ -152,9 +183,10 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
   const state = typeof contact.state === 'string' && contact.state.trim() ? contact.state.trim().toUpperCase() : lead.state?.trim().toUpperCase();
   const vehicles = Array.isArray(answers.vehicles) ? answers.vehicles.filter((vehicle) => isRecord(vehicle)
     && ['year', 'make', 'model', 'vin'].some((key) => typeof vehicle[key] === 'string' && vehicle[key].trim())).length
-    : ['year', 'make', 'model', 'vin'].some((key) => typeof websiteAuto[key] === 'string' && websiteAuto[key].trim()) ? 1 : 0;
+    : ['year', 'make', 'model', 'vin'].some((key) => typeof websiteAuto[key] === 'string' && websiteAuto[key].trim())
+      || ['year', 'make', 'model'].some((key) => typeof websitePersonal[key] === 'string' && websitePersonal[key].trim()) ? 1 : 0;
   const group = typeof business.industry_group === 'string' ? business.industry_group : '';
-  const industry = `${lead.industry ?? ''} ${typeof company.industry === 'string' ? company.industry : ''} ${typeof business.business_type === 'string' ? business.business_type : ''}`.toLowerCase();
+  const industry = `${lead.industry ?? ''} ${typeof company.industry === 'string' ? company.industry : ''} ${typeof business.business_type === 'string' ? business.business_type : ''} ${typeof websiteBusiness.industry === 'string' ? websiteBusiness.industry : ''}`.toLowerCase();
   const construction = group === 'construction' || /\b(construction|contractor|roofing|electrician|plumbing)\b/.test(industry);
   const plumbing = /\b(plumb(?:ing|er|ers)?|pipefit)/.test(industry);
   const office = /\b(office|consulting|consultant|accounting|software|technology)\b/.test(industry);
@@ -164,7 +196,7 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
   const dob = typeof answers.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(answers.dob) ? new Date(`${answers.dob}T00:00:00Z`) : null;
   const validDob = !!dob && Number.isFinite(dob.getTime()) && dob.toISOString().slice(0, 10) === answers.dob;
   if (coverages.includes('life') && typeof answers.dob === 'string' && answers.dob.trim() && !validDob) {
-    return { status: 'unavailable', reason: 'invalid_birth_date' };
+    issue = 'invalid_birth_date'; inferred = true;
   }
   const age = dob && validDob
     ? now.getUTCFullYear() - dob.getUTCFullYear()
@@ -172,7 +204,7 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
   const life = age >= 15 && age <= 74
     ? ({ 20: 192, 30: 198, 40: 300, 50: 723, 60: 1988, 70: 8801 } as Record<number, number>)[Math.max(20, Math.min(70, Math.round(age / 10) * 10))]
     : null;
-  if (coverages.includes('life') && life === null) return { status: 'unavailable', reason: 'unsupported_age' };
+  if (coverages.includes('life') && life === null) { issue = 'unsupported_age'; inferred = true; }
   const boat = state && ['AR', 'IL', 'IN', 'IA', 'KS', 'ME', 'MI', 'MN', 'MO', 'MT', 'NE', 'NH', 'PA', 'SD', 'UT', 'VT', 'WI'].includes(state)
     ? 307.01 : state && ['AL', 'AK', 'CA', 'CT', 'DE', 'FL', 'HI', 'LA', 'MD', 'MA', 'MS', 'NJ', 'NY', 'RI', 'SC', 'TX'].includes(state)
       ? 662.51 : 413.34;
@@ -180,7 +212,7 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
   const annual: Record<Coverage, number> = {
     auto: (state === 'AZ' ? 1471.24 : 1431.63) * Math.max(vehicles, 1),
     home: state === 'AZ' ? 2148 : 2736, renters: 240, condo: state === 'AZ' ? 935 : 510,
-    landlord: state === 'AZ' ? 1715 : 2643, motorcycle: 364, life: life ?? 0, personal_umbrella: 383,
+    landlord: state === 'AZ' ? 1715 : 2643, motorcycle: 364, life: life ?? 300, personal_umbrella: 383,
     boat, rv, rv_boat: (boat + rv) / 2,
     gl: (plumbing ? 1768 : construction ? 1069 : 538) * scale,
     bop: (plumbing ? 2559 : construction ? 1500 : 990) * scale,
@@ -192,7 +224,8 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
         : plumbing ? 3415 : construction ? 3120 : 3312) * Math.max(commercialVehicles ?? 1, 1),
     commercial_property: 1296,
     professional: 1056, cyber: 1548, commercial_umbrella: 1032, inland_marine: 576, liquor: 492, bonds: construction ? 108 : 100,
+    baseline: commercialLead ? 538 : ((state === 'AZ' ? 1471.24 + 2148 : 1431.63 + 2736) / 2),
   };
   return { status: 'ready', annual_premium: Math.round(coverages.reduce((sum, coverage) => sum + annual[coverage], 0) * 100) / 100,
-    model_version: PLANNING_ESTIMATE_VERSION, coverages, inferred };
+    model_version: PLANNING_ESTIMATE_VERSION, coverages, inferred, ...(issue ? { issue } : {}) };
 }
