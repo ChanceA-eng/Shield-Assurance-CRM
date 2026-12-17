@@ -15,7 +15,7 @@ import type { AccountData } from '../../lib/account-data';
 
 const accountTabs = [['profile', 'Profile'], ['signature', 'Signature'], ['integrations', 'Integrations'], ['documents', 'Documents']] as const;
 export type AccountTab = typeof accountTabs[number][0];
-export default function AccountWorkspace({ initialTab, initialSecurity = false, initialDocumentMember, mailboxMode, personalOnly = false, initialAccount = null }: { initialTab: AccountTab; initialSecurity?: boolean; initialDocumentMember?: string; mailboxMode: 'shared' | 'send_only' | 'disabled'; personalOnly?: boolean; initialAccount?: AccountData | null }): JSX.Element {
+export default function AccountWorkspace({ initialTab, initialSecurity = false, mfaRequired = false, initialDocumentMember, mailboxMode, personalOnly = false, initialAccount = null }: { initialTab: AccountTab; initialSecurity?: boolean; mfaRequired?: boolean; initialDocumentMember?: string; mailboxMode: 'shared' | 'send_only' | 'disabled'; personalOnly?: boolean; initialAccount?: AccountData | null }): JSX.Element {
   const tabs = accountTabs;
   const [active, setActive] = useState(initialTab);
   const [visited, setVisited] = useState<Set<AccountTab>>(new Set([initialTab]));
@@ -65,7 +65,7 @@ export default function AccountWorkspace({ initialTab, initialSecurity = false, 
           <Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-[70] bg-black/50" /><Dialog.Content className="fixed inset-x-4 top-1/2 z-[71] mx-auto max-h-[90vh] max-w-3xl -translate-y-1/2 overflow-y-auto rounded-xl bg-cui-panel p-4 shadow-xl">
             <div className="mb-4 flex items-center justify-between gap-3"><Dialog.Title className="text-lg font-semibold">Sign-in and security</Dialog.Title><Dialog.Close className="crm-button">Close</Dialog.Close></div>
             <Dialog.Description className="sr-only">Manage your sign-in email and password.</Dialog.Description>
-            <AccountSecurity loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} />
+            <AccountSecurity loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} mfaRequired={mfaRequired} />
           </Dialog.Content></Dialog.Portal></Dialog.Root></div> : tab === 'documents' ? <PersonnelDocuments initialMember={initialDocumentMember} /> : tab === 'signature' ? <PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : <div className="space-y-5">
             {accountError ? <p role="alert" className="text-sm text-cui-danger">{accountError} <button type="button" className="underline" onClick={() => void loadInitialAccount().catch((failure: unknown) => setAccountError(failure instanceof Error ? failure.message : 'Your account could not be loaded.'))}>Retry</button></p> : null}
             {mailboxMode === 'shared' && (!personalOnly || accountData?.can_configure_sender) ? <AgentCommunicationSettings profileOnly={personalOnly} /> : null}

@@ -8,6 +8,7 @@ import { WorkspaceNavigationProvider } from '../context/WorkspaceNavigationConte
 import { StaffWorkspaceProvider } from '../context/StaffWorkspaceContext';
 import { POLICY_ADMIN_HEADER, readStaffTeamAccess, readStaffWorkspace, STAFF_TEAM_ACCESS_HEADER, STAFF_TRAINING_HEADER, STAFF_WORKSPACE_HEADER, TEAM_MANAGER_HEADER } from '../lib/staff-workspace';
 import { readStaffRecords, STAFF_RECORDS_HEADER } from '../lib/staff-records';
+import { MFA_REMINDER_HEADER } from '../lib/mfa-policy';
 import { Sora, Source_Sans_3 } from 'next/font/google';
 
 const display = Sora({ subsets: ['latin'], weight: ['600', '700', '800'], variable: '--font-display', display: 'swap' });
@@ -30,7 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           teamManager={requestHeaders.get(TEAM_MANAGER_HEADER) === 'true'} training={requestHeaders.get(STAFF_TRAINING_HEADER) === 'true'} access={access}>
           <NotificationProvider enabled={workspace === 'full'}>
             <NavProvider>
-              <WorkspaceNavigationProvider><AppShell>{children}</AppShell></WorkspaceNavigationProvider>
+              <WorkspaceNavigationProvider><AppShell mfaReminder={requestHeaders.get(MFA_REMINDER_HEADER) === 'true'}>{children}</AppShell></WorkspaceNavigationProvider>
             </NavProvider>
           </NotificationProvider>
         </StaffWorkspaceProvider>

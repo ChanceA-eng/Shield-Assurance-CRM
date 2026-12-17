@@ -4,6 +4,7 @@ import { authenticatesInReadHandler, isTeamActivationRequest } from './lib/route
 import { permitsTeamRequest, readTeamRequestAccess } from './lib/team-request-access';
 import { POLICY_ADMIN_HEADER, STAFF_TEAM_ACCESS_HEADER, STAFF_TRAINING_HEADER, STAFF_WORKSPACE_HEADER, TEAM_MANAGER_HEADER, staffWorkspace } from './lib/staff-workspace';
 import { STAFF_RECORDS_HEADER, visibleStaffRecords } from './lib/staff-records';
+import { MFA_REMINDER_HEADER, mfaDecision, mfaEnabled } from './lib/mfa-policy';
 
 const AUTH_REQUIRED = true;
 const PUBLIC_PATHS = new Set(['/login', '/auth/accept', '/auth/confirm', '/auth/recovery']);
@@ -106,6 +107,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   forwarded.delete(POLICY_ADMIN_HEADER);
   forwarded.delete(TEAM_MANAGER_HEADER);
   forwarded.delete(STAFF_TRAINING_HEADER);
+  forwarded.delete(MFA_REMINDER_HEADER);
   let response = NextResponse.next({ request: { headers: forwarded } });
 
   const { url, anonKey } = getSupabaseAuthEnv();
@@ -125,6 +127,10 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  const mfaOn = mfaEnabled(process.env.CRM_MFA_ENABLED);
+  const hasVerifiedFactor = Boolean(user?.factors?.some((factor) => factor.status === 'verified'));
+  const level = user && mfaOn && hasVerifiedFactor
+    ? (await supabase.auth.mfa.getAuthenticatorAssuranceLevel()).data?.currentLevel : null;
 
   if (publicRoute) {
     if (pathname.startsWith('/auth/') || pathname.startsWith('/appointments/manage/') || pathname.startsWith('/secure-intake/')) {
@@ -132,7 +138,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       response.headers.set('Cache-Control', 'no-store');
       if (pathname.startsWith('/secure-intake/')) response.headers.set('X-Robots-Tag', 'noindex, nofollow');
     }
-    if (user && pathname === '/login') {
+    if (user && pathname === '/login' && !(mfaOn && hasVerifiedFactor && level !== 'aal2')) {
       return NextResponse.redirect(new URL('/', request.url));
     }
 
@@ -149,6 +155,25 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     loginUrl.searchParams.set('next', nextPath);
     return NextResponse.redirect(loginUrl);
   }
+
+  const mfa = await mfaDecision({
+    enabled: mfaOn, hasVerifiedFactor, level, pathname,
+    isAdmin: async () => {
+      const result = await supabase.rpc('session_is_agency_admin');
+      return !result.error && result.data === true;
+    },
+  });
+  if (mfa.decision === 'challenge') {
+    if (isApiRoute(pathname)) return NextResponse.json({ message: 'Two-step verification is required. Sign in again.' }, { status: 401 });
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    return NextResponse.redirect(loginUrl);
+  }
+  if (mfa.decision === 'enroll') {
+    if (isApiRoute(pathname)) return NextResponse.json({ message: 'Set up two-step verification in My Account to continue.' }, { status: 403 });
+    return NextResponse.redirect(new URL('/account?tab=security&mfa=required', request.url));
+  }
+  if (mfa.remind && !isApiRoute(pathname)) forwarded.set(MFA_REMINDER_HEADER, 'true');
 
   if (!isTeamActivationRequest(pathname, request.method, request.nextUrl.searchParams)
     && !(pathname === '/api/agency' && request.method === 'POST' && request.nextUrl.searchParams.get('bootstrap') === 'true'

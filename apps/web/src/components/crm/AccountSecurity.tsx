@@ -4,11 +4,18 @@ import type { EmailChange } from '../../lib/account-security';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import type { LoadInitialAccount } from '../../lib/account-data';
+import MfaSettings from './MfaSettings';
 
 interface SecurityAccount { email: string; role: string | null; active: boolean; email_verified: boolean; can_change_email: boolean; email_change: EmailChange | null }
 const input = 'crm-input mt-1';
-export default function AccountSecurity({ loadInitialAccount, initialAccount = null }: { loadInitialAccount: LoadInitialAccount; initialAccount?: SecurityAccount | null }): JSX.Element {
+export default function AccountSecurity({ loadInitialAccount, initialAccount = null, mfaRequired = false }: { loadInitialAccount: LoadInitialAccount; initialAccount?: SecurityAccount | null; mfaRequired?: boolean }): JSX.Element {
   const [account, setAccount] = useState<SecurityAccount | null>(initialAccount);
+  const [username, setUsername] = useState('');
+  const [savedUsername, setSavedUsername] = useState('');
+  const [usernamePassword, setUsernamePassword] = useState('');
+  useEffect(() => {
+    void workspaceFetch<{ username: string }>('/api/account/username').then((result) => { setUsername(result.username); setSavedUsername(result.username); }).catch(() => undefined);
+  }, []);
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -37,6 +44,22 @@ export default function AccountSecurity({ loadInitialAccount, initialAccount = n
   return <div className="space-y-5">
     {error ? <p role="alert" className="text-sm text-cui-danger">{error} <button type="button" className="underline" onClick={() => void load().then(() => setError('')).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Retry failed.'))}>Retry</button></p> : null}
     {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
+    <MfaSettings required={mfaRequired} />
+    <Card><CardHeader>Username</CardHeader><CardBody>
+      <form className="max-w-lg space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        setBusy(true); setError(''); setNotice('');
+        void workspaceFetch<{ message: string; username: string }>('/api/account/username', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, current_password: usernamePassword }) })
+          .then((result) => { setSavedUsername(result.username); setUsername(result.username); setNotice(result.message); setUsernamePassword(''); })
+          .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Username could not be saved.'))
+          .finally(() => setBusy(false));
+      }}>
+        <label className="block text-sm font-semibold">Username<input required minLength={3} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className={input} /></label>
+        <label className="block text-sm font-semibold">Confirm current password<input required type="password" autoComplete="current-password" value={usernamePassword} onChange={(event) => setUsernamePassword(event.target.value)} className={input} /></label>
+        <button disabled={busy || !account?.active || username.trim().toLowerCase() === savedUsername} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save username</button>
+      </form>
+    </CardBody></Card>
     <Card><CardHeader>Password</CardHeader><CardBody>
       <form className="max-w-lg space-y-4" onSubmit={(event) => { event.preventDefault(); void act('/api/account/password', { current_password: current, password, confirm_password: confirm }); }}>
         <label className="block text-sm font-semibold">Current password<input required type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} className={input} /></label>

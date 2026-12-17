@@ -39,6 +39,7 @@ const checks = [
   supabase.from('email_signature_designs').select('user_id,document,rows').limit(0),
   supabase.from('agency_email_signature').select('id,body,rows,revision').limit(0),
   supabase.from('agency_information').select('id,address,email,naic,ein,license,phone,alternate_phone,websites,revision').limit(0),
+  supabase.from('agency_members').select('username').limit(0),
   supabase.from('email_signature_preferences').select('user_id,use_personal,display_name,job_title').limit(0),
   supabase.from('scheduled_messages').select('body_document').limit(0),
   supabase.from('agent_email_attempts').select('email_formatting').limit(0),
@@ -346,6 +347,11 @@ const agencyInformationGuard = await supabase.rpc('save_agency_information', {
 });
 if (agencyInformationGuard.error?.code !== '42501') {
   throw new Error(`Agency information authorization contract failed: ${agencyInformationGuard.error?.message ?? 'An unauthorized actor was accepted.'}`);
+}
+
+const usernameGuard = await supabase.rpc('set_member_username', { p_actor: null, p_username: 'schema-check' });
+if (usernameGuard.error?.code !== '42501') {
+  throw new Error(`Username authorization contract failed: ${usernameGuard.error?.message ?? 'An unauthorized actor was accepted.'}`);
 }
 
 for (const [name, args, expectedCode = '42501'] of [

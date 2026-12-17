@@ -17,8 +17,9 @@ beforeEach(() => {
 
 it('denies a signed-in nonmember and admits an active member even with the mailbox rollout off', async () => {
   getUser.mockResolvedValue({ data: { user: { id: 'member' } } });
-  rpc.mockResolvedValueOnce({ data: false, error: null }).mockResolvedValueOnce({ data: true, error: null });
-  rpc.mockResolvedValueOnce({ data: { mode: 'legacy' }, error: null });
+  const answers = [{ data: false, error: null }, { data: true, error: null }];
+  rpc.mockImplementation(async (name: string) => name === 'agency_session_allowed' ? answers.shift()
+    : name === 'session_is_agency_admin' ? { data: false, error: null } : { data: { mode: 'legacy' }, error: null });
   expect((await middleware(new NextRequest('http://localhost/settings'))).status).toBe(403);
   expect((await middleware(new NextRequest('http://localhost/settings'))).status).toBe(200);
   expect(rpc).toHaveBeenCalledWith('agency_session_allowed');

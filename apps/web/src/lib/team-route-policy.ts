@@ -23,6 +23,7 @@ routes(['/account/signature-settings', '/account/address'], { GET: handler('pers
 routes(['/settings/agency-signature'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
 routes(['/settings/agency-information'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
 routes(['/account/email', '/account/password'], { POST: handler('personal') });
+routes(['/account/username'], { GET: handler('personal'), POST: handler('personal') });
 routes(['/agency'], { GET: handler('agency'), POST: handler('agency'), PUT: handler('agency'), PATCH: handler('agency') });
 routes(['/agency/assignment', '/agency/sender', '/agency/time-zone'], { GET: handler('agency') });
 routes(['/agency/claim'], { POST: handler('agency') });
