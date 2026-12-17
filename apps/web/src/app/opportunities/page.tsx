@@ -37,6 +37,7 @@ export default function RetentionPage(): JSX.Element {
   const [summary, setSummary] = useState<RetentionSummary | null>(null);
   const [summaryError, setSummaryError] = useState('');
   const [includeClosed, setIncludeClosed] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [risk, setRisk] = useState<'all' | 'high' | 'unknown'>('all');
   const [offerDirty, setOfferDirty] = useState(false);
   const [editingPolicy, setEditingPolicy] = useState<string | null>(null);
@@ -88,8 +89,10 @@ export default function RetentionPage(): JSX.Element {
     {summaryError ? <p role="alert" className="mb-4 text-sm text-cui-danger">Summary: {summaryError} <button type="button" className="underline" onClick={() => setRetry((value) => value + 1)}>Retry</button></p> : null}
     <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
     <aside aria-label="Retention filters"><Card><CardBody>
-      <h3 className="mb-3 font-semibold">Filters</h3>
-      <form className="grid gap-3" onSubmit={(event) => {
+      <h3 className="mb-3 hidden font-semibold lg:block">Filters</h3>
+      <button type="button" className="crm-button w-full justify-between lg:hidden" aria-expanded={filtersOpen}
+        aria-controls="retention-filter-controls" onClick={() => setFiltersOpen((open) => !open)}>Filters <span aria-hidden="true">{filtersOpen ? '−' : '+'}</span></button>
+      <form id="retention-filter-controls" className={`${filtersOpen ? 'mt-3 grid' : 'hidden'} gap-3 lg:mt-0 lg:grid`} onSubmit={(event) => {
         event.preventDefault(); setQuery((current) => ({ ...current, search: name.trim(), page: 0 }));
       }}>
         <fieldset aria-label="Retention views" className="grid gap-2">

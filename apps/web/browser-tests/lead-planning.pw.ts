@@ -4,6 +4,7 @@ test('pipeline shows computed annual estimates and marks incomplete totals', asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/browser-tests/lead-planning-harness.html');
   await expect(page.getByText('$1.5K est.')).toBeVisible();
+  await expect(page.getByText(/inferred/i)).toHaveCount(0);
   await expect(page.getByText('Shown: partial (1 missing)')).toBeVisible();
   await expect(page.getByText('$9K', { exact: true })).toHaveCount(0);
   await expect(page.getByText('$5K', { exact: true })).toHaveCount(0);
@@ -18,7 +19,7 @@ test('lead page displays automatic estimates separately from recorded premiums',
     const url = new URL(route.request().url());
     if (url.pathname === '/api/leads') return route.fulfill({ json: [lead] });
     if (url.pathname === '/api/leads/planning-estimates') return route.fulfill({ json: {
-      count: 1, total: 1471.24, partial_total: 1471.24, missing: 0, estimates: [{ id: 'one', amount: 1471.24 }],
+      count: 1, total: 1471.24, partial_total: 1471.24, missing: 0, estimates: [{ id: 'one', amount: 1471.24, inferred: true }],
     } });
     if (url.pathname === '/api/leads/stats') return route.fulfill({ json: { active: 1, won: 0, lost: 0, inactive: 0 } });
     if (url.pathname === '/api/agency/time-zone') return route.fulfill({ json: { time_zone: 'America/Phoenix' } });
@@ -27,8 +28,14 @@ test('lead page displays automatic estimates separately from recorded premiums',
   });
 
   await page.goto('/browser-tests/lead-planning-page-harness.html?view=list');
-  await expect(page.getByText('Estimated annual premium: $1,471.24 · 1 leads')).toBeVisible();
-  await expect(page.getByRole('button', { name: /All Active/ }).locator('..').getByText('Estimated annual premium:', { exact: false })).toBeVisible();
+  await expect(page.getByText('Est. $1,471.24')).toBeVisible();
+  await expect(page.getByText(/inferred/i)).toHaveCount(0);
+  const active = page.getByRole('button', { name: /All Active/ });
+  const total = page.getByText('Est. $1,471.24');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const activeBox = await active.boundingBox();
+  const totalBox = await total.boundingBox();
+  expect(activeBox && totalBox && totalBox.x > activeBox.x + activeBox.width && totalBox.x + totalBox.width <= 390).toBeTruthy();
   const row = page.getByRole('row').filter({ hasText: 'Synthetic lead' });
   await expect(row.getByText('$1,471.24')).toBeVisible();
   await expect(row.getByText('$9,000')).toHaveCount(0);
@@ -72,15 +79,15 @@ test('keeps estimates stable during background refresh and clears them for a dif
     return route.fulfill({ json: { items: [], total: 0, page: 0 } });
   });
   await page.goto('/browser-tests/lead-planning-page-harness.html?view=list');
-  await expect(page.getByText('Estimated annual premium: $1,471.24 · 1 leads')).toBeVisible();
+  await expect(page.getByText('Est. $1,471.24')).toBeVisible();
   holdRefresh = true;
   const previousEstimates = estimates;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(() => estimates).toBeGreaterThan(previousEstimates);
-  await expect(page.getByText('Estimated annual premium: $1,471.24 · 1 leads')).toBeVisible();
+  await expect(page.getByText('Est. $1,471.24')).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'Synthetic lead' }).getByText('$1,471.24')).toBeVisible();
   await page.getByRole('button', { name: /Prospects/ }).click();
-  await expect(page.getByText('Estimated annual premium: Loading...')).toBeVisible();
+  await expect(page.getByText('Est. Loading...')).toBeVisible();
   releaseRefresh?.();
 });
 

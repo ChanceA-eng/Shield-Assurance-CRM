@@ -35,6 +35,12 @@ test('shows renewal premiums and opens evidence and suggestions on mobile', asyn
   await expect(cards.getByText('42', { exact: true })).toBeVisible();
   await expect(cards.getByText('8', { exact: true })).toBeVisible();
   await expect(cards.getByText('Unavailable')).toBeVisible();
+  const filters = page.getByRole('complementary', { name: 'Retention filters' });
+  await expect(filters.getByRole('button', { name: 'Filters' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(filters.getByRole('button', { name: 'Past due' })).toBeHidden();
+  await filters.getByRole('button', { name: 'Filters' }).click();
+  await expect(filters.getByRole('button', { name: 'Past due' })).toBeVisible();
+  await filters.getByRole('button', { name: 'Filters' }).click();
   await expect(page.getByText('$1,000.00')).toBeVisible();
   await expect(page.getByText('$1,100.00')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Retention renewals' }).getByText('Renewal follow-up overdue')).toBeVisible();

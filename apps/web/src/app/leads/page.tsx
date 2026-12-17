@@ -714,7 +714,8 @@ function LeadsPageInner(): JSX.Element {
         </div>
       </div>
 
-      <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 text-xs [&>button]:shrink-0">
+      <div className="mb-4 flex min-w-0 items-center gap-2 text-xs">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1 [&>button]:shrink-0">
         <button
           type="button"
           onClick={() => setPipelineFilter('all')}
@@ -788,16 +789,7 @@ function LeadsPageInner(): JSX.Element {
 
         <OwnerScopeToggle className="ml-2" value={ownerScope} onChange={setOwnerScope} />
 
-        {leadsLoaded ? <span className="ml-auto shrink-0 text-cui-muted" role={premiumSummaryError ? 'alert' : 'status'}>
-          Estimated annual premium: {premiumSummaryError ? <>{premiumSummaryError}{' '}
-            <button type="button" className="underline" onClick={() => setPremiumSummaryRetry((value) => value + 1)}>Retry</button></>
-            : !premiumSummary ? 'Loading...'
-              : premiumSummary.missing ? `${premiumSummary.partial_total !== null ? `$${premiumSummary.partial_total.toLocaleString()} partial · ` : ''}${premiumSummary.missing} unavailable of ${premiumSummary.count} leads`
-                : premiumSummary.total === null ? 'Unavailable'
-                  : `$${premiumSummary.total.toLocaleString()} · ${premiumSummary.count} leads`}
-        </span> : null}
-
-        <div className={`${leadsLoaded ? '' : 'ml-auto '}flex items-center overflow-hidden rounded-lg border border-cui-border`}>
+        <div className="ml-auto flex shrink-0 items-center overflow-hidden rounded-lg border border-cui-border">
           <button
             type="button"
             onClick={() => {
@@ -826,6 +818,14 @@ function LeadsPageInner(): JSX.Element {
             List
           </button>
         </div>
+      </div>
+      {leadsLoaded ? <span className="shrink-0 text-right text-cui-muted" role={premiumSummaryError ? 'alert' : 'status'}>
+        {premiumSummaryError ? <>{premiumSummaryError}{' '}
+          <button type="button" className="underline" onClick={() => setPremiumSummaryRetry((value) => value + 1)}>Retry</button></>
+          : !premiumSummary ? 'Est. Loading...'
+            : premiumSummary.missing ? <>{premiumSummary.partial_total !== null ? `Est. $${premiumSummary.partial_total.toLocaleString()}` : 'Est. unavailable'}<span className="block">{premiumSummary.missing} unavailable</span></>
+              : premiumSummary.total === null ? 'Est. unavailable' : `Est. $${premiumSummary.total.toLocaleString()}`}
+      </span> : null}
       </div>
 
       {outcomeFilter !== 'active' ? (
@@ -1130,7 +1130,7 @@ function LeadsPageInner(): JSX.Element {
                           </span>
                         </td>
                         <td className="px-3 py-2.5 text-right font-semibold text-cui-text">
-                          {premium > 0 ? <>{`$${premium.toLocaleString()}`}{lead.forecast_inferred ? <span className="block text-xs font-normal text-cui-muted">Inferred coverage</span> : null}</>
+                          {premium > 0 ? `$${premium.toLocaleString()}`
                             : lead.forecast_issue ? <button type="button" className="font-normal text-cui-primary-strong underline"
                               onClick={(event) => {
                                 event.stopPropagation();
