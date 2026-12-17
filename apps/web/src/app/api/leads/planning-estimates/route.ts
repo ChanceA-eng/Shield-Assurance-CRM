@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '../../../../lib/api-auth';
 import { ACTIVE_LEAD_STATUSES, isProspectSource } from '../../../../lib/lead-pipeline';
-import { estimateLeadPlanningPremium, type PlanningLead } from '../../../../lib/lead-premium-planning';
+import { estimateLeadPlanningPremium, type PlanningLead, type PlanningEstimateReason } from '../../../../lib/lead-premium-planning';
 import { summarizeRecordedLeadPremiums } from '../../../../lib/lead-premium-summary';
 import { mineFilter, parseOwnerScope } from '../../../../lib/record-owners';
 import { staffRecordScope } from '../../../../lib/staff-records';
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const db = getSupabaseServerClient();
   if (!db) return NextResponse.json({ message: 'The CRM database is not connected.' }, { status: 503 });
   try {
-    const estimates: Array<{ id: string; amount: number | null; inferred: boolean }> = [];
+    const estimates: Array<{ id: string; amount: number | null; inferred: boolean; issue?: PlanningEstimateReason }> = [];
     for (let offset = 0; ; offset += 500) {
       let query = db.from('leads').select('id,source,state,line_of_business,primary_coverage,industry,business,bundles,form_payload')
         .order('id').range(offset, offset + 499);
@@ -42,8 +42,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const prospect = isProspectSource(lead.source);
         if (audience !== 'all' && (audience === 'prospects') !== prospect) continue;
         const estimate = estimateLeadPlanningPremium(lead);
-        estimates.push({ id: lead.id, amount: estimate.status === 'ready' ? estimate.annual_premium : null,
-          inferred: estimate.status === 'ready' && estimate.inferred });
+        estimates.push(estimate.status === 'ready'
+          ? { id: lead.id, amount: estimate.annual_premium, inferred: estimate.inferred }
+          : { id: lead.id, amount: null, inferred: false, issue: estimate.reason });
       }
       if (result.data.length < 500) break;
     }

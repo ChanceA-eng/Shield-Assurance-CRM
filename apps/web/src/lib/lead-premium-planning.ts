@@ -12,9 +12,11 @@ export interface PlanningLead {
   form_payload?: unknown;
 }
 
+export type PlanningEstimateReason = 'missing_coverage' | 'unsupported_coverage' | 'invalid_birth_date' | 'unsupported_age';
+
 export type PlanningEstimate =
   | { status: 'ready'; annual_premium: number; model_version: string; coverages: string[]; inferred: boolean }
-  | { status: 'unavailable'; reason: 'missing_coverage' | 'unsupported_coverage' };
+  | { status: 'unavailable'; reason: PlanningEstimateReason };
 
 type Coverage = 'auto' | 'home' | 'renters' | 'condo' | 'landlord' | 'motorcycle' | 'life' | 'personal_umbrella' | 'boat' | 'rv' | 'rv_boat' | 'gl' | 'bop' | 'wc'
   | 'commercial_auto' | 'commercial_property' | 'professional' | 'cyber' | 'commercial_umbrella' | 'inland_marine' | 'liquor' | 'bonds';
@@ -96,7 +98,8 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
       coverages = ['auto'];
       inferred = true;
     }
-    else return { status: 'unavailable', reason: raw ? 'unsupported_coverage' : 'missing_coverage' };
+    else return { status: 'unavailable', reason: !raw || /^(personal|commercial|business)( insurance)?$|^general request$/i.test(raw)
+      ? 'missing_coverage' : 'unsupported_coverage' };
     coverages.push(...identifiedBundles);
   }
   coverages = [...new Set(coverages)];
@@ -112,7 +115,7 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
   const dob = typeof answers.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(answers.dob) ? new Date(`${answers.dob}T00:00:00Z`) : null;
   const validDob = !!dob && Number.isFinite(dob.getTime()) && dob.toISOString().slice(0, 10) === answers.dob;
   if (coverages.includes('life') && typeof answers.dob === 'string' && answers.dob.trim() && !validDob) {
-    return { status: 'unavailable', reason: 'unsupported_coverage' };
+    return { status: 'unavailable', reason: 'invalid_birth_date' };
   }
   const age = dob && validDob
     ? now.getUTCFullYear() - dob.getUTCFullYear()
@@ -120,7 +123,7 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
   const life = age >= 15 && age <= 74
     ? ({ 20: 192, 30: 198, 40: 300, 50: 723, 60: 1988, 70: 8801 } as Record<number, number>)[Math.max(20, Math.min(70, Math.round(age / 10) * 10))]
     : null;
-  if (coverages.includes('life') && life === null) return { status: 'unavailable', reason: 'unsupported_coverage' };
+  if (coverages.includes('life') && life === null) return { status: 'unavailable', reason: 'unsupported_age' };
   const boat = state && ['AR', 'IL', 'IN', 'IA', 'KS', 'ME', 'MI', 'MN', 'MO', 'MT', 'NE', 'NH', 'PA', 'SD', 'UT', 'VT', 'WI'].includes(state)
     ? 307.01 : state && ['AL', 'AK', 'CA', 'CT', 'DE', 'FL', 'HI', 'LA', 'MD', 'MA', 'MS', 'NJ', 'NY', 'RI', 'SC', 'TX'].includes(state)
       ? 662.51 : 413.34;

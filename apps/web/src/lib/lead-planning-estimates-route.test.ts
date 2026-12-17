@@ -37,7 +37,7 @@ it('estimates the complete open book without exposing the source profiles', asyn
   const body = await response.json();
   expect(body).toMatchObject({ count: 501, total: null, partial_total: 735620, missing: 1 });
   expect(body.estimates[0]).toEqual({ id: 'lead-0', amount: 1471.24, inferred: false });
-  expect(body.estimates[500]).toEqual({ id: 'lead-500', amount: null, inferred: false });
+  expect(body.estimates[500]).toEqual({ id: 'lead-500', amount: null, inferred: false, issue: 'unsupported_coverage' });
   expect(requests.some((url) => url.searchParams.get('offset') === '500')).toBe(true);
   expect(requests[0].searchParams.get('archived_at')).toBe('is.null');
   expect(requests[0].searchParams.get('status')).not.toContain('won');
@@ -52,6 +52,12 @@ it('restricts assigned users before filtering and estimating', async () => {
   expect(requests[0].searchParams.get('or')).toContain(`agent_user_id.eq.${actor}`);
   expect(requests[0].searchParams.get('or')).toContain(`csr_user_id.eq.${actor}`);
   expect(requests[0].searchParams.get('status')).toBe('eq.won');
+});
+
+it('returns a correction reason when coverage is missing', async () => {
+  leads = [{ id: 'missing', source: null, state: 'AZ', line_of_business: '' }];
+  const body = await (await GET(new NextRequest('http://localhost/api/leads/planning-estimates'))).json();
+  expect(body.estimates).toEqual([{ id: 'missing', amount: null, inferred: false, issue: 'missing_coverage' }]);
 });
 
 it('rejects unauthorized and invalid requests and reports database errors', async () => {

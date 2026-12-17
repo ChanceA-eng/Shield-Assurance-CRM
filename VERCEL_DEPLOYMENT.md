@@ -14,8 +14,9 @@ an isolated Docker PostgreSQL container before release.
 
 Lead estimates are annual planning guesses calculated on read, not carrier
 quotes. Recorded manual premiums, quotes, and policies remain separate.
-Unsupported or unidentified coverage produces an incomplete total; displayed
-board totals cover displayed leads. The benchmark model is versioned in
+Unsupported or unidentified coverage produces an incomplete total; missing
+coverage links to the lead editor and other profile issues link to the lead.
+Displayed board totals cover displayed leads. The benchmark model is versioned in
 `lead-premium-planning.ts`, has not been calibrated to agency outcomes, and
 does not yet snapshot estimate history. Source figures and assumptions require
 periodic human review.

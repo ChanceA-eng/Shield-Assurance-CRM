@@ -11,6 +11,7 @@ import LeadOpportunities from '../../components/crm/LeadOpportunities';
 import IntakeRequestDialog from '../../components/crm/IntakeRequestDialog';
 import { isProspectSource, LEAD_STATUS_LABELS, type LeadStatus, type LostReason } from '../../lib/lead-pipeline';
 import { summarizeRecordedLeadPremiums } from '../../lib/lead-premium-summary';
+import type { PlanningEstimateReason } from '../../lib/lead-premium-planning';
 import TaskSnooze from '../../components/crm/TaskSnooze';
 import { agencyInputToIso, endOfAgencyDay, DEFAULT_AGENCY_TIME_ZONE, formatAgencyDateTime } from '../../lib/agency-time';
 import { workspaceFetch, workspacePages } from '../../lib/workspace-fetch';
@@ -47,6 +48,7 @@ interface Lead {
   estimated_premium?: number | string | null;
   forecast_premium?: number | null;
   forecast_inferred?: boolean;
+  forecast_issue?: PlanningEstimateReason;
   stage_changed_at?: string | null;
   lost_reason?: string | null;
   form_payload?: Record<string, unknown> | null;
@@ -149,7 +151,7 @@ function LeadsPageInner(): JSX.Element {
   const [stats, setStats] = useState<{ active: number; won: number; lost: number; inactive: number }>({ active: 0, won: 0, lost: 0, inactive: 0 });
   const [statsLoaded, setStatsLoaded] = useState(false);
   const [premiumSummary, setPremiumSummary] = useState<{ count: number; total: number | null; missing: number; partial_total: number | null;
-    estimates: Array<{ id: string; amount: number | null; inferred: boolean }> } | null>(null);
+    estimates: Array<{ id: string; amount: number | null; inferred: boolean; issue?: PlanningEstimateReason }> } | null>(null);
   const [premiumSummaryError, setPremiumSummaryError] = useState('');
   const [premiumSummaryRetry, setPremiumSummaryRetry] = useState(0);
   const [listSearch, setListSearch] = useState('');
@@ -174,6 +176,13 @@ function LeadsPageInner(): JSX.Element {
   const { confirmDiscard, markSaved } = useUnsavedChanges(Boolean(editingLead) && JSON.stringify(editingLead) !== editBaseline);
   const closeEditor = (): void => {
     if (!isSavingEdit && confirmDiscard()) setEditingLead(null);
+  };
+  const editLead = (lead: Lead, trigger: HTMLButtonElement): void => {
+    editTrigger.current = trigger;
+    recordedPremiumBaseline.current = lead.estimated_premium;
+    setEditBaseline(JSON.stringify(lead));
+    setEditError(null);
+    setEditingLead(lead);
   };
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [pendingLeadId, setPendingLeadId] = useState<string | null>(null);
@@ -203,7 +212,7 @@ function LeadsPageInner(): JSX.Element {
     setPremiumSummary(null); setPremiumSummaryError('');
     if (!leadsLoaded) return () => { active = false; };
     const params = new URLSearchParams({ owner: ownerScope, audience: pipelineFilter, status: outcomeFilter });
-    void workspaceFetch<{ count: number; total: number | null; missing: number; partial_total: number | null; estimates: Array<{ id: string; amount: number | null; inferred: boolean }> }>(`/api/leads/planning-estimates?${params}`)
+    void workspaceFetch<{ count: number; total: number | null; missing: number; partial_total: number | null; estimates: Array<{ id: string; amount: number | null; inferred: boolean; issue?: PlanningEstimateReason }> }>(`/api/leads/planning-estimates?${params}`)
       .then((result) => { if (active) setPremiumSummary(result); })
       .catch((failure: unknown) => { if (active) setPremiumSummaryError(failure instanceof Error ? failure.message : 'Estimates could not be loaded.'); });
     return () => { active = false; };
@@ -221,7 +230,7 @@ function LeadsPageInner(): JSX.Element {
 
     return true;
   }).map((lead) => ({ ...lead, forecast_premium: forecastByLead.get(lead.id)?.amount ?? null,
-    forecast_inferred: forecastByLead.get(lead.id)?.inferred ?? false }));
+    forecast_inferred: forecastByLead.get(lead.id)?.inferred ?? false, forecast_issue: forecastByLead.get(lead.id)?.issue }));
 
   const prospectCount = leads.filter((lead) => isProspect(lead)).length;
   const leadCount = leads.length - prospectCount;
@@ -1113,7 +1122,13 @@ function LeadsPageInner(): JSX.Element {
                         </td>
                         <td className="px-3 py-2.5 text-right font-semibold text-cui-text">
                           {premium > 0 ? <>{`$${premium.toLocaleString()}`}{lead.forecast_inferred ? <span className="block text-xs font-normal text-cui-muted">Inferred coverage</span> : null}</>
-                            : <span className="font-normal text-cui-muted">{premiumSummary ? 'Unavailable' : '--'}</span>}
+                            : lead.forecast_issue ? <button type="button" className="font-normal text-cui-primary-strong underline"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (lead.forecast_issue === 'missing_coverage') editLead(lead, event.currentTarget);
+                                else openLead(lead);
+                              }}>{lead.forecast_issue === 'missing_coverage' ? 'Add coverage' : 'Review profile'}</button>
+                              : <span className="font-normal text-cui-muted">{premiumSummary ? 'Unavailable' : '--'}</span>}
                         </td>
                         <td className="px-3 py-2.5">
                           {due ? (
@@ -1154,13 +1169,7 @@ function LeadsPageInner(): JSX.Element {
                             type="button"
                             aria-label={`Edit ${lead.full_name}`}
                             className="mr-2 font-semibold text-cui-primary-strong hover:underline"
-                            onClick={(event) => {
-                              editTrigger.current = event.currentTarget;
-                              recordedPremiumBaseline.current = lead.estimated_premium;
-                              setEditBaseline(JSON.stringify(lead));
-                              setEditError(null);
-                              setEditingLead(lead);
-                            }}
+                            onClick={(event) => editLead(lead, event.currentTarget)}
                           >
                             Edit
                           </button>

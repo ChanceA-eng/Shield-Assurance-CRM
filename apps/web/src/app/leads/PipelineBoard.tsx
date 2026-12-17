@@ -22,6 +22,7 @@ import {
   type LostReason,
 } from '../../lib/lead-pipeline';
 import { summarizeRecordedLeadPremiums } from '../../lib/lead-premium-summary';
+import type { PlanningEstimateReason } from '../../lib/lead-premium-planning';
 
 export interface PipelineLead {
   do_not_contact?: boolean;
@@ -35,6 +36,7 @@ export interface PipelineLead {
   estimated_premium?: number | string | null;
   forecast_premium?: number | null;
   forecast_inferred?: boolean;
+  forecast_issue?: PlanningEstimateReason;
   stage_changed_at?: string | null;
   created_at: string;
 }
@@ -173,7 +175,8 @@ function LeadCard({
             </a>
           ) : null}
           {premium > 0 ? <span className="text-xs font-bold text-cui-success" title="Estimated annual premium">{formatMoney(premium)} {lead.forecast_inferred ? 'inferred est.' : 'est.'}</span>
-            : lead.forecast_premium === null ? <span className="text-xs text-cui-muted">Unavailable</span> : null}
+            : lead.forecast_premium === null ? <span className="text-xs text-cui-muted">{lead.forecast_issue === 'missing_coverage'
+              ? 'Add coverage' : lead.forecast_issue ? 'Review profile' : 'Unavailable'}</span> : null}
         </div>
       </div>
     </div>

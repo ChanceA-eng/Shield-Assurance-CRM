@@ -29,6 +29,7 @@ describe('lead planning estimates', () => {
   });
   it('does not silently invent coverage for unknown or unsupported profiles', () => {
     expect(estimateLeadPlanningPremium({})).toMatchObject({ status: 'unavailable', reason: 'missing_coverage' });
+    expect(estimateLeadPlanningPremium({ line_of_business: 'Personal' })).toMatchObject({ status: 'unavailable', reason: 'missing_coverage' });
     expect(estimateLeadPlanningPremium({ line_of_business: 'Pet insurance' })).toMatchObject({ status: 'unavailable', reason: 'unsupported_coverage' });
     expect(estimateLeadPlanningPremium({ form_payload: { agent_intake: { kind: 'personal', answers: { coverages: ['toString'] } } } }))
       .toMatchObject({ status: 'unavailable', reason: 'unsupported_coverage' });
@@ -57,5 +58,9 @@ describe('lead planning estimates', () => {
       .toMatchObject({ status: 'ready', annual_premium: 723 });
     expect(estimateLeadPlanningPremium(profile('1996-01-01'), new Date('2026-07-01T00:00:00Z')))
       .toMatchObject({ status: 'ready', annual_premium: 198 });
+    expect(estimateLeadPlanningPremium(profile('2026-02-30'), new Date('2026-07-01T00:00:00Z')))
+      .toMatchObject({ status: 'unavailable', reason: 'invalid_birth_date' });
+    expect(estimateLeadPlanningPremium(profile('1920-01-01'), new Date('2026-07-01T00:00:00Z')))
+      .toMatchObject({ status: 'unavailable', reason: 'unsupported_age' });
   });
 });
