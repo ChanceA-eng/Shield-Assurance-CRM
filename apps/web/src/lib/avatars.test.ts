@@ -8,7 +8,9 @@ describe('validAvatar', () => {
     expect(validAvatar('preset', 'preset-24')).toBe(true);
     expect(validAvatar('preset', 'preset-25')).toBe(true);
     expect(validAvatar('preset', 'preset-44')).toBe(true);
-    expect(validAvatar('preset', 'preset-45')).toBe(false);
+    expect(validAvatar('preset', 'preset-45')).toBe(true);
+    expect(validAvatar('preset', 'preset-56')).toBe(true);
+    expect(validAvatar('preset', 'preset-57')).toBe(false);
     expect(validAvatar('upload', jpeg)).toBe(true);
     expect(validAvatar('upload', `data:image/jpeg;base64,${Buffer.from('<svg onload=x>').toString('base64')}`)).toBe(false);
     expect(validAvatar('upload', 'data:image/svg+xml;base64,AAAA')).toBe(false);
