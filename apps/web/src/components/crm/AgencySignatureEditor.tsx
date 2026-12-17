@@ -77,6 +77,7 @@ export default function AgencySignatureEditor(): JSX.Element {
         void load().then(() => setError('')).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'The agency signature could not load.'));
       }}>Reload</button></p> : null}
       {notice ? <p role="status" className="mb-2 text-sm text-cui-success">{notice}</p> : null}
+      {!template && !error ? <p role="status" className="text-sm text-cui-muted">Loading signature...</p> : null}
       {template ? <div className={expanded ? 'fixed inset-0 z-[60] flex flex-col overflow-hidden bg-cui-panel' : 'flex h-[min(75vh,760px)] min-h-[480px] flex-col overflow-hidden rounded border border-cui-border'}>
         <TemplateCanvasEditor signatureWorkspace template={template} onChange={(value) => { setTemplate(value); setNotice(''); }}
           headerActions={<div className="flex gap-2">

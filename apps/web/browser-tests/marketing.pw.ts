@@ -121,11 +121,11 @@ test('shared sender settings live in owner Settings and remain accessible at mob
   await page.getByRole('button', { name: 'Save automation', exact: true }).click();
   await expect(page.getByText('Automation settings saved.', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Agency & Signature', exact: true }).click();
-  await expect(page.getByRole('group', { name: 'Agency details', exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'AI writing profile', exact: true })).toBeVisible();
   await expect(page.getByLabel('Agency name', { exact: true })).toHaveJSProperty('tagName', 'INPUT');
   await expect(page.getByLabel('Producer name', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Job title', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('group', { name: 'Agency details', exact: true }).locator('textarea:visible')).toHaveCount(2);
+  await expect(page.getByRole('group', { name: 'AI writing profile', exact: true }).locator('textarea:visible')).toHaveCount(2);
   await expect(page.getByLabel('Specialties', { exact: true })).toHaveValue('Commercial\nPersonal');
   await page.getByLabel('Writing style', { exact: true }).fill('Warm, clear and concise.');
   await page.getByRole('button', { name: 'Save settings', exact: true }).click();
@@ -165,7 +165,7 @@ test('shared sender settings live in owner Settings and remain accessible at mob
   await expect(page.getByRole('navigation', { name: 'Main navigation', exact: true })).not.toBeVisible();
   await page.getByLabel('Agency name', { exact: true }).scrollIntoViewIfNeeded();
   expect((await page.getByLabel('Agency name', { exact: true }).boundingBox())?.height).toBe(44);
-  expect(await page.getByRole('group', { name: 'Agency details', exact: true }).evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.getByRole('group', { name: 'AI writing profile', exact: true }).evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   if (process.env.CRM_DESIGN_OUTPUT_DIR) {
     await page.screenshot({ path: path.join(process.env.CRM_DESIGN_OUTPUT_DIR, 'sender-pilot-mobile.png'), fullPage: true });
   }

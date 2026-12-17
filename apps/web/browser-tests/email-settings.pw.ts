@@ -159,7 +159,7 @@ ownerTest('sender settings show a stable heading during loading and offer retry 
       revision: 1, sender_options: {} } });
   });
   await page.goto('/settings?tab=automation&section=sender');
-  await expect(page.getByRole('heading', { name: 'Agency details' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AI writing profile' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load outreach settings' })).toHaveCount(0);
   await expect.poll(() => reads).toBeGreaterThan(0);
   release();

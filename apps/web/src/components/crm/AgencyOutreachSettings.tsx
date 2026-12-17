@@ -69,7 +69,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
     </div> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-green-800">{notice}</p> : null}
     {!settings ? <div aria-busy={loading}>
-      {section !== 'sending' ? <Card><CardHeader>Agency details</CardHeader></Card> : null}
+      {section !== 'sending' ? <Card><CardHeader>AI writing profile</CardHeader></Card> : null}
       {section !== 'sender' ? <Card><CardHeader>Sending controls</CardHeader></Card> : null}
       {!loading && error ? <button type="button" onClick={() => void loadInitial()}
         className="mt-3 text-sm text-cui-primary underline">Retry loading outreach settings</button> : null}
@@ -89,8 +89,8 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
         .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Settings could not be saved.'))
         .finally(() => setBusy(false));
     }}>
-      {section !== 'sending' ? <Card><CardHeader>Agency details</CardHeader><CardBody className="py-3">
-        <fieldset disabled={busy} aria-label="Agency details">
+      {section !== 'sending' ? <Card><CardHeader>AI writing profile</CardHeader><CardBody className="py-3">
+        <fieldset disabled={busy} aria-label="AI writing profile">
           <div className="min-w-0 space-y-3">
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
               {fields.map(([key, label]) => {
