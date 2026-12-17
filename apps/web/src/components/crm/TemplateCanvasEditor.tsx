@@ -790,7 +790,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
               event.preventDefault(); event.stopPropagation(); setDragging(false); setDropTarget(null);
             }
           }}
-          style={{ width: mobile ? 360 : 600, maxWidth: '100%', minWidth: 340, background: design?.background_color ?? '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}>
+          style={{ width: mobile ? 360 : signatureWorkspace ? 400 : 600, maxWidth: '100%', minWidth: 340, background: design?.background_color ?? '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}>
           {rows.map((item, rowIndex) => <div key={item.id} role="group" aria-label={`Row ${rowIndex + 1}`} tabIndex={0}
             className={`relative flex ${selectedRow === item.id && !selectedBlock ? 'outline outline-2 outline-cui-primary' : ''}`}
             onFocus={(event) => { if (event.target === event.currentTarget) { setSelectedRow(item.id); setSelectedBlock(null); } }}

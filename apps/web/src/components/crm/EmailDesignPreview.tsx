@@ -65,8 +65,8 @@ export default function EmailDesignPreview({ body, design, formatting, width, hi
       : previewErrors.length ? <p className="text-xs text-cui-danger">{previewErrors.join(' ')}</p>
       : <iframe title="Email design preview" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer"
         srcDoc={html.startsWith('<!doctype html>') ? html.replace('<head>', '<head><base target="_blank">')
-          : `<!doctype html><html><head><base target="_blank"></head><body>${html}</body></html>`}
+          : `<!doctype html><html><head><base target="_blank"></head><body style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:15px">${html}</body></html>`}
         className="mx-auto h-96 max-w-full rounded border border-cui-border bg-white"
-        style={{ width: (width ? width === 'mobile' : mobile) ? 360 : '100%' }} />}
+        style={{ width: (width ? width === 'mobile' : mobile) ? 360 : signatureOnly ? 400 : '100%' }} />}
   </section>;
 }
