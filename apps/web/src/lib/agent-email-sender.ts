@@ -1,14 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EmailFormatting, OutreachSender } from '@crm/shared';
-import { agencyEnabled, agentSender } from './agency-membership';
+import { agencyEnabled, agentSender, activeAgencyMember } from './agency-membership';
 import { getOutreachSender } from './marketing-profile';
 import { WorkspaceError } from './record-scope';
 import { signatureFormatting } from './email-formatting';
 import { agentSignatureFields, defaultSignaturePreferences, readSharedSignature, signatureRowsFields } from './shared-signature';
 import { replaceSignatureFields, signatureDocumentFields } from './signature-fields';
 
-async function signatureContext(db: SupabaseClient, userId: string) {
-  const sender = agencyEnabled() ? await agentSender(db, userId) : await getOutreachSender(db);
+export interface SignatureOptions {
+  // Previews and the signature editor work before a sender profile is saved; sending never does.
+  allowUnsavedProfile?: boolean;
+}
+
+async function signatureContext(db: SupabaseClient, userId: string, options?: SignatureOptions) {
+  const sender = agencyEnabled() && !options?.allowUnsavedProfile ? await agentSender(db, userId)
+    : agencyEnabled() ? await agentSenderOrAgency(db, userId) : await getOutreachSender(db);
   const result = await db.auth.admin.getUserById(userId);
   if (result.error || !result.data.user) {
     console.error('[gmail/sender-profile]', result.error?.code ?? 'user_not_found');
@@ -20,20 +26,25 @@ async function signatureContext(db: SupabaseClient, userId: string) {
   return { sender, user: result.data.user, fields };
 }
 
-export async function getAgentSignatureFields(db: SupabaseClient, userId: string) {
-  return (await signatureContext(db, userId)).fields;
+async function agentSenderOrAgency(db: SupabaseClient, userId: string): Promise<OutreachSender> {
+  const member = await activeAgencyMember(db, userId);
+  return member.sender_profile ? agentSender(db, userId) : getOutreachSender(db);
 }
 
-export async function getAgentSignatureTemplate(db: SupabaseClient, userId: string): Promise<{ signature: string } & EmailFormatting> {
-  const { sender, user } = await signatureContext(db, userId);
+export async function getAgentSignatureFields(db: SupabaseClient, userId: string, options?: SignatureOptions) {
+  return (await signatureContext(db, userId, options)).fields;
+}
+
+export async function getAgentSignatureTemplate(db: SupabaseClient, userId: string, options?: SignatureOptions): Promise<{ signature: string } & EmailFormatting> {
+  const { sender, user } = await signatureContext(db, userId, options);
   const signature = typeof user.user_metadata.signature === 'string' ? user.user_metadata.signature.trim() : '';
   if (signature) return { signature, ...await signatureFormatting(db, userId) };
   const shared = await readSharedSignature(db);
   return shared ? { signature: shared.body, signatureRows: shared.rows } : { signature: sender.signature };
 }
 
-export async function getAgentEmailSender(db: SupabaseClient, userId: string): Promise<OutreachSender & EmailFormatting> {
-  const { sender, user, fields } = await signatureContext(db, userId);
+export async function getAgentEmailSender(db: SupabaseClient, userId: string, options?: SignatureOptions): Promise<OutreachSender & EmailFormatting> {
+  const { sender, user, fields } = await signatureContext(db, userId, options);
   const signature: unknown = user.user_metadata.signature;
   const personalText = typeof signature === 'string' ? signature.trim() : '';
   const shared = await readSharedSignature(db);

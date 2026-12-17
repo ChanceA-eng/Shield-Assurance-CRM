@@ -84,7 +84,7 @@ describe('shared signature access', () => {
     const response = await readPreferences(new NextRequest('http://localhost/api/account/signature-settings?source=template'));
     expect(await response.json()).toEqual({ signature: '{{agent_name}}' });
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(getAgentSignatureTemplate).toHaveBeenCalledWith(expect.anything(), user.id);
+    expect(getAgentSignatureTemplate).toHaveBeenCalledWith(expect.anything(), user.id, { allowUnsavedProfile: true });
   });
   it('returns the unfilled agency design without falling back to a personal signature', async () => {
     const url = new NextRequest('http://localhost/api/account/signature-settings?source=agency');

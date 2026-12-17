@@ -6,6 +6,7 @@ import { readSharedSignature, readSignaturePreferences } from '../../../../lib/s
 import { databaseError, workspaceApiError, workspaceBody } from '../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../lib/record-scope';
 
+const preview = { allowUnsavedProfile: true };
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
   if (session.error) return session.error;
@@ -13,10 +14,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!db) return NextResponse.json({ message: 'The CRM database is not connected.' }, { status: 503 });
   try {
     if (request.nextUrl.searchParams.get('source') === 'fields') {
-      return NextResponse.json({ fields: await getAgentSignatureFields(db, session.user.id) }, { headers: { 'Cache-Control': 'private, no-store' } });
+      return NextResponse.json({ fields: await getAgentSignatureFields(db, session.user.id, preview) }, { headers: { 'Cache-Control': 'private, no-store' } });
     }
     if (request.nextUrl.searchParams.get('source') === 'template') {
-      return NextResponse.json(await getAgentSignatureTemplate(db, session.user.id), { headers: { 'Cache-Control': 'private, no-store' } });
+      return NextResponse.json(await getAgentSignatureTemplate(db, session.user.id, preview), { headers: { 'Cache-Control': 'private, no-store' } });
     }
     const [shared, preferences] = await Promise.all([
       readSharedSignature(db), readSignaturePreferences(db, session.user.id),
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ sharedAvailable: Boolean(shared), preferences, fallbackName: '', fallbackRole: '', signature: shared?.body ?? '', signatureRows: shared?.rows },
         { headers: { 'Cache-Control': 'private, no-store' } });
     }
-    const sender = await getAgentEmailSender(db, session.user.id);
+    const sender = await getAgentEmailSender(db, session.user.id, preview);
     return NextResponse.json({ sharedAvailable: Boolean(shared), preferences,
       fallbackName: sender.name, fallbackRole: sender.role,
       signature: sender.signature, signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows },

@@ -24,6 +24,7 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [hasPersonal, setHasPersonal] = useState(Boolean(initialAccount?.signature.trim()));
   const [uploading, setUploading] = useState(false);
   const input = useRef<HTMLTextAreaElement | null>(null);
   const formattedInsert = useRef<((text: string) => void) | null>(null);
@@ -42,6 +43,7 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
   };
   const load = (initial = false): Promise<void> => (initial ? loadInitialAccount() : workspaceFetch<AccountData>('/api/account'))
     .then(async (result) => {
+      setHasPersonal(Boolean(result.signature.trim()));
       if (!result.signature.trim()) {
         const agency = await agencyDesign();
         result = { ...result, ...agency, signatureDocument: undefined };
@@ -80,7 +82,18 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
       .finally(() => setBusy(false));
   };
 
+  const useAgencySignature = (): void => {
+    if (!window.confirm('Stop using your own signature? Your emails will use the agency signature, and your saved copy will be removed.')) return;
+    setBusy(true); setError(''); setNotice('');
+    void workspaceFetch<{ message: string }>('/api/account', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signature: '' }) })
+      .then(() => { setNotice('Your emails now use the agency signature.'); return load(); })
+      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'The agency signature could not be applied.'))
+      .finally(() => setBusy(false));
+  };
+
   return <div className="space-y-4"><Card><CardHeader actions={<div className="flex flex-wrap gap-2">
+    <button type="button" className="crm-button" disabled={!template || busy || uploading || !hasPersonal} onClick={useAgencySignature}>Use agency signature</button>
     <button type="button" className="crm-button" disabled={!template || busy || uploading} onClick={() => {
       if (!template || !window.confirm('Replace this editor with a copy of the current agency signature? Your saved signature will not change until you save.')) return;
       setBusy(true); setError(''); setNotice('');
