@@ -31,6 +31,7 @@ test('shows renewal premiums and opens evidence and suggestions on mobile', asyn
   const cards = page.getByLabel('Retention summary');
   await expect(cards.locator('.crm-stat')).toHaveCount(4);
   await expect(cards.locator('.crm-stat-primary')).toHaveCount(1);
+  await expect(cards.getByText('Sales opportunity', { exact: true })).toBeVisible();
   await expect(cards.getByText('42', { exact: true })).toBeVisible();
   await expect(cards.getByText('8', { exact: true })).toBeVisible();
   await expect(cards.getByText('Unavailable')).toBeVisible();

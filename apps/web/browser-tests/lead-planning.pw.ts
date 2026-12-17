@@ -28,6 +28,7 @@ test('lead page displays automatic estimates separately from recorded premiums',
 
   await page.goto('/browser-tests/lead-planning-page-harness.html?view=list');
   await expect(page.getByText('Estimated annual premium: $1,471.24 · 1 leads')).toBeVisible();
+  await expect(page.getByRole('button', { name: /All Active/ }).locator('..').getByText('Estimated annual premium:', { exact: false })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: 'Synthetic lead' });
   await expect(row.getByText('$1,471.24')).toBeVisible();
   await expect(row.getByText('$9,000')).toHaveCount(0);
@@ -45,6 +46,42 @@ test('lead page displays automatic estimates separately from recorded premiums',
   await expect(page.getByRole('region', { name: 'Lead opportunities' })).toBeVisible();
   await page.getByText('Business reviews and next actions').click();
   await expect(page.getByRole('button', { name: 'Refresh business reviews' })).toBeVisible();
+});
+
+test('keeps estimates stable during background refresh and clears them for a different filter', async ({ page }) => {
+  const lead = { id: 'one', full_name: 'Synthetic lead', status: 'new', source: 'referral',
+    line_of_business: 'Auto', created_at: '2026-01-01' };
+  let estimates = 0;
+  let holdRefresh = false;
+  let releaseRefresh: (() => void) | undefined;
+  const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  await page.route('**/node_modules/.vite/deps/next_server.js*', (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: 'export default {};' }));
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/leads') return route.fulfill({ json: [lead] });
+    if (url.pathname === '/api/leads/planning-estimates') {
+      estimates += 1;
+      if (holdRefresh) await refreshGate;
+      return route.fulfill({ json: { count: 1, total: 1471.24, partial_total: 1471.24, missing: 0,
+        estimates: [{ id: 'one', amount: 1471.24, inferred: false }] } });
+    }
+    if (url.pathname === '/api/leads/stats') return route.fulfill({ json: { active: 1, won: 0, lost: 0, inactive: 0 } });
+    if (url.pathname === '/api/agency/time-zone') return route.fulfill({ json: { time_zone: 'America/Phoenix' } });
+    if (url.pathname === '/api/tasks') return route.fulfill({ json: [] });
+    return route.fulfill({ json: { items: [], total: 0, page: 0 } });
+  });
+  await page.goto('/browser-tests/lead-planning-page-harness.html?view=list');
+  await expect(page.getByText('Estimated annual premium: $1,471.24 · 1 leads')).toBeVisible();
+  holdRefresh = true;
+  const previousEstimates = estimates;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => estimates).toBeGreaterThan(previousEstimates);
+  await expect(page.getByText('Estimated annual premium: $1,471.24 · 1 leads')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Synthetic lead' }).getByText('$1,471.24')).toBeVisible();
+  await page.getByRole('button', { name: /Prospects/ }).click();
+  await expect(page.getByText('Estimated annual premium: Loading...')).toBeVisible();
+  releaseRefresh?.();
 });
 
 test('opens the editor to add missing coverage', async ({ page }) => {

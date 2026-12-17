@@ -40,6 +40,7 @@ it('estimates the complete open book without exposing the source profiles', asyn
   expect(body.estimates[500]).toEqual({ id: 'lead-500', amount: null, inferred: false, issue: 'unsupported_coverage' });
   expect(requests.some((url) => url.searchParams.get('offset') === '500')).toBe(true);
   expect(requests[0].searchParams.get('archived_at')).toBe('is.null');
+  expect(requests[0].searchParams.get('select')).toContain('est_employees,est_revenue');
   expect(requests[0].searchParams.get('status')).not.toContain('won');
   expect(JSON.stringify(body)).not.toContain('form_payload');
 });

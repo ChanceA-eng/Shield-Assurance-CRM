@@ -80,6 +80,14 @@ type PipelineFilter = 'all' | 'prospects' | 'leads';
 
 type ListSortKey = 'name' | 'status' | 'premium' | 'followup' | 'created';
 
+interface PremiumSummary {
+  count: number;
+  total: number | null;
+  missing: number;
+  partial_total: number | null;
+  estimates: Array<{ id: string; amount: number | null; inferred: boolean; issue?: PlanningEstimateReason }>;
+}
+
 const STATUS_PILL_TONES: Record<string, string> = {
   new: 'bg-cui-info/20 text-cui-primary-strong',
   contacted: 'bg-cui-primary-strong/15 text-cui-primary-strong',
@@ -150,9 +158,8 @@ function LeadsPageInner(): JSX.Element {
   ownerRef.current = ownerScope;
   const [stats, setStats] = useState<{ active: number; won: number; lost: number; inactive: number }>({ active: 0, won: 0, lost: 0, inactive: 0 });
   const [statsLoaded, setStatsLoaded] = useState(false);
-  const [premiumSummary, setPremiumSummary] = useState<{ count: number; total: number | null; missing: number; partial_total: number | null;
-    estimates: Array<{ id: string; amount: number | null; inferred: boolean; issue?: PlanningEstimateReason }> } | null>(null);
-  const [premiumSummaryError, setPremiumSummaryError] = useState('');
+  const [premiumResult, setPremiumResult] = useState<{ key: string; summary: PremiumSummary } | null>(null);
+  const [premiumError, setPremiumError] = useState<{ key: string; message: string } | null>(null);
   const [premiumSummaryRetry, setPremiumSummaryRetry] = useState(0);
   const [listSearch, setListSearch] = useState('');
   const [listSort, setListSort] = useState<{ key: ListSortKey; dir: 'asc' | 'desc' }>({ key: 'created', dir: 'desc' });
@@ -207,16 +214,18 @@ function LeadsPageInner(): JSX.Element {
     return isProspectSource(lead.source);
   };
 
+  const premiumKey = `${ownerScope}:${pipelineFilter}:${outcomeFilter}`;
+  const premiumSummary = premiumResult?.key === premiumKey ? premiumResult.summary : null;
+  const premiumSummaryError = premiumError?.key === premiumKey ? premiumError.message : '';
   useEffect(() => {
     let active = true;
-    setPremiumSummary(null); setPremiumSummaryError('');
     if (!leadsLoaded) return () => { active = false; };
     const params = new URLSearchParams({ owner: ownerScope, audience: pipelineFilter, status: outcomeFilter });
-    void workspaceFetch<{ count: number; total: number | null; missing: number; partial_total: number | null; estimates: Array<{ id: string; amount: number | null; inferred: boolean; issue?: PlanningEstimateReason }> }>(`/api/leads/planning-estimates?${params}`)
-      .then((result) => { if (active) setPremiumSummary(result); })
-      .catch((failure: unknown) => { if (active) setPremiumSummaryError(failure instanceof Error ? failure.message : 'Estimates could not be loaded.'); });
+    void workspaceFetch<PremiumSummary>(`/api/leads/planning-estimates?${params}`)
+      .then((summary) => { if (active) { setPremiumResult({ key: premiumKey, summary }); setPremiumError(null); } })
+      .catch((failure: unknown) => { if (active) setPremiumError({ key: premiumKey, message: failure instanceof Error ? failure.message : 'Estimates could not be loaded.' }); });
     return () => { active = false; };
-  }, [ownerScope, pipelineFilter, outcomeFilter, leadsLoaded, leads, premiumSummaryRetry]);
+  }, [ownerScope, pipelineFilter, outcomeFilter, leadsLoaded, leads, premiumSummaryRetry, premiumKey]);
 
   const forecastByLead = new Map(premiumSummary?.estimates.map((item) => [item.id, item]));
   const filteredLeads = leads.filter((lead) => {
@@ -500,7 +509,7 @@ function LeadsPageInner(): JSX.Element {
       const statusParam = outcomeRef.current === 'active' ? 'open' : outcomeRef.current;
       const res = await fetch(`/api/leads?owner=${ownerRef.current}&status=${statusParam}`, { cache: 'no-store' });
       if (!res.ok) {
-        setLeadsLoaded(false);
+        if (showLoader) setLeadsLoaded(false);
         setError('Leads could not be loaded. Refresh the page to try again.');
         return;
       }
@@ -509,7 +518,7 @@ function LeadsPageInner(): JSX.Element {
       setLeads(data);
       setLeadsLoaded(true);
     } catch {
-      setLeadsLoaded(false);
+      if (showLoader) setLeadsLoaded(false);
       setError('We could not reach the CRM. Check your internet connection and try again.');
     } finally {
       if (showLoader) {
@@ -705,15 +714,6 @@ function LeadsPageInner(): JSX.Element {
         </div>
       </div>
 
-      {leadsLoaded ? <p className="mb-3 text-xs text-cui-muted" role={premiumSummaryError ? 'alert' : 'status'}>
-        Estimated annual premium: {premiumSummaryError ? <>{premiumSummaryError}{' '}
-          <button type="button" className="underline" onClick={() => setPremiumSummaryRetry((value) => value + 1)}>Retry</button></>
-          : !premiumSummary ? 'Loading...'
-            : premiumSummary.missing ? `${premiumSummary.partial_total !== null ? `$${premiumSummary.partial_total.toLocaleString()} partial · ` : ''}${premiumSummary.missing} unavailable of ${premiumSummary.count} leads`
-              : premiumSummary.total === null ? 'Unavailable'
-                : `$${premiumSummary.total.toLocaleString()} · ${premiumSummary.count} leads`}
-      </p> : null}
-
       <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1 text-xs [&>button]:shrink-0">
         <button
           type="button"
@@ -788,7 +788,16 @@ function LeadsPageInner(): JSX.Element {
 
         <OwnerScopeToggle className="ml-2" value={ownerScope} onChange={setOwnerScope} />
 
-        <div className="ml-auto flex items-center overflow-hidden rounded-lg border border-cui-border">
+        {leadsLoaded ? <span className="ml-auto shrink-0 text-cui-muted" role={premiumSummaryError ? 'alert' : 'status'}>
+          Estimated annual premium: {premiumSummaryError ? <>{premiumSummaryError}{' '}
+            <button type="button" className="underline" onClick={() => setPremiumSummaryRetry((value) => value + 1)}>Retry</button></>
+            : !premiumSummary ? 'Loading...'
+              : premiumSummary.missing ? `${premiumSummary.partial_total !== null ? `$${premiumSummary.partial_total.toLocaleString()} partial · ` : ''}${premiumSummary.missing} unavailable of ${premiumSummary.count} leads`
+                : premiumSummary.total === null ? 'Unavailable'
+                  : `$${premiumSummary.total.toLocaleString()} · ${premiumSummary.count} leads`}
+        </span> : null}
+
+        <div className={`${leadsLoaded ? '' : 'ml-auto '}flex items-center overflow-hidden rounded-lg border border-cui-border`}>
           <button
             type="button"
             onClick={() => {

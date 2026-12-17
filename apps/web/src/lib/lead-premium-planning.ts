@@ -1,6 +1,6 @@
 import { isRecord } from './workspace-validation';
 
-export const PLANNING_ESTIMATE_VERSION = 'public-benchmarks-2026-12';
+export const PLANNING_ESTIMATE_VERSION = 'profile-benchmarks-2026-12';
 
 export interface PlanningLead {
   state?: string | null;
@@ -8,6 +8,8 @@ export interface PlanningLead {
   primary_coverage?: string | null;
   industry?: string | null;
   business?: string | null;
+  est_employees?: string | null;
+  est_revenue?: string | null;
   bundles?: unknown;
   form_payload?: unknown;
 }
@@ -57,16 +59,56 @@ function coverageFromText(value: string, commercialLead: boolean): Coverage | nu
   return null;
 }
 
+function exposureAmount(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim().toLowerCase().replace(/,/g, '').replace(/\$/g, '').replace(/\s+/g, ' ');
+  const number = '(\\d+(?:\\.\\d+)?)\\s*(k|m|million|thousand)?';
+  const parse = (amount: string, unit: string | undefined): number =>
+    Number(amount) * (unit === 'm' || unit === 'million' ? 1_000_000 : unit === 'k' || unit === 'thousand' ? 1_000 : 1);
+  const range = text.match(new RegExp(`^${number}\\s*(?:-|–|to)\\s*${number}$`));
+  if (range) {
+    const lower = parse(range[1], range[2] || range[4]);
+    const upper = parse(range[3], range[4]);
+    return lower <= upper && Number.isSafeInteger(Math.ceil(upper)) ? (lower + upper) / 2 : null;
+  }
+  const upper = text.match(new RegExp(`^(?:under|less than|up to|<|<=)\\s*${number}$`));
+  if (upper) {
+    const limit = parse(upper[1], upper[2]);
+    return Number.isSafeInteger(Math.ceil(limit)) ? limit / 2 : null;
+  }
+  const single = text.match(new RegExp(`^${number}$`));
+  if (!single) return null;
+  const amount = parse(single[1], single[2]);
+  return Number.isSafeInteger(Math.ceil(amount)) ? amount : null;
+}
+
+function firstExposure(...values: unknown[]): number | null {
+  for (const value of values) {
+    const amount = exposureAmount(value);
+    if (amount !== null) return amount;
+  }
+  return null;
+}
+
 export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()): PlanningEstimate {
   const payload = isRecord(lead.form_payload) ? lead.form_payload : {};
   const intake = isRecord(payload.agent_intake) ? payload.agent_intake : {};
   const answers = isRecord(intake.answers) ? intake.answers : {};
   const business = isRecord(answers.business) ? answers.business : {};
+  const profile = isRecord(payload.profile) ? payload.profile : {};
+  const company = isRecord(profile.company) ? profile.company : {};
+  const dot = isRecord(profile.dot) ? profile.dot : {};
+  const financials = isRecord(profile.financials_990) ? profile.financials_990 : {};
   const metadata = isRecord(payload.metadata) ? payload.metadata : {};
   const assets = isRecord(metadata.assets) ? metadata.assets : {};
   const websiteAuto = isRecord(assets.auto) ? assets.auto : {};
   const commercialLead = intake.kind === 'commercial' || (intake.kind !== 'personal'
     && (/^(commercial|business)( insurance)?$/i.test(lead.line_of_business?.trim() ?? '') || !!lead.industry?.trim() || !!lead.business?.trim()));
+  const employees = firstExposure(business.employees, lead.est_employees, company.employees);
+  const revenue = firstExposure(business.annual_revenue, lead.est_revenue, company.sales_range, financials.revenue);
+  const payroll = firstExposure(business.annual_payroll);
+  const commercialVehicles = firstExposure(dot.units);
   const requested = Array.isArray(answers.coverages) ? answers.coverages : [];
   let coverages: Coverage[];
   let inferred = false;
@@ -90,6 +132,8 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
     }
     else if (commercialLead && (!raw || /^(commercial|business)( insurance)?$|^general request$/i.test(raw))) {
       coverages = ['gl'];
+      if ((employees !== null && employees > 0) || (payroll !== null && payroll > 0)) coverages.push('wc');
+      if (commercialVehicles !== null && commercialVehicles > 0) coverages.push('commercial_auto');
       inferred = true;
     } else if ((!raw || /^(personal( insurance)?|general request)$/i.test(raw))
       && (['year', 'make', 'model', 'vin'].some((key) => typeof websiteAuto[key] === 'string' && websiteAuto[key].trim())
@@ -110,8 +154,13 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
     && ['year', 'make', 'model', 'vin'].some((key) => typeof vehicle[key] === 'string' && vehicle[key].trim())).length
     : ['year', 'make', 'model', 'vin'].some((key) => typeof websiteAuto[key] === 'string' && websiteAuto[key].trim()) ? 1 : 0;
   const group = typeof business.industry_group === 'string' ? business.industry_group : '';
-  const industry = `${lead.industry ?? ''} ${typeof business.business_type === 'string' ? business.business_type : ''}`.toLowerCase();
+  const industry = `${lead.industry ?? ''} ${typeof company.industry === 'string' ? company.industry : ''} ${typeof business.business_type === 'string' ? business.business_type : ''}`.toLowerCase();
   const construction = group === 'construction' || /\b(construction|contractor|roofing|electrician|plumbing)\b/.test(industry);
+  const plumbing = /\b(plumb(?:ing|er|ers)?|pipefit)/.test(industry);
+  const office = /\b(office|consulting|consultant|accounting|software|technology)\b/.test(industry);
+  const scale = revenue !== null && revenue > 0 ? Math.max(0.5, Math.min(20, Math.sqrt(revenue / 250_000)))
+    : employees !== null && employees > 0 ? Math.max(0.5, Math.min(20, Math.sqrt(employees / 3))) : 1;
+  const estimatedPayroll = payroll ?? (employees !== null && employees > 0 ? employees * (plumbing ? 63_800 : 50_980) : null);
   const dob = typeof answers.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(answers.dob) ? new Date(`${answers.dob}T00:00:00Z`) : null;
   const validDob = !!dob && Number.isFinite(dob.getTime()) && dob.toISOString().slice(0, 10) === answers.dob;
   if (coverages.includes('life') && typeof answers.dob === 'string' && answers.dob.trim() && !validDob) {
@@ -133,10 +182,14 @@ export function estimateLeadPlanningPremium(lead: PlanningLead, now = new Date()
     home: state === 'AZ' ? 2148 : 2736, renters: 240, condo: state === 'AZ' ? 935 : 510,
     landlord: state === 'AZ' ? 1715 : 2643, motorcycle: 364, life: life ?? 0, personal_umbrella: 383,
     boat, rv, rv_boat: (boat + rv) / 2,
-    gl: construction ? 1069 : 538, bop: construction ? 1500 : 990, wc: construction ? 2101 : 648,
-    commercial_auto: /\b(towing|tow truck)\b/.test(industry) ? 7272
+    gl: (plumbing ? 1768 : construction ? 1069 : 538) * scale,
+    bop: (plumbing ? 2559 : construction ? 1500 : 990) * scale,
+    wc: estimatedPayroll !== null && estimatedPayroll > 0
+      ? Math.max(500, estimatedPayroll * (plumbing ? 0.03 : construction ? 0.04 : office ? 0.005 : 0.015))
+      : construction ? 2101 : 648,
+    commercial_auto: (/\b(towing|tow truck)\b/.test(industry) ? 7272
       : /\b(trucking|freight|haulage)\b/.test(industry) ? 11112
-        : construction ? 3120 : 3312,
+        : plumbing ? 3415 : construction ? 3120 : 3312) * Math.max(commercialVehicles ?? 1, 1),
     commercial_property: 1296,
     professional: 1056, cyber: 1548, commercial_umbrella: 1032, inland_marine: 576, liquor: 492, bonds: construction ? 108 : 100,
   };

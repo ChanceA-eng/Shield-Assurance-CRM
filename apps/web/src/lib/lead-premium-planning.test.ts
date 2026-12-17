@@ -15,6 +15,39 @@ describe('lead planning estimates', () => {
     expect(estimateLeadPlanningPremium({ line_of_business: 'General liability' }))
       .toMatchObject({ status: 'ready', annual_premium: 538 });
   });
+  it('uses commercial revenue and employees to estimate an inferred program, not one small-business policy', () => {
+    const business = { line_of_business: 'Commercial', industry: 'Plumbing', est_employees: '1 - 10', est_revenue: 'up to $10 million' };
+    const estimate = estimateLeadPlanningPremium(business);
+    const smaller = estimateLeadPlanningPremium({ ...business, est_employees: '1', est_revenue: 'Under $1M' });
+    const home = estimateLeadPlanningPremium({ state: 'AZ', line_of_business: 'Home' });
+    expect(estimate).toMatchObject({ status: 'ready', coverages: ['gl', 'wc'], inferred: true });
+    expect(smaller.status).toBe('ready');
+    expect(home.status).toBe('ready');
+    if (estimate.status !== 'ready' || smaller.status !== 'ready' || home.status !== 'ready') throw new Error('Expected estimates');
+    expect(estimate.annual_premium).toBeGreaterThan(smaller.annual_premium);
+    expect(smaller.annual_premium).toBeGreaterThan(home.annual_premium);
+    expect(estimate.annual_premium).toBeGreaterThan(10000);
+  });
+  it('uses imported exposures and recorded payroll and vehicles without adding unrequested lines', () => {
+    const imported = { line_of_business: 'Commercial', form_payload: { profile: {
+      company: { industry: 'Plumbing', employees: '1 - 9', sales_range: 'Under $1M' }, dot: { units: '2' },
+    } } };
+    expect(estimateLeadPlanningPremium(imported)).toMatchObject({
+      status: 'ready', inferred: true, coverages: ['gl', 'wc', 'commercial_auto'],
+      annual_premium: 18900.33,
+    });
+    const selected = { ...imported, form_payload: { ...imported.form_payload, agent_intake: { kind: 'commercial',
+      answers: { coverages: ['wc'], business: { employees: '2', annual_payroll: '100,000', business_type: 'Plumbing' } } } } };
+    expect(estimateLeadPlanningPremium(selected)).toMatchObject({ coverages: ['wc'], annual_premium: 3000, inferred: false });
+  });
+  it('does not turn invalid, reversed or zero exposure values into inferred coverage', () => {
+    const base = { line_of_business: 'Commercial', industry: 'Consulting' };
+    const baseline = estimateLeadPlanningPremium(base);
+    expect(estimateLeadPlanningPremium({ ...base, est_employees: '-5', est_revenue: '10M - 1M' })).toEqual(baseline);
+    expect(estimateLeadPlanningPremium({ ...base, est_employees: '0', est_revenue: 'unknown' })).toEqual(baseline);
+    expect(estimateLeadPlanningPremium({ ...base, est_employees: '10', est_revenue: '$2M' }))
+      .toMatchObject({ status: 'ready', coverages: ['gl', 'wc'] });
+  });
   it('distinguishes commercial trucks from ordinary business autos', () => {
     expect(estimateLeadPlanningPremium({ industry: 'For-hire trucking', line_of_business: 'Commercial auto' }))
       .toMatchObject({ status: 'ready', annual_premium: 11112 });

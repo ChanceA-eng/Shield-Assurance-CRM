@@ -75,7 +75,7 @@ export default function RetentionPage(): JSX.Element {
     <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Retention summary">
       {[
         { label: 'Renewals · 90 days', value: summary?.renewing_policies, detail: summary ? `${summary.renewing_clients} clients` : 'Policies', color: 'crm-stat-primary' },
-        { label: 'Sales · no renewal due', value: summary?.sales_clients_without_renewal, detail: 'Clients', color: 'crm-stat-info' },
+        { label: 'Sales opportunity', value: summary?.sales_clients_without_renewal, detail: 'Clients', color: 'crm-stat-info' },
         { label: 'High premium increase', value: summary?.high_premium_clients, detail: 'Clients with recorded increases', color: 'crm-stat-warning' },
         { label: 'Past due', value: summary?.overdue_policies, detail: 'Policies to investigate', color: 'crm-stat-secondary' },
       ].map((stat) => <div key={stat.label} className={`crm-stat min-w-0 ${stat.color}`}>

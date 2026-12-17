@@ -27,7 +27,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const estimates: Array<{ id: string; amount: number | null; inferred: boolean; issue?: PlanningEstimateReason }> = [];
     for (let offset = 0; ; offset += 500) {
-      let query = db.from('leads').select('id,source,state,line_of_business,primary_coverage,industry,business,bundles,form_payload')
+      let query = db.from('leads').select('id,source,state,line_of_business,primary_coverage,industry,business,est_employees,est_revenue,bundles,form_payload')
         .order('id').range(offset, offset + 499);
       if (scope === 'assigned' || owner === 'mine') query = query.or(mineFilter(session.user.id));
       if (owner === 'unassigned') query = query.is('agent_user_id', null);

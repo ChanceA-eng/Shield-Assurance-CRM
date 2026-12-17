@@ -5,6 +5,7 @@ import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
 import { GET } from '../app/api/retention/route';
 import { retentionOpportunities } from './retention-opportunities';
+import { retentionBook } from './retention-book';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn() }));
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
@@ -43,6 +44,25 @@ it('pages through all accounts and policies before deriving recommendations', as
   expect(await response.json()).toMatchObject({ total: 1, items: [{ account_id: 'account-500' }] });
   expect(requests.some((url) => url.pathname.endsWith('/clients') && url.searchParams.get('offset') === '500')).toBe(true);
   expect(requests.some((url) => url.pathname.endsWith('/policies') && url.searchParams.get('offset') === '500')).toBe(true);
+});
+
+it('reads property details from asset metadata for shared reviews', async () => {
+  const db = createClient('https://example.supabase.co', 'test-key', {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: async (input) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      requests.push(url);
+      const rows = url.pathname.endsWith('/clients') ? [{ id: 'a', full_name: 'Example' }]
+        : url.pathname.endsWith('/client_assets') ? [{ id: 'h', client_id: 'a', asset_type: 'property',
+          metadata: { details: { use: 'Primary home' } } }] : [];
+      return new Response(JSON.stringify(rows), { headers: { 'Content-Type': 'application/json' } });
+    } },
+  });
+  const book = await retentionBook(db, 'agency', actor);
+  expect(book.assets[0]).toMatchObject({ details: { use: 'Primary home' } });
+  const select = requests.find((url) => url.pathname.endsWith('/client_assets'))?.searchParams.get('select');
+  expect(select).toContain('metadata');
+  expect(select).not.toContain('details');
 });
 
 it.each([

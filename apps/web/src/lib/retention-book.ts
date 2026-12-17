@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { mineFilter } from './record-owners';
 import { databaseError } from './workspace-api';
 import { WorkspaceError } from './record-scope';
+import { isRecord } from './workspace-validation';
 import type { RetentionAccount, RetentionAsset, RetentionDecision, RetentionPolicy } from './retention-opportunities';
 
 export async function retentionBook(db: SupabaseClient, scope: 'agency' | 'assigned', actor: string, search = '', accountId?: string, accountIds?: string[]) {
@@ -36,10 +37,13 @@ export async function retentionBook(db: SupabaseClient, scope: 'agency' | 'assig
       if (result.data.length < 500) break;
     }
     for (let offset = 0; ; offset += 500) {
-      const result = await db.from('client_assets').select('id,client_id,asset_type,updated_at,details')
-        .in('client_id', ids).is('archived_at', null).order('id').range(offset, offset + 499).returns<RetentionAsset[]>();
+      const result = await db.from('client_assets').select('id,client_id,asset_type,updated_at,metadata')
+        .in('client_id', ids).is('archived_at', null).order('id').range(offset, offset + 499)
+        .returns<Array<RetentionAsset & { metadata: unknown }>>();
       if (result.error) throw databaseError(result.error);
-      assets.push(...result.data);
+      assets.push(...result.data.map((asset) => ({
+        ...asset, details: isRecord(asset.metadata) ? asset.metadata.details : undefined,
+      })));
       if (result.data.length < 500) break;
     }
   }

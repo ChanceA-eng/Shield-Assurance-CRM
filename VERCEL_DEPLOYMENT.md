@@ -43,6 +43,25 @@ liability review for an identifiable business, and sample life policies are
 planning assumptions. The combined RV/boat selection uses a midpoint for one
 unspecified recreational risk, not an estimate for both.
 
+For unspecified commercial coverage, general liability is inferred; workers'
+compensation is also inferred when employees or payroll are recorded, and commercial
+auto when DOT units are recorded. Selected coverages are not expanded. GL and BOP
+benchmarks scale by the square root of revenue divided by $250,000 (or employees
+divided by three if revenue is missing), bounded to 0.5–20 times the benchmark.
+Employee and revenue ranges use their midpoint; an upper-only range uses half
+its upper bound. These anchors and scaling factors are heuristic assumptions,
+not carrier rating rules. Workers' compensation uses recorded annual payroll,
+or employee count multiplied by $63,800 for plumbing and $50,980 otherwise,
+with illustrative rates of 3% for plumbing, 4% for other construction, 0.5%
+for office work, and 1.5% otherwise, subject to a $500 minimum. Commercial
+auto uses the recorded DOT vehicle count. The plumbing line benchmarks come from
+[Insureon's plumbing policy medians](https://www.insureon.com/construction-contracting-business-insurance/plumbing/cost);
+wage anchors use [BLS plumbing and all-worker medians](https://www.bls.gov/ooh/construction-and-extraction/plumbers-pipefitters-and-steamfitters.htm);
+the illustrative workers' compensation ranges are informed by
+[ContractorNerd](https://www.contractornerd.com/plumber-insurance/cost/) and
+[Workers Comp Estimator](https://workerscompestimator.com/workers-compensation-insurance-cost).
+Actual class, state, payroll, policy terms and carrier rates can differ substantially.
+
 ## Retention workspace
 
 The configured CRM database has the renewal-review, Retention settings and
