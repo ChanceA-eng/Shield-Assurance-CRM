@@ -82,6 +82,7 @@ describe('email-safe rich documents and layouts', () => {
     const social = { ...block('social', 'social'), links: [{ network: 'linkedin' as const, href: 'https://example.test/in' }] };
     const layout = parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[block('body', 'body'), social]] }])!;
     expect(emailRowsHtml(layout, '<p>Hi</p>')).toContain('<a href="https://example.test/in" title="LinkedIn"');
+    expect(emailRowsHtml(layout, '<p>Hi</p>')).toContain('font:bold 12px/28px Arial,Helvetica,sans-serif');
     expect(emailDesignText('Hi', { ...DEFAULT_EMAIL_DESIGN, rows: layout })).toContain('LinkedIn: https://example.test/in');
     for (const links of [[], [{ network: 'linkedin', href: 'javascript:alert(1)' }], [{ network: 'unknown', href: 'https://example.test' }]]) {
       expect(() => parseEmailRows([{ id: 'row', background: '#ffffff', columns: [[block('body', 'body'), { ...social, links }]] }])).toThrow('social icon');

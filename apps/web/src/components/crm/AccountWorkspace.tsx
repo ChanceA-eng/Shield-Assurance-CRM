@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as Dialog from '@radix-ui/react-dialog';
 import MyAccountForm from './MyAccountForm';
@@ -20,6 +20,8 @@ export default function AccountWorkspace({ initialTab, initialSecurity = false, 
   const [active, setActive] = useState(initialTab);
   const [visited, setVisited] = useState<Set<AccountTab>>(new Set([initialTab]));
   const [securityOpen, setSecurityOpen] = useState(initialSecurity);
+  const [accountData, setAccountData] = useState(initialAccount);
+  const [accountError, setAccountError] = useState('');
   const currentTab = active;
   const router = useRouter();
   const pendingAccount = useRef<Promise<AccountData> | null>(null);
@@ -31,12 +33,17 @@ export default function AccountWorkspace({ initialTab, initialSecurity = false, 
       const request = workspaceFetch<AccountData>('/api/account');
       pendingAccount.current = request;
       void request.then(
-        () => { if (pendingAccount.current === request) pendingAccount.current = null; },
+        (account) => { setAccountData(account); setAccountError(''); if (pendingAccount.current === request) pendingAccount.current = null; },
         () => { if (pendingAccount.current === request) pendingAccount.current = null; },
       );
     }
     return pendingAccount.current;
   }, []);
+  useEffect(() => {
+    if (personalOnly && mailboxMode === 'shared' && !initialAccount) {
+      void loadInitialAccount().catch((failure: unknown) => setAccountError(failure instanceof Error ? failure.message : 'Your account could not be loaded.'));
+    }
+  }, [initialAccount, loadInitialAccount, mailboxMode, personalOnly]);
   const select = (tab: AccountTab): void => {
     setActive(tab); setVisited((current) => new Set([...current, tab]));
     window.history.replaceState(null, '', `/account?tab=${tab}`);
@@ -59,7 +66,10 @@ export default function AccountWorkspace({ initialTab, initialSecurity = false, 
             <div className="mb-4 flex items-center justify-between gap-3"><Dialog.Title className="text-lg font-semibold">Sign-in and security</Dialog.Title><Dialog.Close className="crm-button">Close</Dialog.Close></div>
             <Dialog.Description className="sr-only">Manage your sign-in email and password.</Dialog.Description>
             <AccountSecurity loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} />
-          </Dialog.Content></Dialog.Portal></Dialog.Root></div> : tab === 'documents' ? <PersonnelDocuments initialMember={initialDocumentMember} /> : tab === 'signature' ? <PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : <div className="space-y-5">{!personalOnly && mailboxMode === 'shared' ? <AgentCommunicationSettings /> : <PersonalGmailConnectionSettings />}<GoogleCalendarSettings /></div> : null}
+          </Dialog.Content></Dialog.Portal></Dialog.Root></div> : tab === 'documents' ? <PersonnelDocuments initialMember={initialDocumentMember} /> : tab === 'signature' ? <PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : <div className="space-y-5">
+            {accountError ? <p role="alert" className="text-sm text-cui-danger">{accountError} <button type="button" className="underline" onClick={() => void loadInitialAccount().catch((failure: unknown) => setAccountError(failure instanceof Error ? failure.message : 'Your account could not be loaded.'))}>Retry</button></p> : null}
+            {mailboxMode === 'shared' && (!personalOnly || accountData?.can_configure_sender) ? <AgentCommunicationSettings profileOnly={personalOnly} /> : null}
+            {personalOnly || mailboxMode !== 'shared' ? <PersonalGmailConnectionSettings /> : null}<GoogleCalendarSettings /></div> : null}
     </div>)}
   </div>;
 }

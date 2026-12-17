@@ -48,8 +48,13 @@ async function handle(request: NextRequest): Promise<NextResponse> {
         : { data: [], error: null };
       if (members.error) throw databaseError(members.error);
       const agencySender = await getOutreachSender(db);
+      const accountName: unknown = session.user.user_metadata?.full_name;
+      const initialSender = member.sender_profile ?? {
+        ...agencySender, name: typeof accountName === 'string' ? accountName.trim() : '',
+      };
       return NextResponse.json({
-        member: { ...member, sender_profile: { ...(member.sender_profile ?? agencySender), agency: agencySender.agency, approved_claims: agencySender.approved_claims } },
+        member: { ...member, sender_profile: { ...initialSender, agency: agencySender.agency, approved_claims: agencySender.approved_claims } },
+        sender_profile_configured: Boolean(member.sender_profile),
         members: members.data, gmail_ai_enabled: process.env.CRM_GMAIL_AI_ENABLED === 'true',
       });
     }

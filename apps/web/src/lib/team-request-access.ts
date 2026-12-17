@@ -112,7 +112,7 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
   if (pathname === '/api/agency') {
     const query = new URLSearchParams(search);
     if (query.get('team') === 'true' || query.get('access') === 'true') return access.grants['team.manage'] === 'agency';
-    if (read || method === 'PUT') return access.grants['messages.send'] === 'agency' || access.grants['agency.manage'] === 'agency';
+    if (read || method === 'PUT') return hasTeamPermission(access, 'messages.send', 'assigned') || access.grants['agency.manage'] === 'agency';
     if (method === 'POST') return access.grants['team.manage'] === 'agency';
     if (method === 'PATCH') return access.grants['leads.assign'] === 'agency' || access.grants['accounts.assign'] === 'agency';
     return false;
@@ -219,7 +219,10 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
       return type === 'lead' ? access.grants['leads.assign'] === 'agency'
         : type === 'client' && access.grants['accounts.assign'] === 'agency';
     }
-    if (pathname === '/api/agency/sender' || pathname === '/api/agency/outreach') {
+    if (pathname === '/api/agency/sender') {
+      return hasTeamPermission(access, 'messages.send', 'assigned') || access.grants['agency.manage'] === 'agency';
+    }
+    if (pathname === '/api/agency/outreach') {
       return access.grants['agency.manage'] === 'agency';
     }
     return false;

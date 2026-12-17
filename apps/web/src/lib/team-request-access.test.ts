@@ -70,6 +70,16 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest(agent, '/api/settings/agency-signature', 'PUT')).toBe(false);
     expect(permitsTeamRequest(manager, '/api/settings/agency-signature', 'PUT')).toBe(true);
   });
+  it('allows assigned senders to configure only their own sender profile', () => {
+    const sender = { mode: 'restricted' as const, grants: { 'messages.send': 'assigned' } };
+    const viewer = { mode: 'restricted' as const, grants: { 'messages.view': 'agency' } };
+    expect(permitsTeamRequest(sender, '/api/agency', 'GET')).toBe(true);
+    expect(permitsTeamRequest(sender, '/api/agency', 'PUT')).toBe(true);
+    expect(permitsTeamRequest(sender, '/api/agency/sender', 'GET')).toBe(true);
+    expect(permitsTeamRequest(sender, '/api/agency', 'GET', 'team=true')).toBe(false);
+    expect(permitsTeamRequest(sender, '/api/agency/outreach', 'GET')).toBe(false);
+    expect(permitsTeamRequest(viewer, '/api/agency', 'PUT')).toBe(false);
+  });
   it('admits delegated Team administrators only to the checked Team handler, not unrelated settings APIs', () => {
     const manager = { mode: 'restricted' as const, grants: { 'team.manage': 'agency' } };
     expect(permitsTeamRequest(manager, '/settings', 'GET')).toBe(true);

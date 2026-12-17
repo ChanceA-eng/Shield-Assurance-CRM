@@ -271,7 +271,7 @@ export function emailRowsHtml(rows: EmailRow[], bodyHtml: string): string {
         }
         if (block.type === 'social') content = (block.links ?? []).map((link) => {
           const size = block.iconSize ?? 28;
-          const style = `display:inline-block;min-width:${size}px;height:${size}px;line-height:${size}px;padding:0 ${Math.round(size / 7)}px;margin:0 ${Math.max(2, Math.round(size / 5))}px ${Math.max(2, Math.round(size / 7))}px 0;border-radius:${size / 2}px;background:${SOCIAL_NETWORKS[link.network].color};color:#ffffff;font:bold ${Math.max(8, Math.round(size * 0.43))}px Arial,Helvetica,sans-serif;text-align:center;text-decoration:none`;
+          const style = `display:inline-block;min-width:${size}px;height:${size}px;padding:0 ${Math.round(size / 7)}px;margin:0 ${Math.max(2, Math.round(size / 5))}px ${Math.max(2, Math.round(size / 7))}px 0;border-radius:${size / 2}px;background:${SOCIAL_NETWORKS[link.network].color};color:#ffffff;font:bold ${Math.max(8, Math.round(size * 0.43))}px/${size}px Arial,Helvetica,sans-serif;text-align:center;text-decoration:none`;
           return link.href ? `<a href="${emailEscape(link.href)}" title="${SOCIAL_NETWORKS[link.network].label}" style="${style}">${SOCIAL_NETWORKS[link.network].mark}</a>`
             : `<span title="${SOCIAL_NETWORKS[link.network].label}" style="${style}">${SOCIAL_NETWORKS[link.network].mark}</span>`;
         }).join('');

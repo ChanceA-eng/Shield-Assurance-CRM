@@ -1,5 +1,6 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { accountMembership } from './agency-access';
+import { agencyEnabled } from './agency-membership';
 import { WorkspaceError } from './record-scope';
 import { signatureFormatting } from './email-formatting';
 import { hasTeamPermission, type RequestAccess } from './team-request-access';
@@ -21,6 +22,8 @@ export async function readAccountData(db: SupabaseClient, user: User, teamAccess
     active: member?.active ?? false,
     email_verified: Boolean(user.email_confirmed_at),
     can_change_email: Boolean(member?.active && hasTeamPermission(teamAccess, 'team.manage')),
+    can_configure_sender: Boolean(member?.active && agencyEnabled()
+      && (hasTeamPermission(teamAccess, 'messages.send', 'assigned') || hasTeamPermission(teamAccess, 'agency.manage'))),
     email_change: changes.data,
     ...await signatureFormatting(db, user.id),
   };

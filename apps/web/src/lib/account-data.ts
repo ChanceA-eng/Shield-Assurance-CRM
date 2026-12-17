@@ -10,6 +10,7 @@ export interface AccountData {
   active: boolean;
   email_verified: boolean;
   can_change_email: boolean;
+  can_configure_sender?: boolean;
   email_change: EmailChange | null;
   signatureDocument?: EmailDocument;
   signatureRows?: EmailRow[];

@@ -22,7 +22,7 @@ let db: SupabaseClient;
 let role: 'owner' | 'admin' | 'agent' | null;
 let active: boolean;
 let rpcError: boolean;
-let personalSender: typeof DEFAULT_OUTREACH_SENDER;
+let personalSender: typeof DEFAULT_OUTREACH_SENDER | null;
 let savedSenderProfiles: Array<typeof DEFAULT_OUTREACH_SENDER> | null;
 let personalSignature: string;
 let authLookupFails: boolean;
@@ -46,6 +46,10 @@ beforeEach(() => {
     calls.push(call);
     if (url.pathname.endsWith('/email_signature_designs')) return json(signatureDesign);
     if (url.pathname.endsWith('/agency_members')) {
+      if (call.method === 'PATCH') {
+        personalSender = call.body?.sender_profile as typeof DEFAULT_OUTREACH_SENDER;
+        return json(null);
+      }
       const member = role ? { user_id: userId, email: user.email, role, active, sender_profile: personalSender, gmail_ai_opt_in: false } : null;
       const rows = savedSenderProfiles?.map((sender_profile) => ({ sender_profile })) ?? (member ? [member] : []);
       const offset = Number(url.searchParams.get('offset') ?? 0);
@@ -69,6 +73,19 @@ beforeEach(() => {
 });
 
 describe('personal account boundary', () => {
+  it('distinguishes unsaved sender defaults and permits a member to save their own profile', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'true');
+    teamAccess.grants = { 'messages.send': 'assigned' };
+    personalSender = null;
+    expect(await (await account(request('/api/account'))).json()).toMatchObject({ can_configure_sender: true });
+    const data = await (await agency(request('/api/agency'))).json();
+    expect(data).toMatchObject({ sender_profile_configured: false, member: { sender_profile: { name: 'Account user' } } });
+    expect((await updateSender(request('/api/agency', 'PUT', {
+      sender_profile: data.member.sender_profile, gmail_ai_opt_in: false,
+    }))).status).toBe(200);
+    expect(await agentSender(db, userId)).toMatchObject({ name: 'Account user' });
+    expect(await (await agency(request('/api/agency'))).json()).toMatchObject({ sender_profile_configured: true });
+  });
   it('uses membership, not user-editable metadata, for the access summary', async () => {
     role = 'agent';
     const response = await account(request('/api/account'));
@@ -153,9 +170,9 @@ describe('personal account boundary', () => {
     personalSignature = 'Jane personal signature';
     const sender = await getAgentEmailSender(db, userId);
     expect(sender.signature).toBe(personalSignature);
-    expect(sender.name).toBe(personalSender.name);
+    expect(sender.name).toBe(DEFAULT_OUTREACH_SENDER.name);
     personalSignature = '';
-    expect((await getAgentEmailSender(db, userId)).signature).toBe(personalSender.signature);
+    expect((await getAgentEmailSender(db, userId)).signature).toBe(DEFAULT_OUTREACH_SENDER.signature);
   });
 });
 
