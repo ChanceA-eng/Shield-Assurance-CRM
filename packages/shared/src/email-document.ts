@@ -85,6 +85,23 @@ export function emailLink(value: unknown): value is string {
   try { const url = new URL(value); return ['https:', 'mailto:', 'tel:'].includes(url.protocol) && !url.username && !url.password; }
   catch { return false; }
 }
+export function emailLinkedText(value: string): string {
+  const pattern = /https:\/\/[^\s<>"']+|(?:^|[\s([{])(?:www\.[a-z0-9][^\s<>"']*|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})/gi;
+  let html = '', offset = 0;
+  for (const match of value.matchAll(pattern)) {
+    const raw = match[0];
+    const prefix = /^[\s([{]/.test(raw) ? raw[0]! : '';
+    const candidate = raw.slice(prefix.length);
+    const label = candidate.replace(/[.,;!?)]*$/, '');
+    const href = /^www\./i.test(label) ? `https://${label}` : label.includes('@') && !/^https:\/\//i.test(label) ? `mailto:${label}` : label;
+    html += emailEscape(value.slice(offset, match.index)) + emailEscape(prefix);
+    html += emailLink(href) ? `<a href="${emailEscape(href)}" style="color:inherit;text-decoration:underline">${emailEscape(label)}</a>`
+      : emailEscape(label);
+    html += emailEscape(candidate.slice(label.length));
+    offset = match.index! + raw.length;
+  }
+  return html + emailEscape(value.slice(offset));
+}
 const https = (value: unknown): value is string => emailLink(value) && value.startsWith('https://');
 const align = (value: unknown): boolean => ['left', 'center', 'right', 'justify'].includes(String(value));
 const range = (value: unknown, min: number, max: number): boolean => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
@@ -163,7 +180,8 @@ export function emailDocumentHtml(value: EmailDocument, compact = false): string
   const doc = parseEmailDocument(value)!;
   const visit = (node: EmailTextNode, last = false): string => {
     if (node.type === 'text') {
-      let text = emailEscape(node.text ?? '');
+      let text = node.marks?.some((mark) => mark.type === 'link')
+        ? emailEscape(node.text ?? '') : emailLinkedText(node.text ?? '');
       for (const mark of node.marks ?? []) {
         const attrs = mark.attrs ?? {};
         if (mark.type === 'link') text = `<a href="${emailEscape(String(attrs.href))}" style="color:inherit;text-decoration:underline">${text}</a>`;

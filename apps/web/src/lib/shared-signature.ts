@@ -2,7 +2,7 @@ import { parseEmailRows, type EmailRow, type OutreachSender } from '@crm/shared'
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { databaseError } from './workspace-api';
 import { WorkspaceError } from './record-scope';
-import { replaceSignatureFields, signatureRowsFields, validateSignatureDocumentFields, validateSignatureFields, type SignatureFields } from './signature-fields';
+import { replaceSignatureFields, signatureFieldsPresent, signatureRowsFields, validateSignatureDocumentFields, validateSignatureFields, type SignatureFields } from './signature-fields';
 
 export interface SharedSignature {
   body: string;
@@ -47,8 +47,6 @@ export async function readSignaturePreferences(db: SupabaseClient, userId: strin
   return data ?? defaultSignaturePreferences;
 }
 
-const signatureTag = /\{\{\s*(agent_name|agent_role|agency_name|agent_email|agent_phone)\s*\}\}/g;
-
 export function agencySignatureFields(sender: OutreachSender, replyTo: string): SignatureFields {
   return { agent_name: sender.agency, agent_role: '', agency_name: sender.agency, agent_email: replyTo.trim(), agent_phone: '' };
 }
@@ -64,10 +62,10 @@ export function agentSignatureFields(preferences: SignaturePreferences, sender: 
 export { signatureRowsFields };
 
 // Messages without an assigned agent are signed by the agency, so agent tags become the agency name or reply address and empty lines are dropped.
-export function resolveAgencySignature(shared: SharedSignature, sender: OutreachSender, replyTo: string): string {
-  const fields = agencySignatureFields(sender, replyTo);
-  return shared.body.split('\n').map((line) => ({ line, tags: [...line.matchAll(signatureTag)] }))
-    .map(({ line, tags }) => ({ text: replaceSignatureFields(line, fields), tags: tags.length }))
+export function resolveAgencySignature(shared: SharedSignature, sender: OutreachSender, replyTo: string, extra: Partial<SignatureFields> = {}): string {
+  const fields = { ...agencySignatureFields(sender, replyTo), ...extra };
+  return shared.body.split('\n').map((line) => ({ line, tags: signatureFieldsPresent(line) }))
+    .map(({ line, tags }) => ({ text: replaceSignatureFields(line, fields), tags }))
     .filter(({ text, tags }) => text.trim() || !tags).map(({ text }) => text).join('\n').trim();
 }
 

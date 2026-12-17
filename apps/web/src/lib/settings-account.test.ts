@@ -156,10 +156,10 @@ describe('personal account boundary', () => {
     personalSignature = 'Jane Agent\nPersonal signature';
     const sender = await getAgentEmailSender(db, userId);
     expect(sender.signature).toBe(personalSignature);
-    expect(sender.name).toBe(DEFAULT_OUTREACH_SENDER.name);
+    expect(sender.name).toBe('Account user');
     expect(calls.find((call) => call.path.includes('/auth/v1/admin/users/'))?.path).toBe(`/auth/v1/admin/users/${userId}`);
     personalSignature = '   ';
-    expect((await getAgentEmailSender(db, userId)).signature).toBe(DEFAULT_OUTREACH_SENDER.signature);
+    await expect(getAgentEmailSender(db, userId)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('signature') });
   });
   it('blocks Gmail sending if the personal signature cannot be read', async () => {
     authLookupFails = true;
@@ -170,9 +170,16 @@ describe('personal account boundary', () => {
     personalSignature = 'Jane personal signature';
     const sender = await getAgentEmailSender(db, userId);
     expect(sender.signature).toBe(personalSignature);
-    expect(sender.name).toBe(DEFAULT_OUTREACH_SENDER.name);
+    expect(sender.name).toBe('Account user');
     personalSignature = '';
-    expect((await getAgentEmailSender(db, userId)).signature).toBe(DEFAULT_OUTREACH_SENDER.signature);
+    await expect(getAgentEmailSender(db, userId)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('signature') });
+  });
+  it('uses account identity and saved signature without a legacy sender profile', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'true');
+    personalSender = null;
+    personalSignature = 'My configured signature';
+    const sender = await getAgentEmailSender(db, userId);
+    expect(sender).toMatchObject({ name: 'Account user', signature: 'My configured signature' });
   });
 });
 

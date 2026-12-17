@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { DEFAULT_EMAIL_DESIGN, documentFromText, emailDesignErrors, emailDesignText, ensureWebsiteLink, parseEmailDesign, renderEmailHtml } from '@crm/shared';
 import { agentMime } from './agent-email';
-import { appendPersonalSignature, appendAgencySignature } from './agency-signature';
+import { appendPersonalSignature } from './agency-signature';
 
 describe('recipient email presentation', () => {
   const design = { ...DEFAULT_EMAIL_DESIGN, layout: 'announcement' as const, brand_name: 'Agency & Co',
@@ -60,12 +60,17 @@ describe('recipient email presentation', () => {
     expect(html).toContain('border-top:1px solid');
     expect(html).toContain('href="https://www.shield-assurance.com"');
   });
-  it('adds exactly one agency website link to authored and system signatures', () => {
-    for (const body of [appendPersonalSignature('Hello', 'Agent\nAgency'), appendAgencySignature('Hello', 'system'),
-      appendPersonalSignature('Hello\n\n-- \nExisting author\nwww.shield-assurance.com', 'Other author')]) {
-      expect(ensureWebsiteLink(body)).toBe(body);
-      expect(body.match(/https:\/\/www\.shield-assurance\.com/g)).toHaveLength(1);
-    }
+  it('does not inject an unrelated website into a configured signature', () => {
+    expect(appendPersonalSignature('Hello', 'Agent\nAgency')).toBe('Hello\n\n-- \nAgent\nAgency');
+  });
+  it('links a formatted plain website without adding or changing signature text', () => {
+    const signature = 'Agent\nwww.example.invalid\nagent@example.invalid';
+    const html = renderEmailHtml(`Hello\n\n-- \n${signature}`, undefined, { signatureDocument: documentFromText(signature) });
+    expect(html).toContain('href="https://www.example.invalid"');
+    expect(html).toContain('href="mailto:agent@example.invalid"');
+    expect(html.match(/>www\.example\.invalid<\/a>/g)).toHaveLength(1);
+    expect(html).not.toContain('shield-assurance.com');
+    expect(renderEmailHtml('http://www.example.invalid javascript:alert(1)')).not.toContain('<a href=');
   });
   it('preserves formatted signature text when adding a clickable agency website', () => {
     const signature = 'Agent\nwww.shield-assurance.com';

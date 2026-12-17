@@ -55,7 +55,8 @@ beforeEach(() => {
       const path = new URL(String(url));
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-      if (path.pathname.endsWith(`/auth/v1/admin/users/${actor}`)) return json({ id: actor, email: agentEmail, user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' });
+      if (path.pathname.endsWith(`/auth/v1/admin/users/${actor}`)) return json({ id: actor, email: agentEmail, user_metadata: { signature: sender.signature, full_name: sender.name }, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' });
+      if (path.pathname.endsWith('/agency_information')) return json(null);
       if (path.pathname.endsWith('/email_signature_designs')) return json(null);
       if (path.pathname.endsWith('/agency_email_signature')) return json(null);
       if (path.pathname.endsWith('/sales_templates')) return schemaError

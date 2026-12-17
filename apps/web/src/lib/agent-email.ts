@@ -64,9 +64,7 @@ export async function sendAgentEmail(
     ? signatureDesignFields(sourceDesign, options.signatureFields ?? await getAgentSignatureFields(db, userId)) : sourceDesign;
   const signatureInDesign = hasSignatureRow(design?.rows);
   const legacyBody = signatureInDesign || input.body.endsWith(sender.signature) || input.body.includes(`-- \n${sender.signature}`) ? input.body : `${input.body}\n\n-- \n${sender.signature}`;
-  const body = signatureInDesign || sender.signatureRows || input.signatureRows ? legacyBody : ensureWebsiteLink(legacyBody, {
-    preserveText: Boolean(input.bodyDocument || input.signatureDocument || (!signatureInDesign && sender.signatureDocument)),
-  });
+  const body = legacyBody;
   const signed = { ...input, body, ...(!input.signatureDocument && !signatureInDesign ? {
     signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows,
   } : {}), ...(design ? { emailDesign: design } : {}) };

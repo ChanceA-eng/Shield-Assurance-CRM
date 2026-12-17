@@ -15,6 +15,7 @@ export default function EmailTextEditor({ value, onChange, disabled = false, lab
 }): JSX.Element {
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [pasteNotice, setPasteNotice] = useState('');
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -25,7 +26,21 @@ export default function EmailTextEditor({ value, onChange, disabled = false, lab
     content: value ?? documentFromText(''),
     editable: !disabled,
     editorProps: { attributes: { role: 'textbox', 'aria-label': label, 'aria-multiline': 'true',
-      class: `${inline ? 'min-h-[1.6em] break-words [&_p]:mb-[10px] [&_p]:leading-[1.6] [&_p:last-child]:mb-0' : 'min-h-28 max-h-96 overflow-y-auto p-3 [&_p]:mb-2'} outline-none [&_h1]:text-3xl [&_h2]:text-2xl [&_h3]:text-xl [&_ul]:list-disc [&_ol]:list-decimal [&_li]:ml-6 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:pl-3` } },
+      class: `${inline ? 'min-h-[1.6em] break-words [&_p]:mb-[10px] [&_p]:leading-[1.6] [&_p:last-child]:mb-0' : 'min-h-28 max-h-96 overflow-y-auto p-3 [&_p]:mb-2'} outline-none [&_h1]:text-3xl [&_h2]:text-2xl [&_h3]:text-xl [&_ul]:list-disc [&_ol]:list-decimal [&_li]:ml-6 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:pl-3` },
+      handlePaste: (view, event) => {
+        const text = event.clipboardData?.getData('text/plain');
+        if (text === undefined || !event.clipboardData?.types.includes('text/plain')) return false;
+        event.preventDefault();
+        const lines = text.replace(/\r\n?/g, '\n').split('\n');
+        const transaction = view.state.tr;
+        lines.forEach((line, index) => {
+          if (index) transaction.replaceSelectionWith(view.state.schema.nodes.hardBreak!.create());
+          if (line) transaction.insertText(line);
+        });
+        view.dispatch(transaction);
+        setPasteNotice(event.clipboardData.types.includes('text/html') ? 'Pasted as plain text. Use the toolbar to format it.' : '');
+        return true;
+      } },
     onUpdate: ({ editor }) => {
       const current = editor.getJSON() as EmailDocument;
       onChange(current);
@@ -95,6 +110,7 @@ export default function EmailTextEditor({ value, onChange, disabled = false, lab
         </select>
       </> : <span role="status" className="text-xs text-cui-muted">Loading editor...</span>}
     </div>
+    {pasteNotice ? <p role="status" className="text-xs text-cui-muted">{pasteNotice}</p> : null}
     {link !== null ? <div className="flex flex-wrap gap-2 border-b border-cui-border p-2">
       <label className="flex-1 text-xs">Link destination<input className="crm-input" value={link} maxLength={2000}
         onChange={(event) => setLink(event.target.value)} placeholder="https://, mailto:, or tel:" /></label>

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  emailDesignErrors, ensureWebsiteLink, hasSignatureRow, hasUnresolvedSalesFields,
+  emailDesignErrors, hasSignatureRow, hasUnresolvedSalesFields,
   parseEmailDesign, type EmailDesign,
 } from '@crm/shared';
 import { getApiSession } from '../../../../../lib/api-auth';
@@ -122,9 +122,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const bodyWithSignature = signatureInDesign || body.endsWith(sender.signature) || body.includes(`-- \n${sender.signature}`)
       ? body : `${body}\n\n-- \n${sender.signature}`;
     const signed: OutboundEmail = {
-      to, subject, body: signatureInDesign || sender.signatureRows ? bodyWithSignature : ensureWebsiteLink(bodyWithSignature, {
-        preserveText: Boolean(bodyDocument || (!signatureInDesign && sender.signatureDocument)),
-      }),
+      to, subject, body: bodyWithSignature,
       ...(bodyDocument ? { bodyDocument } : {}),
       ...(!signatureInDesign && sender.signatureDocument ? { signatureDocument: sender.signatureDocument } : {}),
       ...(!signatureInDesign && sender.signatureRows ? { signatureRows: sender.signatureRows } : {}),

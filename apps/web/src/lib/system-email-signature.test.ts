@@ -7,6 +7,7 @@ import { getOutreachSender } from './marketing-profile';
 
 vi.mock('./shared-signature', async (original) => ({ ...await original<typeof import('./shared-signature')>(), readSharedSignature: vi.fn() }));
 vi.mock('./marketing-profile', () => ({ getOutreachSender: vi.fn() }));
+vi.mock('./agency-information', () => ({ readAgencyTagFields: vi.fn(async () => ({})) }));
 vi.mock('@crm/shared/resend', () => ({ resendConfiguration: () => ({ replyTo: 'support@example.invalid' }) }));
 
 const row: EmailRow = { id: 'sig', background: '#ffffff', columns: [[
@@ -24,12 +25,12 @@ it('uses the agency design and agency identity when no agent is assigned', async
   vi.mocked(readSharedSignature).mockResolvedValue({ body: '{{agency_name}}', rows: [row], revision: 1 });
   const signed = await systemEmailSignature(db, 'Hello');
   expect(signed.body).toContain('Agency Team');
-  expect(renderEmailHtml(signed.body, undefined, signed)).toContain('Agency Team: support@example.invalid');
+  expect(renderEmailHtml(signed.body, undefined, signed)).toContain('Agency Team: <a href="mailto:support@example.invalid"');
   expect(emailPlainText(signed.body, undefined, signed)).toContain('Agency Team: support@example.invalid');
   expect(JSON.stringify(row)).toContain('{{agent_name}}');
 });
 
-it('retains the established system signature until an agency design is saved', async () => {
+it('requires an agency signature instead of using a legacy system signature', async () => {
   vi.mocked(readSharedSignature).mockResolvedValue(null);
-  expect((await systemEmailSignature(db, 'Hello')).body).toContain('Shield Assurance Automation Team');
+  await expect(systemEmailSignature(db, 'Hello')).rejects.toThrow('save an agency signature');
 });

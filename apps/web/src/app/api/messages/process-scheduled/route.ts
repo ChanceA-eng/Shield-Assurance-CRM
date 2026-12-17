@@ -84,7 +84,7 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
     }
     const sender = message.approved_sender ? message.approved_sender
       : message.agent_user_id ? await getAgentEmailSender(supabase, message.agent_user_id) : null;
-    if (sender?.signature) return { body: appendPersonalSignature(message.body, sender.signature, { designed: Boolean(sender.signatureRows) }),
+    if (sender?.signature) return { body: appendPersonalSignature(message.body, sender.signature),
       signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows };
     return systemEmailSignature(supabase, message.body);
   };

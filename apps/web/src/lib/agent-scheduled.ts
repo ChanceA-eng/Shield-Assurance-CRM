@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
-import { isSignatureFields, signatureDesignHasFields } from './signature-fields';
+import { isSignatureFields, signatureDesignHasFields, signatureFieldsMatch } from './signature-fields';
 import { getOwnGmailConnection } from './gmail-provider';
 import { sendAgentEmail } from './agent-email';
 import { resolveOutboundEmailRecipient } from './message-delivery';
@@ -44,7 +44,7 @@ export async function processAgentScheduled(db: SupabaseClient, limit = 50): Pro
       if (!mailbox || mailbox.id !== row.gmail_connection_id || emailContentKey(sender) !== emailContentKey(approvedSender)) throw new Error('Sender profile or mailbox changed. Review and recreate this scheduled message.');
       const design = isRecord(row.sales_template) ? parseEmailDesign(row.sales_template.email_design) : undefined;
       if (signatureDesignHasFields(design) && (!isSignatureFields(signatureFields)
-        || emailContentKey(await getAgentSignatureFields(db, row.agent_user_id)) !== emailContentKey(signatureFields))) {
+        || !signatureFieldsMatch(await getAgentSignatureFields(db, row.agent_user_id), signatureFields))) {
         throw new Error('Signature details changed or were not approved. Review and recreate this scheduled message.');
       }
       const target = {

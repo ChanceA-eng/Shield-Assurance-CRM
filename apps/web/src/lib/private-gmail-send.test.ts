@@ -206,7 +206,7 @@ it('sends a private reply to the fetched recipient in the fetched Gmail thread w
   const content = decodedMime(raw);
   expect(raw).toContain('To: client@example.invalid');
   expect(content).toContain('Agent signature');
-  expect(content).toContain('https://www.shield-assurance.com');
+  expect(content).not.toContain('https://www.shield-assurance.com');
   expect(raw).toContain('In-Reply-To: <latest@example.invalid>');
   expect(raw).toContain('References: <first@example.invalid> <latest@example.invalid>');
   expect(rpcCalls.map((call) => call.name)).toEqual(['lookup_private_gmail_send', 'claim_private_gmail_send', 'finish_private_gmail_send']);

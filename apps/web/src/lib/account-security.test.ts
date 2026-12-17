@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accountOrigin, recoveryProof, validRecoveryProof, validatePassword } from './account-security';
-import { appendPersonalSignature, PERSONAL_SIGNATURE } from './agency-signature';
+import { appendPersonalSignature } from './agency-signature';
 
 afterEach(() => vi.unstubAllEnvs());
 describe('account security validation', () => {
@@ -31,15 +31,15 @@ describe('account security validation', () => {
 });
 describe('personal signature delivery', () => {
   it('uses the saved signature for manual shared-mailbox sends', () => {
-    expect(appendPersonalSignature('Hello', 'Jane\nAgent')).toBe('Hello\n\n-- \nJane\nAgent\nhttps://www.shield-assurance.com');
+    expect(appendPersonalSignature('Hello', 'Jane\nAgent')).toBe('Hello\n\n-- \nJane\nAgent');
   });
   it('preserves authored signatures and does not append twice', () => {
     const body = 'Hello\n\n-- \nDraft author';
-    expect(appendPersonalSignature(body, 'Jane')).toBe(`${body}\nhttps://www.shield-assurance.com`);
+    expect(appendPersonalSignature(body, 'Jane')).toBe(body);
     const once = appendPersonalSignature('Hello', 'Jane');
     expect(appendPersonalSignature(once, 'Jane')).toBe(once);
   });
-  it('retains the agency default when no personal signature is set', () => {
-    expect(appendPersonalSignature('Hello', '')).toContain(PERSONAL_SIGNATURE);
+  it('requires an explicitly configured signature', () => {
+    expect(() => appendPersonalSignature('Hello', '')).toThrow('Save a signature');
   });
 });

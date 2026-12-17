@@ -1,5 +1,5 @@
 import { emailDesignText, parseEmailDesign, type EmailDesign } from './email-design.js';
-import { emailDocumentHtml, emailDocumentText, emailRowsHtml, emailRowsText, parseEmailDocument, parseEmailRows, type EmailDocument, type EmailRow } from './email-document.js';
+import { emailDocumentHtml, emailDocumentText, emailLinkedText, emailRowsHtml, emailRowsText, parseEmailDocument, parseEmailRows, type EmailDocument, type EmailRow } from './email-document.js';
 export const AGENCY_WEBSITE = 'https://www.shield-assurance.com';
 
 export interface EmailFormatting {
@@ -43,12 +43,7 @@ function escapeHtml(value: string): string {
 }
 
 function linkedText(value: string): string {
-  const parts = value.split(/(https:\/\/[^\s<>"']+)/g);
-  return parts.map((part, index) => {
-    if (index % 2 === 0) return escapeHtml(part).replace(/\n/g, '<br>');
-    const url = part.replace(/[.,;!?)]*$/, '');
-    return `<a href="${escapeHtml(url)}" style="color:#1681a5;text-decoration:underline">${escapeHtml(url)}</a>${escapeHtml(part.slice(url.length))}`;
-  }).join('');
+  return emailLinkedText(value).replace(/\n/g, '<br>');
 }
 
 export function renderEmailHtml(body: string, value?: EmailDesign, formatting: EmailFormatting = {}): string {

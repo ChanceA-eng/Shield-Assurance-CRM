@@ -120,7 +120,7 @@ test('shared sender settings live in owner Settings and remain accessible at mob
   await page.getByLabel('Emails per new sequence', { exact: true }).fill('5');
   await page.getByRole('button', { name: 'Save automation', exact: true }).click();
   await expect(page.getByText('Automation settings saved.', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Sender', exact: true }).click();
+  await page.getByRole('link', { name: 'Agency & Signature', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Agency details', exact: true })).toBeVisible();
   await expect(page.getByLabel('Agency name', { exact: true })).toHaveJSProperty('tagName', 'INPUT');
   await expect(page.getByLabel('Producer name', { exact: true })).toHaveCount(0);

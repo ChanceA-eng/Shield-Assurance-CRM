@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { renderEmailHtml, emailDesignErrors, emailDocumentHtml, emailSignatureRowsHtml, documentFromText, ensureWebsiteLink, hasSignatureRow, type EmailDesign, type EmailDocument, type EmailFormatting, type EmailRow } from '@crm/shared';
+import { renderEmailHtml, emailDesignErrors, emailDocumentHtml, emailSignatureRowsHtml, documentFromText, hasSignatureRow, type EmailDesign, type EmailDocument, type EmailFormatting, type EmailRow } from '@crm/shared';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { signatureDesignFields, signatureDesignHasFields, type SignatureFields } from '../../lib/signature-fields';
 
@@ -38,7 +38,7 @@ export default function EmailDesignPreview({ body, design, formatting, width, hi
   const signature = includeSignature && !ownSignature ? sender?.signature?.trim() : '';
   const signedBody = sender && signature && !body.endsWith(signature) && !body.includes(`-- \n${signature}`)
     ? `${body.trimEnd()}\n\n-- \n${signature}` : body;
-  const previewBody = sender && signature && !sender.signatureRows ? ensureWebsiteLink(signedBody, { preserveText: true }) : signedBody;
+  const previewBody = signedBody;
   const previewFormatting: EmailFormatting | undefined = sender && signature
     ? { ...formatting, signatureDocument: sender.signatureDocument ?? documentFromText(sender.signature), signatureRows: sender.signatureRows } : formatting;
   const previewDesign = needsFields && fields ? signatureDesignFields(design, fields) : design;

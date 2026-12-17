@@ -23,7 +23,7 @@ let sharedSignature: { body: string; rows: EmailRow[]; revision: number } | null
 let signaturePreferences: { use_personal: boolean; display_name: string; job_title: string } | null;
 let db: SupabaseClient;
 beforeEach(() => {
-  vi.clearAllMocks(); calls = []; signature = ''; sharedSignature = null; signaturePreferences = null;
+  vi.clearAllMocks(); calls = []; signature = 'Taylor\nShield Assurance'; sharedSignature = null; signaturePreferences = null;
   vi.mocked(agencyEnabled).mockReturnValue(true);
   vi.mocked(getOwnGmailConnection).mockResolvedValue({ id: 'mailbox1', user_id: user, email: 'taylor@example.invalid', status: 'connected', sync_enabled: false, last_sync_at: null, last_error: null, watch_expires_at: null, bootstrap_complete: true, history_id: '90071992547409999' });
   vi.mocked(agentSender).mockResolvedValue({ ...DEFAULT_OUTREACH_SENDER, name: 'Taylor', signature: 'Taylor\nShield Assurance' });
@@ -34,7 +34,7 @@ beforeEach(() => {
       const parsed = new URL(String(url));
       const call: Call = { name: parsed.pathname.split('/').pop() ?? '', method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : null, url: parsed };
       calls.push(call);
-      if (parsed.pathname.includes('/auth/v1/admin/users/')) return Response.json({ id: user, aud: 'authenticated', created_at: '2026-01-01', email: 'taylor@example.invalid', app_metadata: {}, user_metadata: { signature, contact_phone: '555-0101' } });
+      if (parsed.pathname.includes('/auth/v1/admin/users/')) return Response.json({ id: user, aud: 'authenticated', created_at: '2026-01-01', email: 'taylor@example.invalid', app_metadata: {}, user_metadata: { signature, full_name: 'Taylor', contact_phone: '555-0101' } });
       if (call.name === 'agency_email_signature') return Response.json(sharedSignature);
       if (call.name === 'email_signature_preferences') return Response.json(signaturePreferences);
       return respond(call);
@@ -44,7 +44,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 it('claims before sending, signs as the authenticated agent, and records provider acceptance exactly once', async () => {
   expect(await sendAgentEmail(db, user, input, options)).toMatchObject({ id: 'communication1', provider: 'gmail', status: 'accepted_by_provider' });
-  expect(calls.find((call) => call.method === 'POST' && call.name === 'agent_email_attempts')?.body).toMatchObject({ user_id: user, body: 'Your requested review.\n\n-- \nTaylor\nShield Assurance\nhttps://www.shield-assurance.com' });
+  expect(calls.find((call) => call.method === 'POST' && call.name === 'agent_email_attempts')?.body).toMatchObject({ user_id: user, body: 'Your requested review.\n\n-- \nTaylor\nShield Assurance' });
   expect(gmailRequest).toHaveBeenCalledTimes(1);
   expect(calls.at(-1)?.name).toBe('finalize_agent_email');
   const last = vi.mocked(gmailRequest).mock.calls[0];
@@ -109,7 +109,7 @@ it('resolves inserted signature tags using the actual agent without changing the
     email_design: { ...DEFAULT_EMAIL_DESIGN, rows } } });
   const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
   const html = Buffer.from(sent.raw, 'base64url').toString().split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
-  expect(Buffer.from(html, 'base64').toString()).toContain('Taylor taylor@example.invalid');
+  expect(Buffer.from(html, 'base64').toString()).toContain('Taylor <a href="mailto:taylor@example.invalid"');
   expect(JSON.stringify(rows)).toContain('{{agent_name}}');
 });
 it('uses approved signature fields when sending an approved Gmail snapshot', async () => {
@@ -148,7 +148,7 @@ it('resolves personal signature tags in both formatted blocks and the sent messa
   const plain = /Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--/.exec(mime)?.[1];
   const html = /Content-Type: text\/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--/.exec(mime)?.[1];
   expect(Buffer.from(plain ?? '', 'base64').toString()).toContain('taylor@example.invalid');
-  expect(Buffer.from(html ?? '', 'base64').toString()).toContain('<strong>taylor@example.invalid</strong>');
+  expect(Buffer.from(html ?? '', 'base64').toString()).toContain('<strong><a href="mailto:taylor@example.invalid"');
   expect(Buffer.from(html ?? '', 'base64').toString()).not.toContain('{{');
   expect(signatureRows[0]!.columns[0]![1]!.document?.content?.[0]?.content?.[0]?.text).toBe('{{agent_email}}');
 });

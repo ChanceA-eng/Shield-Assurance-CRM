@@ -8,7 +8,7 @@ import { activeAgencyMember } from './agency-membership';
 import { parseOutreachSender } from './marketing-profile';
 import { resolveOutboundEmailRecipient } from './message-delivery';
 import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
-import { isSignatureFields, signatureDesignHasFields } from './signature-fields';
+import { isSignatureFields, signatureDesignHasFields, signatureFieldsMatch } from './signature-fields';
 
 export function parseSalesPlan(value: unknown): SalesSequencePlan {
   if (!isRecord(value) || typeof value.actor !== 'string' || typeof value.preset !== 'string'
@@ -67,7 +67,7 @@ export async function salesSequenceBlock(db: SupabaseClient, leadId: string, val
   }
   if (emailContentKey(sender) !== emailContentKey(plan.sender)) return 'Sender profile changed. Review and recreate this sales sequence.';
   if (plan.steps.some((step) => signatureDesignHasFields(step.template.email_design))
-    && (!plan.signatureFields || emailContentKey(await getAgentSignatureFields(db, plan.actor)) !== emailContentKey(plan.signatureFields))) {
+    && (!plan.signatureFields || !signatureFieldsMatch(await getAgentSignatureFields(db, plan.actor), plan.signatureFields))) {
     return 'Signature details changed or were not approved. Review and recreate this sales sequence.';
   }
   const target = await resolveOutboundEmailRecipient(db, { leadId, to: plan.recipient });

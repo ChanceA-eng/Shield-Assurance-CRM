@@ -43,6 +43,7 @@ const db = () => createClient('https://db.example.invalid', 'test-key', {
     const path = new URL(String(input)).pathname;
     if (path.endsWith('/leads')) return Response.json({ id, full_name: 'Test Lead', email: leadEmail, business: null, account_id: null, archived_at: null, agent_user_id: assignedAgent });
     if (path.endsWith('/clients')) return Response.json({ id, full_name: 'Test Client', email: leadEmail, agent_user_id: assignedAgent });
+    if (path.endsWith('/agency_information')) return Response.json(null);
     if (path.endsWith('/check_lead_email_workflow')) return Response.json(leadRuleEligible);
     if (path.endsWith('/check_scheduled_email_workflow')) return Response.json(scheduledRuleEligible);
     if (path.endsWith('/communication_log')) {
@@ -183,7 +184,7 @@ describe('website workflow email', () => {
       agent_email: 'agent@example.invalid', agent_phone: '' });
     await sendWebsiteWorkflowEmail(db(), job);
     message = vi.mocked(sendResendEmail).mock.calls[1]![0];
-    expect(renderEmailHtml(message.body, message.emailDesign, message)).toContain('Assigned Agent: agent@example.invalid');
+    expect(renderEmailHtml(message.body, message.emailDesign, message)).toContain('Assigned Agent: <a href="mailto:agent@example.invalid"');
     expect(JSON.stringify(design)).toContain('{{agent_name}}');
   });
   it('does not send when record or unsubscribe restrictions block the recipient', async () => {

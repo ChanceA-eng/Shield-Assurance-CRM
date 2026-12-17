@@ -2,8 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BusinessResearchProfile, MarketingProfile, OutreachSender, RecordTarget, WorkspaceAsset, WorkspaceNote } from '@crm/shared';
 import { recordFilter, resolveRecordScope } from './record-scope';
 import { databaseError } from './workspace-api';
-import { getMarketingProfile, getOutreachSender } from './marketing-profile';
-import { agencyEnabled, agentSender } from './agency-membership';
+import { getMarketingProfile } from './marketing-profile';
+import { agencyEnabled } from './agency-membership';
+import { getAgentEmailSender } from './agent-email-sender';
+import { getSystemEmailSender } from './system-email-signature';
 import { WorkspaceError } from './record-scope';
 import { isRecord } from './workspace-validation';
 import { prospectingEvidence } from './prospecting-evidence';
@@ -67,7 +69,7 @@ export async function recordOutreachContext(supabase: SupabaseClient, target: Re
   if (notes.error) throw databaseError(notes.error);
   const [marketingProfile, sender, conversation, research] = await Promise.all([
     getMarketingProfile(supabase, target),
-    agencyEnabled() && actorId ? agentSender(supabase, actorId) : getOutreachSender(supabase),
+    actorId ? getAgentEmailSender(supabase, actorId) : getSystemEmailSender(supabase),
     supabase.from('canonical_communications').select('id,direction,subject,body,sent_at,metadata')
       .eq('conversation_key', scope.clientId ? `client:${scope.clientId}` : `lead:${scope.leadId}`)
       .order('sent_at', { ascending: false }).order('id', { ascending: false }).limit(12).returns<OutreachConversation[]>(),

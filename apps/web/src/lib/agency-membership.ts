@@ -65,7 +65,13 @@ export async function activeAgencyMember(db: SupabaseClient, userId: string): Pr
 
 export async function agentSender(db: SupabaseClient, userId: string): Promise<OutreachSender> {
   const member = await activeAgencyMember(db, userId);
-  if (!member.sender_profile) throw new WorkspaceError('Complete your agent sender profile in My Account before drafting or sending.', 409);
   const agency = await getOutreachSender(db);
-  return parseOutreachSender({ ...member.sender_profile, agency: agency.agency, approved_claims: agency.approved_claims });
+  const result = await db.auth.admin.getUserById(userId);
+  if (result.error || !result.data.user) throw new WorkspaceError('Your account details could not be loaded. Retry.', 503);
+  const accountName: unknown = result.data.user.user_metadata?.full_name;
+  const name = typeof accountName === 'string' && accountName.trim() ? accountName.trim() : result.data.user.email?.trim();
+  if (!name) throw new WorkspaceError('Add your name in My Account before drafting or sending.', 409);
+  return member.sender_profile
+    ? parseOutreachSender({ ...member.sender_profile, name, agency: agency.agency, approved_claims: agency.approved_claims })
+    : { ...agency, name };
 }

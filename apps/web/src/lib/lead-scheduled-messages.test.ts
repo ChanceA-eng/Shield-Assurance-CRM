@@ -50,6 +50,7 @@ let dispatchCalls: Array<Record<string, unknown> | null>;
 let calls: Array<{ method: string; body: Record<string, unknown> | null }>;
 let queries: URL[];
 let salesTemplates: unknown[];
+let personalSignature: string;
 const input = () => ({ request_id: requestId, subject: 'Synthetic email', body: 'Synthetic draft',
   send_at: new Date(Date.now() + 86400000).toISOString() });
 const context = { params: Promise.resolve({ id: lead }) };
@@ -57,7 +58,7 @@ const req = (method: string, body?: unknown) => new NextRequest(`http://localhos
   { method, ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}) });
 
 beforeEach(() => {
-  vi.clearAllMocks(); stored = null; calls = []; queries = []; salesTemplates = []; owner = '11111111-1111-4111-8111-111111111111'; archived = false; claimed = true;
+  vi.clearAllMocks(); stored = null; calls = []; queries = []; salesTemplates = []; personalSignature = 'Synthetic signature'; owner = '11111111-1111-4111-8111-111111111111'; archived = false; claimed = true;
   grants = { 'messages.view': 'agency', 'messages.send': 'agency', 'leads.view': 'agency', 'accounts.view': 'agency' };
   dispatchAllowed = true; dispatchCalls = [];
   vi.mocked(resolveOutboundEmailRecipient).mockResolvedValue({ ok: true, recipient: { to: 'synthetic@example.test', leadId: lead, clientId: null } });
@@ -71,12 +72,14 @@ beforeEach(() => {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : null;
       const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path.pathname.endsWith('/rpc/team_scheduled_dispatch_allowed')) { dispatchCalls.push(body); return json(dispatchAllowed); }
-      if (path.pathname.endsWith('/auth/v1/admin/users/11111111-1111-4111-8111-111111111111')) return json({ id: '11111111-1111-4111-8111-111111111111', user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' });
+      if (path.pathname.endsWith('/auth/v1/admin/users/11111111-1111-4111-8111-111111111111')) return json({ id: '11111111-1111-4111-8111-111111111111', user_metadata: { signature: personalSignature }, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' });
+      if (path.pathname.endsWith('/agency_information')) return json(null);
       if (path.pathname.endsWith('/leads')) return json({ id: lead, agent_user_id: owner, archived_at: archived ? '2026-01-01' : null });
       if (path.pathname.endsWith('/clients')) return json({ id: lead, agent_user_id: owner, email: 'synthetic@example.test', email_consent: true });
       if (path.pathname.endsWith('/agent_email_attempts')) return json(null);
       if (path.pathname.endsWith('/email_signature_designs')) return json(null);
-      if (path.pathname.endsWith('/agency_email_signature') || path.pathname.endsWith('/email_signature_preferences')) return json(null);
+      if (path.pathname.endsWith('/agency_email_signature')) return json({ body: 'Agency signature', revision: 1, rows: [{ id: 'sig', background: '#ffffff', columns: [[{ id: 'body', type: 'body', color: '#000000', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' }]] }] });
+      if (path.pathname.endsWith('/email_signature_preferences')) return json(null);
       if (path.pathname.endsWith('/sales_templates')) return json(salesTemplates);
       if (path.pathname.endsWith('/communication_log') || path.pathname.endsWith('/notifications')) return json({ id: requestId });
       if (path.pathname.endsWith('/scheduled_messages')) {
@@ -223,7 +226,7 @@ describe('lead scheduled email', () => {
     vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false'); vi.stubEnv('CRON_SECRET', 'test-secret');
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', agent_user_id: '11111111-1111-4111-8111-111111111111',
-      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender' },
+      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
       approved_recipient: 'synthetic@example.test', body: 'Synthetic draft' };
     const result = await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
       { headers: { authorization: 'Bearer test-secret' } }));
@@ -266,7 +269,7 @@ describe('lead scheduled email', () => {
   });
   it('claims once before Gmail sending and preserves the lead identity', async () => {
     stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', agent_user_id: '11111111-1111-4111-8111-111111111111',
-      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender' },
+      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
       approved_recipient: 'synthetic@example.test', body: 'Synthetic draft' };
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     const db = getSupabaseServerClient();
@@ -280,7 +283,7 @@ describe('lead scheduled email', () => {
   });
   it('blocks delivery if the approved recipient changes', async () => {
     stored = { id: requestId, lead_id: lead, channel: 'email', agent_user_id: '11111111-1111-4111-8111-111111111111',
-      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender' }, approved_recipient: 'old@example.test' };
+      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' }, approved_recipient: 'old@example.test' };
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     const db = getSupabaseServerClient();
     if (!db) throw new Error('Test database is required');
@@ -316,7 +319,7 @@ describe('lead scheduled email', () => {
   });
   it('does not deliver a claimed Gmail schedule after sending access is revoked', async () => {
     stored = { ...input(), id: requestId, lead_id: lead, agent_user_id: mailbox.user_id,
-      gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender' },
+      gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
       approved_recipient: 'synthetic@example.test', channel: 'email', status: 'pending' };
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     dispatchAllowed = false;
@@ -328,7 +331,7 @@ describe('lead scheduled email', () => {
   });
   it('rechecks scheduled sending permission at the Gmail handoff', async () => {
     stored = { ...input(), id: requestId, lead_id: lead, agent_user_id: mailbox.user_id,
-      gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender' },
+      gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
       approved_recipient: 'synthetic@example.test', channel: 'email', status: 'pending' };
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     vi.mocked(sendAgentEmail).mockImplementationOnce(async (_db, _actor, _input, _options, beforeDispatch) => {
@@ -343,7 +346,7 @@ describe('lead scheduled email', () => {
   });
   it('blocks a scheduled Gmail send when contact consent changes at the handoff', async () => {
     stored = { ...input(), id: requestId, lead_id: lead, agent_user_id: mailbox.user_id,
-      gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender' },
+      gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
       approved_recipient: 'synthetic@example.test', channel: 'email', status: 'pending' };
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     vi.mocked(sendAgentEmail).mockImplementationOnce(async (_db, _actor, _input, _options, beforeDispatch) => {
@@ -362,7 +365,7 @@ describe('lead scheduled email', () => {
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     for (const gmail of [false, true]) {
       stored = { ...input(), id: requestId, lead_id: lead, client_id: null, agent_user_id: mailbox.user_id,
-        gmail_connection_id: gmail ? mailbox.id : null, approved_sender: { name: 'Synthetic sender' },
+        gmail_connection_id: gmail ? mailbox.id : null, approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
         approved_recipient: 'synthetic@example.test', channel: 'email', automation_type: 'manual', status: 'pending' };
       dispatchAllowed = false; queries = [];
       expect((await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
@@ -379,7 +382,7 @@ describe('lead scheduled email', () => {
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     vi.mocked(sendAgentEmail).mockRejectedValueOnce(new WorkspaceError('Mailbox limit reached.', 429));
     stored = { ...input(), id: requestId, lead_id: lead, client_id: null, channel: 'email',
-      agent_user_id: mailbox.user_id, gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender' },
+      agent_user_id: mailbox.user_id, gmail_connection_id: mailbox.id, approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
       approved_recipient: 'synthetic@example.test', automation_type: 'manual', status: 'pending' };
     const db = getSupabaseServerClient()!;
     expect(await processAgentScheduled(db)).toEqual({ sent: 0, blocked: 1 });
@@ -408,7 +411,8 @@ describe('lead scheduled email', () => {
   });
   it('uses the assigned agent when no sender snapshot exists', async () => {
     vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false'); vi.stubEnv('CRON_SECRET', 'test-secret');
-    vi.mocked(getOutreachSender).mockResolvedValueOnce({ ...DEFAULT_OUTREACH_SENDER, signature: 'Assigned signature' });
+    personalSignature = 'Assigned signature';
+    vi.mocked(getOutreachSender).mockResolvedValueOnce({ ...DEFAULT_OUTREACH_SENDER, signature: 'Old sender signature' });
     stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', automation_type: 'manual',
       agent_user_id: mailbox.user_id, approved_recipient: 'synthetic@example.test', body: 'Scheduled draft', status: 'pending' };
     const response = await processScheduled(new NextRequest('http://localhost/api/messages/process-scheduled',
@@ -467,7 +471,7 @@ describe('lead scheduled email', () => {
     vi.mocked(getOwnGmailConnection).mockResolvedValue(mailbox);
     vi.mocked(sendAgentEmail).mockRejectedValueOnce(new WorkspaceError('Mailbox limit reached.', 429));
     stored = { id: requestId, lead_id: lead, client_id: null, channel: 'email', agent_user_id: '11111111-1111-4111-8111-111111111111',
-      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender' },
+      gmail_connection_id: 'mailbox', approved_sender: { name: 'Synthetic sender', signature: 'Synthetic signature' },
       approved_recipient: 'synthetic@example.test', body: 'Synthetic draft' };
     const db = getSupabaseServerClient();
     if (!db) throw new Error('Test database is required');

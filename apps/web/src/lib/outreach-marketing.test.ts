@@ -11,7 +11,7 @@ import { PATCH } from '../app/api/outreach/route';
 import { getSupabaseServerClient } from './supabase-server';
 import { getApiSession, requireApiSession } from './api-auth';
 import { isRecord } from './workspace-validation';
-import { appendAgencySignature, PERSONAL_SIGNATURE, SYSTEM_SIGNATURE } from './agency-signature';
+import { appendPersonalSignature } from './agency-signature';
 
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
 vi.mock('./api-auth', () => ({ requireApiSession: vi.fn(), getApiSession: vi.fn() }));
@@ -72,11 +72,11 @@ describe('contact and sender validation', () => {
     expect(() => parseOutreachSender({ ...DEFAULT_OUTREACH_SENDER, signature: null })).toThrow('signature');
   });
   it('preserves authored producer signatures across immediate and scheduled delivery', () => {
-    expect(appendAgencySignature(body)).toBe(`${body}\nhttps://www.shield-assurance.com`);
+    expect(appendPersonalSignature(body, 'Configured signature')).toBe(body);
     const differentProducer = body.replace('Chance\nShield Assurance', 'Taylor\nShield Assurance');
-    expect(appendAgencySignature(differentProducer)).toBe(`${differentProducer}\nhttps://www.shield-assurance.com`);
-    expect(appendAgencySignature('Manually written unsigned email')).toContain(PERSONAL_SIGNATURE);
-    expect(appendAgencySignature(body, 'system')).toContain(SYSTEM_SIGNATURE);
+    expect(appendPersonalSignature(differentProducer, 'Configured signature')).toBe(differentProducer);
+    expect(appendPersonalSignature('Unsigned email', 'Configured signature')).toContain('Configured signature');
+    expect(() => appendPersonalSignature('Unsigned email', '')).toThrow('Save a signature');
   });
   it('grounds stated needs and the latest conversation without treating preferences as consent', () => {
     const grounding = buildGrounding({ ...lead, recent_conversation: [{
@@ -302,6 +302,9 @@ describe('profile, settings and canonical context persistence APIs', () => {
         if (call.method === 'PATCH') { sender = call.body?.sender_profile ?? sender; return json({ id: 1 }); }
         return json({ sender_profile: sender, daily_send_cap: 20 });
       }
+      if (url.pathname.endsWith('/agency_information')) return json(null);
+      if (url.pathname.endsWith('/agency_email_signature')) return json({ body: DEFAULT_OUTREACH_SENDER.signature, revision: 1,
+        rows: [{ id: 'sig', background: '#ffffff', columns: [[{ id: 'body', type: 'body', color: '#000000', background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' }]] }] });
       if (url.pathname.endsWith('/outreach_marketing_profiles')) {
         if (call.method === 'POST') { savedProfile = call.body?.profile; return new Response(null, { status: 201 }); }
         return json([{ client_id: linked ? clientId : null, profile: savedProfile }]);
@@ -342,7 +345,7 @@ describe('profile, settings and canonical context persistence APIs', () => {
     if (!supabase) throw new Error('Missing test database');
     const context = await recordOutreachContext(supabase, { type: 'lead', id: leadId });
     expect(context.marketing_profile).toEqual(profile);
-    expect(context.outreach_sender).toEqual(DEFAULT_OUTREACH_SENDER);
+    expect(context.outreach_sender).toMatchObject(DEFAULT_OUTREACH_SENDER);
     expect(context.recent_conversation[0].body).toBe('VIN already supplied');
     expect(calls.find((call) => call.url.pathname.endsWith('/canonical_communications'))?.url.searchParams.get('conversation_key')).toBe(`eq.client:${clientId}`);
     failContext = true;

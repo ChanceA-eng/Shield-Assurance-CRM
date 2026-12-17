@@ -102,6 +102,15 @@ current coverage.
 
 ## Private Gmail conversations
 
+Apply `20261217040000_agency_information.sql` before deploying the agency information
+and signature changes. Only active owners and administrators with agency-management
+permission may edit agency information; EIN is not exposed as a signature tag.
+Signature tags support an optional fallback such as `{{agent_phone | Call the office}}`.
+Saved personal signatures take precedence over the agency signature. If neither exists,
+email sends require a signature to be configured rather than using the retired sender
+signature. Previously approved scheduled messages whose sender or signature changes
+must be reviewed and recreated; their approved snapshots are not silently changed.
+
 Apply `20261211050000_private_gmail_sending.sql` before deploying private Gmail
 sending. New messages and replies use the signed-in agent's Gmail and signature;
 they remain private unless explicitly linked, except for mailboxes with shared

@@ -8,6 +8,8 @@ import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import { initialEmailRows } from './EmailBlockWorkspace';
 import TemplateCanvasEditor from './TemplateCanvasEditor';
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import { editableSignatureRows } from './signature-editor-rows';
+import { SIGNATURE_FIELD_CATALOG } from '../../lib/signature-fields';
 
 export default function AgencySignatureEditor(): JSX.Element {
   const [template, setTemplate] = useState<SalesTemplate | null>(null);
@@ -30,7 +32,7 @@ export default function AgencySignatureEditor(): JSX.Element {
     const value: SalesTemplate = {
       id: 'agency-signature', name: '', category: 'First contact', subject: '', sms_body: '',
       email_body: signature?.body ?? '{{agency_name}}',
-      email_design: { ...DEFAULT_EMAIL_DESIGN, rows: signature?.rows ?? initialEmailRows(true) },
+      email_design: { ...DEFAULT_EMAIL_DESIGN, rows: editableSignatureRows(signature?.rows ?? initialEmailRows(true), signature?.body ?? '{{agency_name}}') },
       revision: 0, archived: false, builtin: false,
     };
     setTemplate(value); setBaseline(JSON.stringify(value)); setRevision(signature?.revision ?? 0);
@@ -85,8 +87,9 @@ export default function AgencySignatureEditor(): JSX.Element {
           bodyRef={(element) => { input.current = element; }} onBodySelection={(element) => {
             selection.current = { start: element.selectionStart, end: element.selectionEnd };
           }}
-          tags={<div className="flex flex-wrap gap-1">{([['Agent name', 'agent_name'], ['Agent role', 'agent_role'], ['Agency name', 'agency_name'], ['Phone', 'agent_phone'], ['Reply email', 'agent_email']] as const)
-            .map(([label, key]) => <button key={key} type="button" className="crm-button px-2 text-xs" onClick={() => insertTag(key)}>{label}</button>)}</div>} />
+          tags={<div className="flex flex-wrap gap-1">{SIGNATURE_FIELD_CATALOG
+            .map(([key, label]) => <button key={key} type="button" className="crm-button px-2 text-xs" onClick={() => insertTag(key)}>{label}</button>)}
+            <p className="basis-full text-xs text-cui-muted">For a missing value, add a fallback: {'{{agent_phone | Call the office}}'}</p></div>} />
       </div> : null}
     </CardBody>
   </Card>;

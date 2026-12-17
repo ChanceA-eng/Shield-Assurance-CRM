@@ -51,12 +51,12 @@ export default function AgentCommunicationSettings({ profileOnly = false }: { pr
     try { await operation(); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Action could not be completed.'); }
     finally { setBusy(false); }
   };
-  return <Card><CardHeader>{profileOnly ? 'Agent sender profile' : 'My agent account & Gmail'}</CardHeader><CardBody className="space-y-4">
+  return <Card><CardHeader>{profileOnly ? 'Writing preferences' : 'My agent account & Gmail'}</CardHeader><CardBody className="space-y-4">
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
     {notice ? <p role="status" className="text-sm text-green-700">{notice}</p> : null}
     {!team ? <button type="button" onClick={() => void load()} className="text-sm text-cui-primary underline">Reload account settings</button> : <>
       <p className="text-sm text-cui-muted">{team.member.email} · {team.member.role}</p>
-      {!team.sender_profile_configured ? <p role="status" className="text-sm text-cui-danger">Review your sender details and select Save sender profile before drafting or sending.</p> : null}
+      {!team.sender_profile_configured ? <p className="text-sm text-cui-muted">Writing preferences are optional; agency defaults are used until you save them.</p> : null}
       <p className="text-sm text-cui-muted">Your email signature is managed on the Signature tab.</p>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => {
         event.preventDefault(); void act(async () => {
@@ -66,11 +66,11 @@ export default function AgentCommunicationSettings({ profileOnly = false }: { pr
           setNotice('Agent profile saved.');
         });
       }}>
-        {([['name', 'My display name'], ['role', 'My role / title'], ['agency', 'Agency name'], ['service_area', 'My service area'], ['specialties', 'My specialties'], ['tone', 'My writing style'], ['approved_claims', 'Agency-approved claims']] as const).map(([key, label]) =>
-          <label key={key} className="text-xs font-semibold text-cui-muted">{label}<textarea readOnly={key === 'agency' || key === 'approved_claims'} required={key === 'name' || key === 'agency'} rows={2} maxLength={1000} value={profile[key]} onChange={(event) => setProfile({ ...profile, [key]: event.target.value })} className={input} /></label>)}
+        {([['role', 'My role / title'], ['agency', 'Agency name'], ['service_area', 'My service area'], ['specialties', 'My specialties'], ['tone', 'My writing style'], ['approved_claims', 'Agency-approved claims']] as const).map(([key, label]) =>
+          <label key={key} className="text-xs font-semibold text-cui-muted">{label}<textarea readOnly={key === 'agency' || key === 'approved_claims'} required={key === 'agency'} rows={2} maxLength={1000} value={profile[key]} onChange={(event) => setProfile({ ...profile, [key]: event.target.value })} className={input} /></label>)}
         {!profileOnly ? <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={optIn} disabled={!team.gmail_ai_enabled} onChange={(event) => setOptIn(event.target.checked)} />
           Permit my CRM-linked Gmail message content to be used for communication drafts by the configured AI provider. No training on mailbox data. {team.gmail_ai_enabled ? 'This does not authorize use of another agent’s mailbox content.' : 'Disabled until provider/privacy approval is completed.'}</label> : null}
-        <div><button disabled={busy} className="rounded bg-cui-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">Save sender profile</button></div>
+        <div><button disabled={busy} className="rounded bg-cui-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">Save writing preferences</button></div>
       </form>
       {!profileOnly ? <section className="space-y-3 border-t border-cui-border pt-4">
         <h3 className="text-sm font-bold text-cui-text">Connected Gmail</h3>

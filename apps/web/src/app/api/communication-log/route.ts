@@ -318,7 +318,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     catch (error) { return workspaceApiError(error, 'communication/sender'); }
   }
   const messageBody = useGmail || signatureInDesign ? `${body}${linksBlock}` : manualSender
-    ? appendPersonalSignature(`${body}${linksBlock}`, manualSender.signature, { designed: Boolean(manualSender.signatureRows) })
+    ? appendPersonalSignature(`${body}${linksBlock}`, manualSender.signature)
     : systemSignature!.body;
 
   const recheckSendAccess = async (): Promise<void> => {

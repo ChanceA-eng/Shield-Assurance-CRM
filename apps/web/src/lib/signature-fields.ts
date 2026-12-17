@@ -1,12 +1,27 @@
 import type { EmailDesign, EmailDocument, EmailRow, EmailTextNode } from '@crm/shared';
 
-export const SIGNATURE_FIELDS = ['agent_name', 'agent_role', 'agency_name', 'agent_email', 'agent_phone'] as const;
-export type SignatureFields = Record<typeof SIGNATURE_FIELDS[number], string>;
-const pattern = /\{\{\s*(agent_name|agent_role|agency_name|agent_email|agent_phone)\s*\}\}/g;
+export const SIGNATURE_FIELD_CATALOG = [
+  ['agent_name', 'Agent name'], ['agent_role', 'Agent role'], ['agent_email', 'Agent email'], ['agent_phone', 'Agent phone'],
+  ['agency_name', 'Agency name'], ['agency_address', 'Agency address'], ['agency_email', 'Agency email'],
+  ['agency_phone', 'Agency phone'], ['agency_alternate_phone', 'Agency alternate phone'], ['agency_website', 'Agency website'],
+  ['agency_websites', 'Agency websites'], ['agency_naic', 'Agency NAIC code'], ['agency_license', 'Agency license'],
+] as const;
+export const SIGNATURE_FIELDS = SIGNATURE_FIELD_CATALOG.map(([key]) => key);
+type SignatureField = typeof SIGNATURE_FIELD_CATALOG[number][0];
+type OriginalField = 'agent_name' | 'agent_role' | 'agency_name' | 'agent_email' | 'agent_phone';
+export type SignatureFields = Record<OriginalField, string> & Partial<Record<Exclude<SignatureField, OriginalField>, string>>;
+const originalFields: readonly OriginalField[] = ['agent_name', 'agent_role', 'agency_name', 'agent_email', 'agent_phone'];
+const pattern = new RegExp(`\\{\\{\\s*(${SIGNATURE_FIELDS.join('|')})\\s*(?:\\|\\s*([^{}\\r\\n]{0,120}?)\\s*)?\\}\\}`, 'g');
 
 export function isSignatureFields(value: unknown): value is SignatureFields {
-  return typeof value === 'object' && value !== null && SIGNATURE_FIELDS.every((key) =>
-    typeof (value as Record<string, unknown>)[key] === 'string');
+  if (typeof value !== 'object' || value === null) return false;
+  const fields = value as Record<string, unknown>;
+  return originalFields.every((key) => typeof fields[key] === 'string')
+    && SIGNATURE_FIELDS.every((key) => fields[key] === undefined || typeof fields[key] === 'string');
+}
+
+export function signatureFieldsMatch(current: SignatureFields, approved: SignatureFields): boolean {
+  return SIGNATURE_FIELDS.every((key) => approved[key] === undefined || current[key] === approved[key]);
 }
 
 export function validateSignatureFields(text: string): void {
@@ -15,7 +30,12 @@ export function validateSignatureFields(text: string): void {
 }
 
 export function replaceSignatureFields(text: string, fields: SignatureFields): string {
-  return text.replace(pattern, (_, field: keyof SignatureFields) => fields[field]);
+  return text.replace(pattern, (_, field: SignatureField, fallback: string | undefined) =>
+    fields[field]?.trim() ? fields[field]! : fallback?.trim() || '');
+}
+
+export function signatureFieldsPresent(text: string): boolean {
+  return (text.match(pattern)?.length ?? 0) > 0;
 }
 
 export function signatureDocumentFields(document: EmailDocument, fields: SignatureFields): EmailDocument {
@@ -40,7 +60,7 @@ export function signatureDesignFields(design: EmailDesign | undefined, fields: S
 }
 
 export function signatureDesignHasFields(design: EmailDesign | undefined): boolean {
-  return Boolean(design?.rows?.some((row) => row.signature && /\{\{\s*(agent_name|agent_role|agency_name|agent_email|agent_phone)\s*\}\}/.test(JSON.stringify(row))));
+  return Boolean(design?.rows?.some((row) => row.signature && signatureFieldsPresent(JSON.stringify(row))));
 }
 
 export function validateSignatureDocumentFields(document: EmailDocument): void {

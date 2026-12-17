@@ -10,6 +10,7 @@ import { agencySignatureFields, readSharedSignature, resolveAgencySignature, sig
 import { listSalesTemplates, renderSalesTemplate } from './sales-templates';
 import { databaseError } from './workspace-api';
 import { WorkspaceError } from './record-scope';
+import { readAgencyTagFields } from './agency-information';
 
 function renderWorkflowDesign(design: EmailDesign | undefined, facts: SalesFacts): EmailDesign | undefined {
   if (!design?.rows) return design;
@@ -62,14 +63,16 @@ export async function sendWebsiteWorkflowEmail(
 
   const shared = await readSharedSignature(db);
   const configuration = resendConfiguration(process.env);
+  const agencyFields = { ...agencySignatureFields(sender, configuration.replyTo ?? ''), ...await readAgencyTagFields(db) };
   let signature = assigned?.signature ?? sender.agency;
   if (shared && !assigned) {
-    signature = resolveAgencySignature(shared, sender, configuration.replyTo ?? '');
+    signature = resolveAgencySignature(shared, sender, configuration.replyTo ?? '', agencyFields);
     if (!signature) throw new WorkspaceError('Add the agency name to the agency signature before sending.', 409);
   }
   const signatureInDesign = hasSignatureRow(template.email_design?.rows);
+  if (!assigned && !shared && !signatureInDesign) throw new WorkspaceError('Ask an administrator to save an agency signature before sending.', 409);
   const signatureDesign = signatureDesignHasFields(template.email_design)
-    ? signatureDesignFields(template.email_design, assignedFields ?? agencySignatureFields(sender, configuration.replyTo ?? ''))
+    ? signatureDesignFields(template.email_design, assignedFields ?? agencyFields)
     : template.email_design;
   const emailDesign = renderWorkflowDesign(signatureDesign, facts);
   const body = signatureInDesign ? rendered.body : `${rendered.body}\n\n-- \n${signature}`;
@@ -93,7 +96,7 @@ export async function sendWebsiteWorkflowEmail(
     purpose: 'marketing', requestId: `workflow:${job.id}`, leadId: job.leadId,
     clientId: clientId ?? undefined, emailDesign,
     ...(!signatureInDesign && assigned ? { signatureDocument: assigned.signatureDocument, signatureRows: assigned.signatureRows } : {}),
-    ...(!signatureInDesign && !assigned && shared ? { signatureRows: signatureRowsFields(shared.rows, agencySignatureFields(sender, configuration.replyTo ?? '')) } : {}),
+    ...(!signatureInDesign && !assigned && shared ? { signatureRows: signatureRowsFields(shared.rows, agencyFields) } : {}),
   }, configuration);
 
   const logged = await db.from('communication_log').insert({

@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from '../ui/Card';
 import { DEFAULT_AGENCY_TIME_ZONE, SUPPORTED_AGENCY_TIME_ZONES } from '../../lib/agency-time';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import AgencySignatureEditor from './AgencySignatureEditor';
+import AgencyInformationSettings from './AgencyInformationSettings';
 
 const control = 'crm-input mt-1 block h-11 sm:h-9';
 const multiline = 'crm-input mt-1';
@@ -54,7 +55,7 @@ export default function AgencyOutreachSettings({ section = 'all' }: { section?: 
     setNotice('');
   };
   return <div className={`mx-auto ${section === 'sender' ? 'max-w-7xl' : 'max-w-5xl'}`}>
-    {section !== 'sending' ? <div className="mb-4"><AgencySignatureEditor /></div> : null}
+    {section !== 'sending' ? <div className="mb-4 space-y-4"><AgencyInformationSettings /><AgencySignatureEditor /></div> : null}
     {error ? <div className="mb-3 flex items-center justify-between gap-3">
       <p role="alert" className="text-sm text-cui-danger">{error}</p>
       {settings ? <button type="button" disabled={busy} className="shrink-0 text-sm font-semibold text-cui-primary underline"

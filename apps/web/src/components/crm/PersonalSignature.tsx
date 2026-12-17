@@ -7,13 +7,15 @@ import { DEFAULT_EMAIL_DESIGN, documentFromText, emailDesignErrors, emailRowsTex
 import { initialEmailRows } from './EmailBlockWorkspace';
 import TemplateCanvasEditor from './TemplateCanvasEditor';
 import type { AccountData, LoadInitialAccount } from '../../lib/account-data';
+import { editableSignatureRows } from './signature-editor-rows';
+import { SIGNATURE_FIELD_CATALOG } from '../../lib/signature-fields';
 
 interface Saved { text: string; document?: EmailDocument }
 
 const toTemplate = (account: AccountData): SalesTemplate => ({
   id: 'personal-signature', name: '', category: 'First contact', subject: '', sms_body: '',
   email_body: account.signature,
-  email_design: { ...DEFAULT_EMAIL_DESIGN, rows: account.signatureRows ?? initialEmailRows(true) },
+  email_design: { ...DEFAULT_EMAIL_DESIGN, rows: editableSignatureRows(account.signatureRows ?? initialEmailRows(true), account.signature, account.signatureDocument) },
   revision: 0, archived: false, builtin: false,
 });
 
@@ -98,7 +100,7 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
       if (!template || !window.confirm('Replace this editor with a copy of the current agency signature? Your saved signature will not change until you save.')) return;
       setBusy(true); setError(''); setNotice('');
       void agencyDesign().then((agency) => {
-        setTemplate({ ...template, email_body: agency.signature, email_design: { ...DEFAULT_EMAIL_DESIGN, rows: agency.signatureRows } });
+        setTemplate({ ...template, email_body: agency.signature, email_design: { ...DEFAULT_EMAIL_DESIGN, rows: editableSignatureRows(agency.signatureRows, agency.signature) } });
         setNotice('Agency design loaded. Save to use your copy.');
       }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'The agency signature could not load.'))
         .finally(() => setBusy(false));
@@ -115,9 +117,10 @@ export default function PersonalSignature({ loadInitialAccount, initialAccount =
           bodyRef={(element) => { input.current = element; }} onBodySelection={(element) => {
             selection.current = { start: element.selectionStart, end: element.selectionEnd };
           }}
-          tags={<div className="flex flex-wrap gap-1">{([['Name', 'agent_name'], ['Role', 'agent_role'], ['Agency', 'agency_name'], ['Phone', 'agent_phone'], ['Email', 'agent_email']] as const)
-            .map(([label, field]) => <button key={field} type="button" className="crm-button"
-              onClick={() => insertText(`{{${field}}}`)}>{label}</button>)}</div>} />
+          tags={<div className="flex flex-wrap gap-1">{SIGNATURE_FIELD_CATALOG
+            .map(([field, label]) => <button key={field} type="button" className="crm-button"
+              onClick={() => insertText(`{{${field}}}`)}>{label}</button>)}
+            <p className="basis-full text-xs text-cui-muted">For a missing value, add a fallback: {'{{agent_phone | Call the office}}'}</p></div>} />
       </div> : !error ? <p className="text-sm text-cui-muted">Loading...</p> : null}
     </div>
   </Card></div>;
