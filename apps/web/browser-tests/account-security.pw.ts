@@ -199,7 +199,7 @@ test('account tabs use the server-loaded profile without a duplicate initial req
 test('profile renders its server-loaded fields without waiting for a client request', async ({ account }) => {
   const page = await account.context.newPage();
   await page.goto('/account');
-  await expect(page.getByLabel('Sign-in email', { exact: true })).toHaveValue(account.email);
+  await expect(page.getByLabel('Sign-in email', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Account QA');
   await expect(page.getByRole('button', { name: 'Save my profile' })).toBeEnabled();
 });
@@ -234,7 +234,7 @@ test('real account tabs retain drafts, persist profile and personal signature, a
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();
   await page.getByLabel('Display name', { exact: true }).fill('QA updated name');
   await page.getByRole('button', { name: 'Sign-in and security' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign-in email', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign-in details', exact: true })).toBeVisible();
   await page.getByRole('dialog', { name: 'Sign-in and security' }).getByRole('button', { name: 'Close' }).click();
   await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('QA updated name');
   await page.getByRole('button', { name: 'Save my profile', exact: true }).click();

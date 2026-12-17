@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { Route } from 'next';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bell, BellRing, ChevronDown, ClipboardList, LogOut, Menu, MessageSquare, Shield, User, UserPlus } from 'lucide-react';
 import { useNav } from '../../context/NavContext';
@@ -13,6 +13,7 @@ import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext
 import { useStaffRecords, useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import { staffRecords } from '../../lib/staff-records';
 import GlobalSearch from '../crm/GlobalSearch';
+import Avatar, { type AvatarValue } from '../crm/Avatar';
 
 function relativeTime(value: string): string {
   const date = new Date(value).getTime();
@@ -58,6 +59,8 @@ export default function AppHeader(): JSX.Element {
   const [bellOpen, setBellOpen] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState('');
+  const [avatar, setAvatar] = useState<AvatarValue | null>(null);
+  const router = useRouter();
   const menuRef = useRef<HTMLDivElement>(null);
   const bellRef = useRef<HTMLDivElement>(null);
 
@@ -74,6 +77,13 @@ export default function AppHeader(): JSX.Element {
           if (error) console.error('[header/account]', error.code);
           setEmail(data.user?.email ?? null);
           setDisplayName(typeof data.user?.user_metadata.full_name === 'string' ? data.user.user_metadata.full_name : '');
+          if (!data.user) return;
+          void fetch('/api/account/avatar', { cache: 'no-store' }).then(async (response) => {
+            if (!response.ok || disposed) return;
+            const saved = await response.json() as AvatarValue;
+            setAvatar(saved);
+            if (!saved.kind && !window.location.pathname.startsWith('/account')) router.replace('/account?tab=profile&avatar=required');
+          }).catch(() => undefined);
         });
       };
       loadIdentity();
@@ -245,7 +255,7 @@ export default function AppHeader(): JSX.Element {
           className="flex items-center gap-2 rounded p-1.5 transition hover:bg-cui-light"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cui-primary text-white">
-            <User className="h-4 w-4" />
+            {avatar?.kind ? <Avatar avatar={avatar} size={32} /> : <User className="h-4 w-4" />}
           </span>
           <ChevronDown className="hidden h-3.5 w-3.5 text-cui-muted sm:block" />
         </button>

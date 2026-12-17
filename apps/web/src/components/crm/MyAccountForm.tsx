@@ -5,6 +5,7 @@ import { workspaceFetch } from '../../lib/workspace-fetch';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import type { LoadInitialAccount } from '../../lib/account-data';
+import AvatarPicker from './AvatarPicker';
 
 interface Account {
   email: string;
@@ -34,6 +35,7 @@ export default function MyAccountForm({ onSaved, loadInitialAccount, initialAcco
     {notice ? <p role="status" className="mb-3 text-sm text-green-800">{notice}</p> : null}
     {!account && loading ? <p role="status" className="mb-3 text-sm text-cui-muted">—</p> : null}
     {!account && !loading ? <button type="button" onClick={() => void load()} className="mb-3 text-sm text-cui-primary underline">Retry loading profile</button> : null}
+    <div className="mb-4 border-b border-cui-border/60 pb-4"><AvatarPicker /></div>
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (!account) { setError('Load your profile before saving.'); return; }
@@ -51,7 +53,6 @@ export default function MyAccountForm({ onSaved, loadInitialAccount, initialAcco
         .finally(() => setBusy(false));
     }}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-semibold">Sign-in email<input readOnly type="email" value={account?.email ?? ''} className="mt-1 w-full rounded border border-cui-border bg-cui-light px-3 py-2" /></label>
         <label className="text-sm font-semibold">Agency role<input readOnly value={account ? account.role ?? 'No agency membership assigned' : ''} className="mt-1 w-full rounded border border-cui-border bg-cui-light px-3 py-2" /></label>
         <label className="text-sm font-semibold">Display name<input required maxLength={120} value={account?.full_name ?? ''} disabled={busy || !account} onChange={(event) => { if (account) setAccount({ ...account, full_name: event.target.value }); }} className="mt-1 w-full rounded border border-cui-border px-3 py-2" /></label>
         <label className="text-sm font-semibold">Contact phone<input type="tel" maxLength={40} value={account?.contact_phone ?? ''} disabled={busy || !account} onChange={(event) => { if (account) setAccount({ ...account, contact_phone: event.target.value }); }} className="mt-1 w-full rounded border border-cui-border px-3 py-2" /></label>

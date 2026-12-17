@@ -12,7 +12,6 @@ export default function AccountSecurity({ loadInitialAccount, initialAccount = n
   const [account, setAccount] = useState<SecurityAccount | null>(initialAccount);
   const [username, setUsername] = useState('');
   const [savedUsername, setSavedUsername] = useState('');
-  const [usernamePassword, setUsernamePassword] = useState('');
   useEffect(() => {
     void workspaceFetch<{ username: string }>('/api/account/username').then((result) => { setUsername(result.username); setSavedUsername(result.username); }).catch(() => undefined);
   }, []);
@@ -45,27 +44,31 @@ export default function AccountSecurity({ loadInitialAccount, initialAccount = n
     {error ? <p role="alert" className="text-sm text-cui-danger">{error} <button type="button" className="underline" onClick={() => void load().then(() => setError('')).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Retry failed.'))}>Retry</button></p> : null}
     {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
     <MfaSettings required={mfaRequired} />
+    <Card><CardHeader>Sign-in details</CardHeader><CardBody>
+      <label className="block max-w-lg text-sm font-semibold">Current password
+        <input type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} className={input} />
+        <span className="mt-1 block text-xs font-normal text-cui-muted">Required to change your username, password or email. Forgot it? Use “Forgot password?” on the sign-in page.</span>
+      </label>
+    </CardBody></Card>
     <Card><CardHeader>Username</CardHeader><CardBody>
       <form className="max-w-lg space-y-3" onSubmit={(event) => {
         event.preventDefault();
         setBusy(true); setError(''); setNotice('');
         void workspaceFetch<{ message: string; username: string }>('/api/account/username', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, current_password: usernamePassword }) })
-          .then((result) => { setSavedUsername(result.username); setUsername(result.username); setNotice(result.message); setUsernamePassword(''); })
+          body: JSON.stringify({ username,           current_password: current }) })
+                    .then((result) => { setSavedUsername(result.username); setUsername(result.username); setNotice(result.message); setCurrent(''); })
           .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Username could not be saved.'))
           .finally(() => setBusy(false));
       }}>
         <label className="block text-sm font-semibold">Username<input required minLength={3} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className={input} /></label>
-        <label className="block text-sm font-semibold">Confirm current password<input required type="password" autoComplete="current-password" value={usernamePassword} onChange={(event) => setUsernamePassword(event.target.value)} className={input} /></label>
-        <button disabled={busy || !account?.active || username.trim().toLowerCase() === savedUsername} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save username</button>
+        <button disabled={busy || !current || !account?.active || username.trim().toLowerCase() === savedUsername} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save username</button>
       </form>
     </CardBody></Card>
     <Card><CardHeader>Password</CardHeader><CardBody>
       <form className="max-w-lg space-y-4" onSubmit={(event) => { event.preventDefault(); void act('/api/account/password', { current_password: current, password, confirm_password: confirm }); }}>
-        <label className="block text-sm font-semibold">Current password<input required type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} className={input} /></label>
         <label className="block text-sm font-semibold">New password<input required type="password" minLength={12} maxLength={72} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={input} /></label>
         <label className="block text-sm font-semibold">Confirm new password<input required type="password" minLength={12} maxLength={72} autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} className={input} /></label>
-        <button disabled={busy} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Saving...' : 'Change password'}</button>
+        <button disabled={busy || !current} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Saving...' : 'Change password'}</button>
       </form>
     </CardBody></Card>
     <Card><CardHeader>Sign-in email</CardHeader><CardBody>
@@ -75,8 +78,7 @@ export default function AccountSecurity({ loadInitialAccount, initialAccount = n
         {change && !activeChange ? <p className="text-sm text-cui-muted">Previous request: {Date.parse(change.expires_at) <= Date.now() && change.status !== 'completed' ? 'Expired' : change.status}</p> : null}
         <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void act('/api/account/email', { action: 'request', email, current_password: current }); }}>
           <label className="block text-sm font-semibold">New sign-in email<input required type="email" maxLength={254} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={input} /></label>
-          <label className="block text-sm font-semibold">Confirm current password<input required type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} className={input} /></label>
-          <button disabled={busy || !account.active} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{account.can_change_email ? 'Request verified email change' : 'Request owner approval'}</button>
+          <button disabled={busy || !current || !account.active} className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{account.can_change_email ? 'Request verified email change' : 'Request owner approval'}</button>
         </form>
         {activeChange ? <div className="flex flex-wrap gap-3">
           {change.status === 'approved' ? <button type="button" disabled={busy || !current} onClick={() => void act('/api/account/email', { action: 'verify', current_password: current })} className="rounded border border-cui-primary px-3 py-2 text-sm font-semibold text-cui-primary disabled:opacity-50">Send verification links</button> : null}
