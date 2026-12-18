@@ -7,7 +7,7 @@ import { WorkspaceError } from '../../../lib/record-scope';
 import { isUuid } from '../../../lib/workspace-validation';
 import { validateCalendarChange } from '../../../lib/calendar-event';
 import { getAgencyTimeZone } from '../../../lib/automation-settings';
-import { prepareAppointmentChange, safeAppointment, sharedAppointment, syncAppointment, type Appointment } from '../../../lib/appointment-lifecycle';
+import { GoogleCalendarConflictError, prepareAppointmentChange, safeAppointment, sharedAppointment, syncAppointment, type Appointment } from '../../../lib/appointment-lifecycle';
 import { activeAgencyMember } from '../../../lib/agency-membership';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -52,6 +52,9 @@ async function save(request: NextRequest, create: boolean): Promise<NextResponse
   if (!db) return NextResponse.json({ message: 'The CRM database is not connected. Contact your administrator.' }, { status: 503 });
   try {
     const body = await workspaceBody(request);
+    if (body.confirm_google_conflict !== undefined && typeof body.confirm_google_conflict !== 'boolean') throw new WorkspaceError('Invalid Google Calendar confirmation.', 400);
+    const allowGoogleConflict = body.confirm_google_conflict === true;
+    delete body.confirm_google_conflict;
     const basicError = validateCalendarChange(body);
     if (basicError) throw new WorkspaceError(basicError, 400);
     if (!create && (typeof body.change_note !== 'string' || !body.change_note.trim())) {
@@ -68,7 +71,7 @@ async function save(request: NextRequest, create: boolean): Promise<NextResponse
     if (body.client_id === '') body.client_id = null;
     if (body.related_type === '') body.related_type = null;
     const owner = create ? session.user.id : (await sharedAppointment(db, session.user.id, id)).user_id;
-    const candidate = await prepareAppointmentChange(db, owner, id, body, create, timeZone);
+    const candidate = await prepareAppointmentChange(db, owner, id, body, create, timeZone, allowGoogleConflict);
     const error = validateCalendarChange(body, candidate.time_zone);
     if (error) throw new WorkspaceError(error, 400);
     const result = await db.rpc('save_calendar_event', { p_id: id, p_changes: body, p_create: create, p_actor: apiActorName(session.user), p_user: session.user.id });
@@ -83,7 +86,10 @@ async function save(request: NextRequest, create: boolean): Promise<NextResponse
       }
     }
     return NextResponse.json(safeAppointment(event), { status: create ? 201 : 200 });
-  } catch (error) { return workspaceApiError(error, 'events/save'); }
+  } catch (error) {
+    if (error instanceof GoogleCalendarConflictError) return NextResponse.json({ code: 'google_calendar_conflict', message: error.message }, { status: 409 });
+    return workspaceApiError(error, 'events/save');
+  }
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> { return save(request, true); }

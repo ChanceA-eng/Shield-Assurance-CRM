@@ -28,8 +28,7 @@ export interface UnavailableBlock {
 
 export interface CalendarAvailability {
   blocks: UnavailableBlock[];
-  intervals: Array<{ id: string; user_id: string; start: string; end: string; source: 'google' | 'crm' }>;
-  errors: Array<{ user_id: string; message: string }>;
+  intervals: Array<{ id: string; user_id: string; start: string; end: string; source: 'crm' }>;
 }
 
 export function calendarInitials(name: string): string {

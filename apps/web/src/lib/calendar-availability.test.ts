@@ -4,11 +4,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { GET, POST } from '../app/api/calendar/availability/route';
 import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
-import { calendarBusy } from './google-calendar';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn() }));
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
-vi.mock('./google-calendar', () => ({ calendarBusy: vi.fn() }));
 const id = '10000000-0000-4000-8000-000000000001';
 const colleague = '20000000-0000-4000-8000-000000000002';
 const user: User = { id, app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' };
@@ -23,33 +21,22 @@ beforeEach(() => {
     auth: { persistSession: false },
     global: { fetch: async (input) => {
       const url = new URL(String(input)); paths.push(url.pathname);
-      if (url.pathname.endsWith('/calendar_team')) return Response.json([{ user_id: id, active: true }, { user_id: colleague, active: true }]);
       if (url.pathname.endsWith('/calendar_team_unavailability')) return Response.json([{ block_id: 'period', user_id: colleague, starts_at: '2030-01-02T10:00:00Z', ends_at: '2030-01-02T11:00:00Z' }]);
-      if (url.pathname.endsWith('/google_calendar_connections')) return Response.json([{ user_id: colleague, status: 'connected' }]);
       return Response.json([]);
     } },
   }));
-  vi.mocked(calendarBusy).mockResolvedValue([{ start: '2030-01-03T10:00:00Z', end: '2030-01-03T11:00:00Z' }]);
 });
 
-it('returns only private busy intervals and splits long Google ranges', async () => {
+it('returns CRM unavailable periods without requesting Google calendars', async () => {
   const response = await GET(request(range));
   expect(response.status).toBe(200);
   const result = await response.json();
-  expect(result.intervals).toHaveLength(3);
+  expect(result.intervals).toHaveLength(1);
   expect(result.intervals[0]).toEqual({ id: 'crm:period:2030-01-02T10:00:00Z', user_id: colleague,
     start: '2030-01-02T10:00:00Z', end: '2030-01-02T11:00:00Z', source: 'crm' });
-  expect(result.intervals[1]).toEqual({ id: `google:${colleague}:0`, user_id: colleague,
-    start: '2030-01-03T10:00:00Z', end: '2030-01-03T11:00:00Z', source: 'google' });
-  expect(calendarBusy).toHaveBeenCalledTimes(2);
+  expect(paths).toEqual(expect.arrayContaining(['/rest/v1/rpc/calendar_team_unavailability', '/rest/v1/calendar_unavailability']));
+  expect(paths).not.toContain('/rest/v1/google_calendar_connections');
   expect(response.headers.get('cache-control')).toBe('private, no-store');
-});
-
-it('reports provider failure instead of claiming the agent is free', async () => {
-  vi.mocked(calendarBusy).mockRejectedValue(new Error('private provider details'));
-  const result = await (await GET(request(range))).json();
-  expect(result.errors).toEqual([{ user_id: colleague, message: 'Google availability could not be checked. Retry or reconnect Calendar.' }]);
-  expect(JSON.stringify(result)).not.toContain('private provider details');
 });
 
 it('rejects unauthenticated, invalid ranges, and nonexistent local times before database access', async () => {

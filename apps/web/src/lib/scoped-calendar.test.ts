@@ -6,6 +6,7 @@ import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
 import { activeAgencyMember } from './agency-membership';
 import { syncAppointment } from './appointment-lifecycle';
+import { calendarBusy } from './google-calendar';
 import { GET as team, PATCH as color } from '../app/api/calendar/team/route';
 
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn(), apiActorName: () => 'Covering agent' }));
@@ -13,6 +14,7 @@ vi.mock('./appointment-lifecycle', async (original) => ({ ...await original<type
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
 vi.mock('./agency-membership', () => ({ activeAgencyMember: vi.fn() }));
 vi.mock('./automation-settings', () => ({ getAgencyTimeZone: vi.fn().mockResolvedValue('America/Phoenix') }));
+vi.mock('./google-calendar', async (original) => ({ ...await original<typeof import('./google-calendar')>(), calendarBusy: vi.fn() }));
 
 const user: User = { id: '10000000-0000-4000-8000-000000000001', aud: 'authenticated',
   app_metadata: {}, user_metadata: {}, created_at: '' };
@@ -21,6 +23,7 @@ const fetcher = vi.fn<typeof fetch>();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(calendarBusy).mockResolvedValue([]);
   vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: {
     mode: 'restricted', grants: { 'calendar.view': 'self', 'calendar.edit': 'self' },
   } });
@@ -56,6 +59,7 @@ it('audits the editor but checks availability and syncs using the original appoi
     duration_minutes: 30, revision: 3, time_zone: 'America/Phoenix', sync_status: 'pending' };
   fetcher.mockImplementation(async (input) => {
     const url = new URL(String(input));
+    if (url.pathname.endsWith('/google_calendar_connections')) return Response.json({ user_id: owner, status: 'connected' });
     if (url.pathname.endsWith('/team_calendar_events') || url.pathname.endsWith('/events')
       || url.pathname.endsWith('/save_calendar_event')) return Response.json(row);
     throw new Error(`Unexpected request: ${url.pathname}`);
@@ -70,6 +74,7 @@ it('audits the editor but checks availability and syncs using the original appoi
   expect(JSON.parse(String(save?.[1]?.body))).toMatchObject({ p_user: user.id, p_actor: 'Covering agent',
     p_changes: { change_note: 'Client called while the agent was away.' } });
   expect(syncAppointment).toHaveBeenCalledWith(expect.anything(), owner, event);
+  expect(calendarBusy).toHaveBeenCalledWith(expect.anything(), owner, expect.any(String), expect.any(String), undefined);
   const read = fetcher.mock.calls.find(([input]) => new URL(String(input)).pathname.endsWith('/events'));
   expect(new URL(String(read?.[0])).searchParams.get('user_id')).toBe(`eq.${owner}`);
 });

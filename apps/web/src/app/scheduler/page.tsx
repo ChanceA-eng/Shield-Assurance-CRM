@@ -29,6 +29,8 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock3, List, Plus, RefreshCw,
 import { calendarInitials, calendarTextColor, type CalendarAgent, type CalendarAvailability, type CalendarChange, type CalendarTeam } from '../../lib/calendar-team';
 import Avatar from '../../components/crm/Avatar';
 import CalendarUnavailability from '../../components/crm/CalendarUnavailability';
+import { useGoogleConflictWarning } from '../../components/crm/GoogleConflictWarning';
+import { saveCalendarAppointment } from '../../lib/calendar-appointment-client';
 
 interface CalendarEvent {
   user_id: string;
@@ -84,7 +86,7 @@ function Scheduler(): JSX.Element {
   const [calendarView, setCalendarView] = useState('dayGridMonth');
   const [allHours, setAllHours] = useState(false);
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
-  const [availability, setAvailability] = useState<CalendarAvailability>({ blocks: [], intervals: [], errors: [] });
+  const [availability, setAvailability] = useState<CalendarAvailability>({ blocks: [], intervals: [] });
   const [availabilityError, setAvailabilityError] = useState('');
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityVersion, setAvailabilityVersion] = useState(0);
@@ -94,6 +96,7 @@ function Scheduler(): JSX.Element {
   const openedLink = useRef<string | null>(null);
   const eventParam = params.get('event');
   const { refresh: refreshNotifications } = useNotifications();
+  const googleConflict = useGoogleConflictWarning();
   useEffect(() => {
     if (agency.error) setError(agency.error);
   }, [agency.error]);
@@ -129,7 +132,7 @@ function Scheduler(): JSX.Element {
     let active = true;
     setAvailabilityLoading(true);
     setAvailabilityError('');
-    setAvailability((current) => ({ ...current, intervals: [], errors: [] }));
+    setAvailability((current) => ({ ...current, intervals: [] }));
     const query = new URLSearchParams({ start, end });
     void workspaceFetch<CalendarAvailability>(`/api/calendar/availability?${query}`)
       .then((result) => { if (active) { setAvailability(result); setAvailabilityError(''); } })
@@ -184,21 +187,19 @@ function Scheduler(): JSX.Element {
       classNames: event.status === 'cancelled' ? ['opacity-50', 'line-through'] : event.status === 'completed' ? ['opacity-70'] : [],
       startEditable: event.status === 'scheduled' };
   });
-  const busyEvents: EventInput[] = availability.intervals.filter((interval) => !hiddenAgents.includes(interval.user_id))
-    .map((interval) => ({ id: interval.id, title: 'Busy', start: agencyDateTimeInput(interval.start, timeZone),
-      end: agencyDateTimeInput(interval.end, timeZone), display: calendarView === 'dayGridMonth' ? 'block' : 'background',
-      editable: false, backgroundColor: agents.get(interval.user_id)?.color ?? CRM_COLORS.primary, extendedProps: { busyOwner: interval.user_id } }));
+  const busyEvents: EventInput[] = availability.intervals.filter((interval) => interval.source === 'crm' && !hiddenAgents.includes(interval.user_id))
+    .map((interval) => ({ id: interval.id, title: 'Unavailable', start: agencyDateTimeInput(interval.start, timeZone),
+      end: agencyDateTimeInput(interval.end, timeZone), display: 'block', editable: false, classNames: ['crm-unavailable-event'],
+      backgroundColor: CRM_COLORS.secondary, borderColor: CRM_COLORS.muted, textColor: CRM_COLORS.text, extendedProps: { busyOwner: interval.user_id } }));
   async function save(id: string, changes: Record<string, unknown>, create = false, original?: CalendarEvent): Promise<boolean> {
     if (!canEdit) { setError('Calendar editing permission is required.'); return false; }
     if (!agency.timeZone) { setError(agency.error ?? 'Agency time zone is still loading.'); return false; }
     setBusy(true); setError('');
     try {
-      const saved = await workspaceFetch<CalendarEvent>('/api/events', {
-        method: create ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...changes, id,
+      const saved = await saveCalendarAppointment<CalendarEvent>(create ? 'POST' : 'PATCH',
+        { ...changes, id,
           expected_updated_at: create ? undefined : (original ?? editing ?? events.find((event) => event.id === id))?.updated_at,
-          expected_revision: create ? undefined : (original ?? editing ?? events.find((event) => event.id === id))?.revision }),
-      });
+          expected_revision: create ? undefined : (original ?? editing ?? events.find((event) => event.id === id))?.revision }, googleConflict.confirm);
       await load(); await refreshNotifications();
       const old = events.find((event) => event.id === id);
       const relatedType = saved.related_type ?? changes.related_type ?? old?.related_type;
@@ -268,8 +269,8 @@ function Scheduler(): JSX.Element {
     {error ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded border border-cui-danger/30 bg-cui-danger/10 p-3 text-sm text-cui-text">{error}<button disabled={loading || busy} onClick={() => void load()} className="font-semibold underline">Refresh calendar</button></div> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-cui-success">{notice}</p> : null}
     {availabilityLoading ? <p role="status" className="mb-3 text-sm text-cui-muted">Checking availability...</p> : null}
-    {availabilityError || availability.errors.length ? <div role="alert" className="mb-3 text-sm text-cui-danger">
-      {availabilityError || availability.errors.map((item) => `${agents.get(item.user_id)?.name ?? 'Agent'}: ${item.message}`).join(' ')}
+    {availabilityError ? <div role="alert" className="mb-3 text-sm text-cui-danger">
+      {availabilityError}
       {' '}<button className="font-semibold underline" onClick={() => setAvailabilityVersion((version) => version + 1)}>Retry availability</button>
     </div> : null}
     {pendingConfirmation ? <button type="button" disabled={busy} className="mb-3 text-sm font-semibold text-cui-primary underline" onClick={() => {
@@ -334,7 +335,7 @@ function Scheduler(): JSX.Element {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
             <label className="flex min-w-0 max-w-sm flex-1 items-center gap-2 rounded-xl bg-cui-light/70 px-3 text-cui-muted"><Search size={16} aria-hidden /><span className="sr-only">Search appointments</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search appointments or agents" className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-cui-text outline-none" /></label>
-            <span className="text-xs text-cui-muted">Busy times are private</span>
+            <span className="flex items-center gap-1.5 text-xs text-cui-muted"><span className="h-3 w-3 rounded-sm border border-dashed border-cui-muted bg-cui-light" />Unavailable</span>
             <label className="flex items-center gap-2 text-xs text-cui-muted"><input type="checkbox" checked={confirmEmail} onChange={(event) => setConfirmEmail(event.target.checked)} />Email contacts about cancellations and reschedules</label>
           </div>
           {!list ? <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-5 sm:px-5">
@@ -373,7 +374,7 @@ function Scheduler(): JSX.Element {
             const event = visible.find((row) => row.id === arg.event.id);
             const busyOwner = typeof arg.event.extendedProps.busyOwner === 'string' ? arg.event.extendedProps.busyOwner : null;
             const ownerName = event ? agents.get(event.user_id)?.name : busyOwner ? agents.get(busyOwner)?.name : null;
-            return <div className="min-w-0 px-1.5 py-0.5"><div className="flex items-center gap-1 text-[11px]"><span className="truncate font-semibold">{arg.timeText}</span>{ownerName ? <span className="truncate opacity-90">{ownerName}</span> : null}</div><div className="truncate text-xs font-semibold">{arg.event.title}</div></div>;
+            return <div className="min-w-0 px-1.5 py-0.5"><div className="flex items-center gap-1 text-[11px]">{busyOwner ? <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: agents.get(busyOwner)?.color ?? CRM_COLORS.primary }} /> : null}<span className="truncate font-semibold">{arg.timeText}</span>{ownerName ? <span className="truncate opacity-90">{ownerName}</span> : null}</div><div className="truncate text-xs font-semibold">{arg.event.title}</div></div>;
           }}
           editable={canEdit && !busy} eventDurationEditable={false} selectable={canEdit} dateClick={canEdit ? dateClick : undefined}
           eventClick={(arg) => { const event = events.find((row) => row.id === arg.event.id); if (event) open(event); }} eventDrop={drop} />}
@@ -381,6 +382,7 @@ function Scheduler(): JSX.Element {
         </CardBody>
       </Card>
     </div>
+    {googleConflict.warning}
     {form ? <Dialog.Root open onOpenChange={(opened) => { if (!opened && !busy) setForm(null); }}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-50 bg-cui-dark/40 backdrop-blur-sm" /><Dialog.Content onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onPointerDownOutside={(event) => event.preventDefault()} className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white p-6 shadow-panel">
       <div className="mb-2 flex items-center justify-between"><Dialog.Title className="text-xl font-semibold tracking-tight">{editing ? 'Edit Event' : 'New Event'}</Dialog.Title><Dialog.Close disabled={busy} className="crm-button !p-1.5" aria-label="Close event"><X size={17} aria-hidden /></Dialog.Close></div>
       <Dialog.Description className="mb-4 text-xs text-cui-muted">{editing ? `${agents.get(editing.user_id)?.name ?? 'Agent'} / ${editing.time_zone ?? timeZone}` : timeZone}</Dialog.Description>

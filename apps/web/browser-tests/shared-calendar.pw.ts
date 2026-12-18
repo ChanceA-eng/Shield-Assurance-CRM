@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
   ] }));
 });
 
-test('manages recurring unavailable periods and shows private busy overlays', async ({ page }) => {
+test('shows only gray CRM unavailable periods and manages weekly repeats', async ({ page }) => {
   const saved: unknown[] = [];
   let blocks: unknown[] = [];
   await page.route('**/api/calendar/availability**', (route) => {
@@ -38,15 +38,20 @@ test('manages recurring unavailable periods and shows private busy overlays', as
       return route.fulfill({ json: { ok: true } });
     }
     const from = Date.parse(new URL(route.request().url()).searchParams.get('start')!);
-    return route.fulfill({ json: { blocks, errors: [], intervals: [{ id: 'private-busy', user_id: owner,
-      start: new Date(from + 17 * 3600000).toISOString(), end: new Date(from + 18 * 3600000).toISOString(), source: 'google' }] } });
+    return route.fulfill({ json: { blocks, intervals: [
+      { id: 'crm-busy', user_id: owner, start: new Date(from + 17 * 3600000).toISOString(), end: new Date(from + 18 * 3600000).toISOString(), source: 'crm' },
+      { id: 'google-busy', user_id: colleague, start: new Date(from + 19 * 3600000).toISOString(), end: new Date(from + 20 * 3600000).toISOString(), source: 'google' },
+    ] } });
   });
   await page.goto('/browser-tests/calendar-harness.html');
-  await expect(page.locator('.fc-daygrid-event').filter({ hasText: 'Busy' })).toHaveCount(1);
+  const unavailable = page.locator('.crm-unavailable-event');
+  await expect(unavailable).toHaveCount(1);
+  await expect(unavailable).toContainText('Unavailable');
+  await expect(unavailable).toHaveCSS('background-color', 'rgb(200, 206, 211)');
   await page.getByRole('button', { name: 'Week', exact: true }).click();
-  await expect(page.locator('.fc-bg-event')).toHaveCount(1);
+  await expect(unavailable).toHaveCount(1);
   await page.getByRole('checkbox', { name: "Show Alex Agent's calendar" }).uncheck();
-  await expect(page.locator('.fc-bg-event')).toHaveCount(0);
+  await expect(unavailable).toHaveCount(0);
   await page.getByRole('button', { name: 'Set unavailable' }).click();
   const dialog = page.getByRole('dialog', { name: 'My unavailable time' });
   await dialog.getByLabel('Time zone').selectOption('America/New_York');
@@ -62,6 +67,58 @@ test('manages recurring unavailable periods and shows private busy overlays', as
   await dialog.getByRole('button', { name: 'Remove' }).click();
   await expect(dialog.getByText('No unavailable periods.')).toBeVisible();
   expect(saved[1]).toEqual({ id: eventId });
+});
+
+test('warns about Google conflicts and saves only after confirmation', async ({ page }) => {
+  const changes: Array<Record<string, unknown>> = [];
+  await page.route('**/api/events', (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    changes.push(body);
+    return body.confirm_google_conflict === true
+      ? route.fulfill({ status: 201, json: { id: body.id, sync_status: 'not_required' } })
+      : route.fulfill({ status: 409, json: { code: 'google_calendar_conflict', message: 'Google conflict' } });
+  });
+  await page.goto('/browser-tests/calendar-harness.html');
+  await page.getByRole('button', { name: 'New Event' }).click();
+  const editor = page.getByRole('dialog', { name: 'New Event' });
+  await editor.getByLabel('Event title').fill('Test appointment');
+  await editor.getByRole('button', { name: 'Save Event' }).click();
+  let warning = page.getByRole('dialog', { name: 'Google Calendar conflict' });
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Choose another time' }).click();
+  await expect(editor.getByRole('alert')).toContainText('not saved');
+  expect(changes).toHaveLength(1);
+  await editor.getByRole('button', { name: 'Save Event' }).click();
+  warning = page.getByRole('dialog', { name: 'Google Calendar conflict' });
+  await warning.getByRole('button', { name: 'Book anyway' }).click();
+  await expect(editor).toHaveCount(0);
+  expect(changes).toHaveLength(3);
+  expect(changes[2]).toMatchObject({ id: changes[1].id, confirm_google_conflict: true });
+});
+
+test('allows a Google conflict to be confirmed when rescheduling from a conversation', async ({ page }) => {
+  const changes: Array<Record<string, unknown>> = [];
+  await page.route('**/api/events', (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    changes.push(body);
+    return body.confirm_google_conflict === true
+      ? route.fulfill({ json: { id: eventId } })
+      : route.fulfill({ status: 409, json: { code: 'google_calendar_conflict', message: 'Google conflict' } });
+  });
+  await page.goto('/browser-tests/calendar-harness.html?conversation');
+  await page.getByRole('button', { name: 'Appointments', exact: true }).click();
+  const popup = page.getByRole('dialog', { name: 'Appointments', exact: true });
+  await popup.getByRole('button', { name: 'Reschedule', exact: true }).first().click();
+  await popup.getByLabel('Appointment date and time', { exact: false }).fill('2030-01-17T11:00');
+  await popup.getByRole('checkbox', { name: 'Email the contact after saving.' }).uncheck();
+  await popup.getByLabel('Change note').fill('Client requested a different time.');
+  await popup.getByRole('button', { name: 'Save reschedule' }).click();
+  const warning = page.getByRole('dialog', { name: 'Google Calendar conflict' });
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button', { name: 'Book anyway' }).click();
+  await expect(popup.getByRole('status')).toContainText('rescheduled');
+  expect(changes).toHaveLength(2);
+  expect(changes[1]).toMatchObject({ id: eventId, expected_revision: 3, confirm_google_conflict: true });
 });
 
 test('filters shared appointments by avatar and agent name, and persists the current agent color', async ({ page }) => {

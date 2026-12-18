@@ -9,6 +9,8 @@ import { agencyDateTimeInput, agencyInputToIso } from '../../lib/agency-time';
 import ConversationTool from './ConversationTool';
 import { sendAppointmentConfirmation } from '../../lib/appointment-confirmation-client';
 import AppointmentMeetingFields, { DEFAULT_APPOINTMENT_MEETING, type AppointmentMeeting } from './AppointmentMeetingFields';
+import { useGoogleConflictWarning } from './GoogleConflictWarning';
+import { saveCalendarAppointment } from '../../lib/calendar-appointment-client';
 
 interface Appointment {
   id: string; subject: string; event_date: string; event_time: string | null; updated_at?: string;
@@ -31,6 +33,8 @@ export default function ConversationAppointment({ target, name, disabled = false
   const [rows, setRows] = useState<Appointment[]>([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const identity = useRef<{ id: string; payload: string; attempted: boolean } | null>(null);
   const [confirmEmail, setConfirmEmail] = useState(true), [pendingConfirmation, setPendingConfirmation] = useState<string | null>(null);
+  const warningContainer = useRef<HTMLDivElement>(null);
+  const googleConflict = useGoogleConflictWarning(warningContainer);
   const conversation = `${target.type}:${target.id}`;
   const confirm = async (id: string): Promise<void> => {
     setBusy(true); setError('');
@@ -58,9 +62,8 @@ export default function ConversationAppointment({ target, name, disabled = false
     setBusy(true); setError(''); setNotice('');
     try {
       if (editing) {
-        await workspaceFetch<Appointment>('/api/events', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...changes, id: editing.id, expected_updated_at: editing.updated_at,
-            expected_revision: editing.revision, change_note: changeNote.trim() }) });
+        await saveCalendarAppointment<Appointment>('PATCH', { ...changes, id: editing.id, expected_updated_at: editing.updated_at,
+          expected_revision: editing.revision, change_note: changeNote.trim() }, googleConflict.confirm);
         const savedId = editing.id;
         identity.current = null; setEditing(null); setOpen(false); setTime(''); setNotes('');
         setNotice('Appointment rescheduled.');
@@ -81,8 +84,7 @@ export default function ConversationAppointment({ target, name, disabled = false
       })) throw new Error('This appointment changed. Review it in the calendar before retrying.');
       if (!existing.length) {
         identity.current.attempted = true;
-        await workspaceFetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...changes, id: identity.current.id }) });
+        await saveCalendarAppointment('POST', { ...changes, id: identity.current.id }, googleConflict.confirm);
       }
       const savedId = identity.current.id;
       identity.current = null; setOpen(false); setTime(''); setNotes(''); setNotice('Appointment saved to the calendar.');
@@ -124,7 +126,8 @@ export default function ConversationAppointment({ target, name, disabled = false
     finally { setBusy(false); }
   };
   return <ConversationTool label="Book" title="Appointments" selected={rows.length > 0}>
-    <div className="space-y-3">
+    <div ref={warningContainer} className="space-y-3">
+      {googleConflict.warning}
       {error || agency.error ? <p role="alert" className="text-xs text-cui-danger">{error || agency.error}</p> : null}
       {notice ? <p role="status" className="text-xs text-cui-success">{notice}</p> : null}
       {pendingConfirmation ? <button type="button" disabled={busy || disabled} onClick={() => void confirm(pendingConfirmation)}

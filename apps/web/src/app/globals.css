@@ -46,6 +46,10 @@ h1, h2, h3 {
   @apply cursor-pointer rounded-lg border-0 shadow-sm;
 }
 
+.crm-team-calendar .fc .crm-unavailable-event {
+  @apply cursor-default border border-dashed shadow-none;
+}
+
 .crm-team-calendar .fc .fc-daygrid-event {
   @apply mx-1 mb-1;
 }

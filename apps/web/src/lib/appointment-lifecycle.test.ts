@@ -121,12 +121,13 @@ it('checks Google again when an existing appointment is reopened', async () => {
   await expect(prepareAppointmentChange(db, actor, id, { status: 'scheduled' }, false)).rejects.toMatchObject({ status: 409 });
   expect(calendarBusy).toHaveBeenCalledWith(db, actor, expect.any(String), expect.any(String), event.google_event_id);
 });
-it('rejects Calendar conflicts before persistence and persists conflicts discovered during provider retry', async () => {
+it('requires confirmation for Google conflicts, then permits provider sync', async () => {
   vi.mocked(calendarBusy).mockResolvedValue([{ start: '2030-01-15T17:00:00Z', end: '2030-01-15T17:30:00Z' }]);
   await expect(prepareAppointmentChange(db, actor, id, event as unknown as Record<string, unknown>, true)).rejects.toMatchObject({ status: 409 });
   expect(urls).toHaveLength(0);
-  expect((await syncAppointment(db, actor, id))).toMatchObject({ sync_status: 'failed', sync_error: expect.stringContaining('conflicts') });
-  expect(providerCalls.some((call) => call.method === 'POST')).toBe(false);
+  await expect(prepareAppointmentChange(db, actor, id, event as unknown as Record<string, unknown>, true, undefined, true)).resolves.toMatchObject({ id });
+  expect((await syncAppointment(db, actor, id))).toMatchObject({ sync_status: 'synced' });
+  expect(providerCalls.some((call) => call.method === 'POST')).toBe(true);
 });
 it('enforces owner-scoped reads and excludes sensitive notes from public appointment facts', async () => {
   await expect(ownedAppointment(db, 'other-owner', id)).rejects.toMatchObject({ status: 404 });

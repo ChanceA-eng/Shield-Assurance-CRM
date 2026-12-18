@@ -4,10 +4,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerClient } from './supabase-server';
 import { getApiSession } from './api-auth';
 import { GET, POST, PATCH } from '../app/api/events/route';
+import { calendarBusy } from './google-calendar';
 
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
 vi.mock('./api-auth', () => ({ getApiSession: vi.fn(), apiActorName: () => 'QA agent' }));
 vi.mock('./agency-membership', () => ({ activeAgencyMember: vi.fn().mockResolvedValue({ active: true, role: 'owner' }) }));
+vi.mock('./google-calendar', async (original) => ({ ...await original<typeof import('./google-calendar')>(), calendarBusy: vi.fn() }));
 const id = '039d0052-4587-4bb9-9f0b-d5b92407f58c';
 const user: User = { id, app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '2026-11-01T16:00:00Z' };
 let calls: Array<{ url: URL; body: Record<string, unknown> | null }>;
@@ -19,6 +21,7 @@ beforeEach(() => {
   calls = [];
   agencyTimeZone = 'America/Phoenix';
   respond = () => json([]);
+  vi.mocked(calendarBusy).mockResolvedValue([]);
   vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'legacy' } });
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
@@ -62,6 +65,24 @@ describe('calendar route contracts', () => {
       '/rest/v1/outreach_settings', '/rest/v1/google_calendar_connections', '/rest/v1/rpc/save_calendar_event',
     ]);
     expect(calls[2].body).toMatchObject({ p_id: id, p_create: true, p_actor: 'QA agent', p_user: id });
+  });
+  it('requires explicit Google conflict confirmation without bypassing CRM booking conflicts', async () => {
+    const body = { id, subject: 'Call', event_date: '2030-01-15', event_time: '10:00', all_day: false };
+    vi.mocked(calendarBusy).mockResolvedValue([{ start: '2030-01-15T17:00:00Z', end: '2030-01-15T17:30:00Z' }]);
+    respond = (url) => url.pathname.endsWith('/google_calendar_connections')
+      ? json({ user_id: id, status: 'connected' }) : json({ id, sync_status: 'not_required' });
+    const warning = await POST(request('', 'POST', body));
+    expect(warning.status).toBe(409);
+    expect(await warning.json()).toMatchObject({ code: 'google_calendar_conflict' });
+    expect(calls.some((call) => call.url.pathname.endsWith('/save_calendar_event'))).toBe(false);
+    expect((await POST(request('', 'POST', { ...body, confirm_google_conflict: true }))).status).toBe(201);
+    const saved = calls.find((call) => call.url.pathname.endsWith('/save_calendar_event'));
+    expect(saved?.body?.p_changes).not.toHaveProperty('confirm_google_conflict');
+    respond = (url) => url.pathname.endsWith('/google_calendar_connections') ? json({ user_id: id, status: 'connected' })
+      : json({ code: 'PT409', message: 'This agent is unavailable at that time.' }, 409);
+    const unavailable = await POST(request('', 'POST', { ...body, confirm_google_conflict: true }));
+    expect(unavailable.status).toBe(409);
+    expect(await unavailable.json()).toMatchObject({ message: 'This agent is unavailable at that time.' });
   });
   it('rejects nonexistent agency-local appointment times before persistence', async () => {
     agencyTimeZone = 'America/New_York';

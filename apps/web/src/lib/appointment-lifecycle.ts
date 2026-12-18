@@ -72,7 +72,10 @@ export function appointmentWindow(row: Pick<Appointment, 'event_date' | 'event_t
   if (!start) throw new WorkspaceError('Choose a valid appointment date and local time.', 400);
   return { start, end: new Date(Date.parse(start) + row.duration_minutes * 60000).toISOString() };
 }
-export async function checkAppointmentAvailability(db: SupabaseClient, actor: string, row: Appointment): Promise<void> {
+export class GoogleCalendarConflictError extends WorkspaceError {
+  constructor() { super('This time conflicts with Google Calendar. Choose another appointment time.', 409); }
+}
+export async function checkAppointmentAvailability(db: SupabaseClient, actor: string, row: Appointment, allowGoogleConflict = false): Promise<void> {
   if (row.status !== 'scheduled') return;
   if (row.all_day && (row.calendar_sync || row.meeting_type === 'google_meet')) throw new WorkspaceError('Choose a timed appointment for Calendar or Google Meet.', 400);
   const window = row.all_day ? {
@@ -86,11 +89,11 @@ export async function checkAppointmentAvailability(db: SupabaseClient, actor: st
     if (row.calendar_sync || row.meeting_type === 'google_meet') throw new WorkspaceError('Connect Google Calendar before scheduling this appointment.', 409);
     return;
   }
-  if ((await calendarBusy(db, actor, window.start, window.end, row.google_event_id ?? undefined)).length) {
-    throw new WorkspaceError('This time conflicts with Google Calendar. Choose another appointment time.', 409);
+  if ((await calendarBusy(db, actor, window.start, window.end, row.google_event_id ?? undefined)).length && !allowGoogleConflict) {
+    throw new GoogleCalendarConflictError();
   }
 }
-export async function prepareAppointmentChange(db: SupabaseClient, actor: string, id: string, changes: Record<string, unknown>, create: boolean, agencyZone?: AgencyTimeZone): Promise<Appointment> {
+export async function prepareAppointmentChange(db: SupabaseClient, actor: string, id: string, changes: Record<string, unknown>, create: boolean, agencyZone?: AgencyTimeZone, allowGoogleConflict = false): Promise<Appointment> {
   const previous = create ? null : await ownedAppointment(db, actor, id);
   if (create) await activeAgencyMember(db, actor);
   const timeZone = previous?.time_zone ?? agencyZone ?? await getAgencyTimeZone(db);
@@ -98,15 +101,13 @@ export async function prepareAppointmentChange(db: SupabaseClient, actor: string
     meeting_type: 'phone', duration_minutes: 30, calendar_sync: false, status: 'scheduled', all_day: false,
     ...previous, ...changes, id, user_id: actor, time_zone: timeZone,
   } as Appointment;
-  // Availability is checked before persistence, and checked again under a
-  // durable per-owner sync lease immediately before remote creation/update.
   const moving = create || !previous || ['event_date', 'event_time', 'duration_minutes', 'meeting_type', 'calendar_sync', 'all_day', 'status'].some((key) => changes[key] !== undefined && changes[key] !== previous[key as keyof Appointment]);
   if (candidate.meeting_type === 'zoom' && candidate.all_day) throw new WorkspaceError('Choose a timed appointment for Zoom.', 400);
   if (moving && candidate.meeting_type === 'zoom' && candidate.status === 'scheduled'
     && (await ownZoomConnection(db, actor))?.status !== 'connected') {
     throw new WorkspaceError('Connect your Zoom account before booking Zoom appointments.', 409);
   }
-  if (moving) await checkAppointmentAvailability(db, actor, candidate);
+  if (moving) await checkAppointmentAvailability(db, actor, candidate, allowGoogleConflict);
   return candidate;
 }
 function meetUrl(result: Record<string, unknown>): string | null {
@@ -167,7 +168,7 @@ export async function syncAppointment(db: SupabaseClient, actor: string, id: str
       if (event.sync_status === 'synced' && remote && (event.meeting_type !== 'google_meet' || meetUrl(remote))) {
         patch = { sync_status: 'synced', sync_error: null, google_meet_url: event.meeting_type === 'google_meet' ? meetUrl(remote) : null };
       } else {
-        await checkAppointmentAvailability(db, actor, event);
+        await checkAppointmentAvailability(db, actor, event, true);
         const { start, end } = appointmentWindow(event);
         const conference = isRecord(remote?.conferenceData) ? remote.conferenceData : {};
         const priorRequest = isRecord(conference.createRequest) ? conference.createRequest : {};
