@@ -700,6 +700,8 @@ to the profile; a save with warnings stays open so the warning can be read.
 The Intake requests buttons on lead/account profiles open record-scoped popups.
 The leads toolbar also offers an unlinked prospect popup. There is no separate
 sidebar destination; legacy `/questionnaires` URLs redirect to a profile popup.
+The popup separates request creation from request history; switching views keeps
+unfinished template and recipient edits. Actions and navigation links use buttons.
 The popup offers shared starter templates and private agent copies.
 Customizing and saving a shared template forks it rather than editing the
 original. Request-only edits do not change reusable templates. Requests snapshot

@@ -114,18 +114,22 @@ test('record prefill and regenerated links preserve the intended recipient witho
     return route.fulfill({ json: { request: { expires_at: new Date(Date.now() + 1800000).toISOString() }, path: `/secure-intake/${'c'.repeat(43)}` } });
   });
   await page.goto(`/leads?lead=${targetId}&intake=1`);
+  await page.getByRole('button', { name: 'Requests & submissions', exact: true }).click();
   await page.getByText('Saved prospect · submitted', { exact: true }).click();
   await expect(page.getByLabel('New expiration', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Reopen as new revision', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Copy link', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open email app', exact: true })).toHaveAttribute('href', /^mailto:saved%40example.invalid\?/);
+  await page.getByRole('button', { name: 'Create request', exact: true }).click();
   await page.getByRole('button', { name: design.name, exact: true }).click();
   await expect(page.getByLabel('Recipient name', { exact: true })).toHaveValue('Saved prospect');
   await expect(page.getByLabel('Recipient email', { exact: true })).toHaveValue('saved@example.invalid');
   await page.getByLabel('Recipient name', { exact: true }).fill('Different draft');
   await page.getByLabel('Recipient email', { exact: true }).fill('draft@example.invalid');
+  await page.getByRole('button', { name: 'Requests & submissions', exact: true }).click();
   await page.getByRole('button', { name: 'Replace open link', exact: true }).click();
   await expect(page.getByLabel('New request link', { exact: true })).toHaveValue(new RegExp(`/secure-intake/${'c'.repeat(43)}$`));
+  await page.getByRole('button', { name: 'Create request', exact: true }).click();
   await expect(page.getByLabel('Recipient name', { exact: true })).toHaveValue('Different draft');
   await expect(page.getByLabel('Recipient email', { exact: true })).toHaveValue('draft@example.invalid');
   await expect(page.getByRole('link', { name: 'Open email app', exact: true })).toHaveAttribute('href', /^mailto:saved%40example.invalid\?/);
@@ -206,6 +210,7 @@ test('producer review applies only selected fields and does not offer agents a r
   });
 
   await page.goto('/leads?intake=1');
+  await page.getByRole('button', { name: 'Requests & submissions', exact: true }).click();
   await page.getByText('Synthetic prospect · submitted · Needs review', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reopen as new revision', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Download', exact: true })).toHaveCount(0);
