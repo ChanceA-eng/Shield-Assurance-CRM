@@ -21,7 +21,6 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
   const [codeSent, setCodeSent] = useState(false);
   const [answers, setAnswers] = useState<ProspectAnswers>({});
   const [code, setCode] = useState('');
-  const [contact, setContact] = useState<ProspectContact>({ first_name: '', last_name: '' });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -50,8 +49,7 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
     }
     if ('submitted' in result) { markSaved(); setSubmitted(true); setAnswers({}); setForm(null); return; }
     setForm(result);
-    setContact(result.contact);
-    const fullName = `${result.contact.first_name} ${result.contact.last_name}`;
+    const fullName = `${result.contact.first_name} ${result.contact.last_name}`.trim();
     setAnswers((previous) => {
       const next = { ...previous };
       for (const question of result.design.questions) {
@@ -74,31 +72,45 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
     finally { setBusy(false); }
   };
   const sendCode = (): void => void act(async () => {
-    await post({ action: 'challenge', contact }); setCodeSent(true); setCode('');
+    await post({ action: 'challenge' }); setCodeSent(true); setCode('');
     setNotice('We emailed you a 6-digit code. It expires in 10 minutes. Check your spam folder if you do not see it.');
   });
-  const upload = (questionId: string, file?: File): void => {
-    if (!file) return;
+  const upload = (questionId: string, files: File[]): void => {
+    if (!files.length) return;
     void act(async () => {
-      const ticket = await post<{ id: string; signed_url: string; content_type: string }>({
-        action: 'upload', question_id: questionId, name: file.name, size: file.size,
-      });
-      setNotice(`Uploading ${file.name}…`);
-      const result = await putToSignedUrl(ticket.signed_url, file, file.name, ticket.content_type, (progress) => {
-        setNotice(`Uploading ${file.name}: ${Math.round(progress * 100)}%`);
-      });
-      await load();
-      if (!result.ok) throw new Error(result.message);
-      setNotice(`${file.name} uploaded.`);
+      for (let index = 0; index < files.length; index++) {
+        const file = files[index];
+        try {
+          const ticket = await post<{ id: string; signed_url: string; content_type: string }>({
+            action: 'upload', question_id: questionId, name: file.name, size: file.size,
+          });
+          setNotice(`Uploading ${file.name} (${index + 1} of ${files.length})…`);
+          const result = await putToSignedUrl(ticket.signed_url, file, file.name, ticket.content_type, (progress) => {
+            setNotice(`Uploading ${file.name}: ${Math.round(progress * 100)}%`);
+          });
+          await load();
+          if (!result.ok) throw new Error(result.message);
+        } catch (failure) {
+          setNotice('');
+          const reason = failure instanceof Error ? failure.message : 'Upload failed.';
+          const remaining = files.slice(index + 1).map((item) => item.name);
+          let refreshError = '';
+          try { await load(); } catch (refreshFailure) {
+            refreshError = ` Could not refresh uploads: ${refreshFailure instanceof Error ? refreshFailure.message : 'try again.'}`;
+          }
+          throw new Error(`${file.name}: ${reason}${remaining.length ? ` Not uploaded: ${remaining.join(', ')}.` : ''}${refreshError}`);
+        }
+      }
+      setNotice(`${files.length === 1 ? files[0].name : `${files.length} files`} uploaded.`);
     });
   };
-  const title = submitted ? 'Thank you' : expired ? 'Link closed' : unavailable ? 'Form unavailable' : form?.design.name ?? (codeSent ? 'Enter your code' : 'Confirm it’s you');
+  const title = submitted ? 'Thank you' : expired ? 'Link closed' : unavailable ? 'Form unavailable' : form?.design.name ?? (codeSent ? 'Enter your code' : 'Verify your email');
   const intro = submitted ? 'Your information was sent to your agent. You can close this page.'
     : expired ? 'Contact your agent for a new link.'
       : unavailable ? ''
       : form ? `For ${form.recipient_name}. Complete the fields below and submit when you are done.`
       : codeSent ? 'Enter the 6-digit code from your email to open your form.'
-        : 'Enter your name and we will email you a code to open your form.';
+        : 'We will email you a code to open your form.';
   return <main className="relative min-h-screen overflow-hidden bg-[#091424] px-4 py-10 text-white sm:py-16">
     <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.18),_transparent_38%),linear-gradient(135deg,_rgba(17,24,39,0.94),_rgba(8,22,43,0.98))]" />
     <div className={`relative mx-auto w-full rounded-[28px] border border-white/10 bg-white/[0.06] p-6 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur sm:p-8 ${form ? 'max-w-2xl' : 'max-w-md'}`}>
@@ -116,20 +128,13 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
         <label className={label}>Verification code<input required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code}
           disabled={busy} onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))} className={`${input} text-center text-lg tracking-[0.5em]`} /></label>
         <button className={primary} disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Continue'}</button>
-        <div className="flex justify-between gap-3">
-          <button type="button" className={link} disabled={busy} onClick={sendCode}>Send a new code</button>
-          <button type="button" className={link} disabled={busy} onClick={() => { setCodeSent(false); setNotice(''); setError(''); }}>Change name</button>
-        </div>
+        <button type="button" className={link} disabled={busy} onClick={sendCode}>Send a new code</button>
       </form> : <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); sendCode(); }}>
-        <label className={label}>First name<input required autoComplete="given-name" maxLength={80} disabled={busy} value={contact.first_name}
-          onChange={(event) => setContact({ ...contact, first_name: event.target.value })} className={input} /></label>
-        <label className={label}>Last name<input required autoComplete="family-name" maxLength={80} disabled={busy} value={contact.last_name}
-          onChange={(event) => setContact({ ...contact, last_name: event.target.value })} className={input} /></label>
         <button className={primary} disabled={busy}>{busy ? 'Sending…' : 'Email me a code'}</button>
       </form>) : <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void act(async () => {
         await post({ action: 'submit', answers, consent }); markSaved(); setSubmitted(true); setAnswers({}); setForm(null);
       }); }}>
-        <p className="text-xs text-slate-400">Submit within {Math.max(1, Math.ceil((Date.parse(form.expires_at) - now) / 60000))} minutes. The link closes when you submit. Uploaded files are deleted 24 hours after submission.</p>
+        <p className="text-xs text-slate-400">Expires {new Date(form.expires_at).toLocaleString()}. Uploaded files are deleted 24 hours after submission.</p>
         <fieldset disabled={busy} className="space-y-5">
           {form.design.questions.map((question) => {
             const value = answers[question.id] ?? '';
@@ -139,12 +144,12 @@ export default function ProspectQuestionnaire({ token }: { token: string }): JSX
             return <div key={question.id}>
               {question.type === 'file' ? <fieldset className="space-y-3 rounded-xl border border-white/10 bg-slate-950/30 p-4">
                 <legend className="px-1 text-sm font-semibold text-slate-200">{heading}</legend>
-                <p className="text-xs text-slate-400">PDF or photo, up to 10 MB each.</p>
+                <p className="text-xs text-slate-400">PDF or photo: up to 10 files, 10 MB each and 50 MB total.</p>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <FileDropZone dark label="Choose a file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" disabled={busy} resetAfterSelection
-                    onFiles={(files) => upload(question.id, files[0])} />
+                  <FileDropZone dark label="Choose files" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple disabled={busy} resetAfterSelection
+                    onFiles={(files) => upload(question.id, files)} />
                   <FileDropZone dark label="Take a photo" accept="image/*" capture="environment" disabled={busy} resetAfterSelection
-                    onFiles={(files) => upload(question.id, files[0])} />
+                    onFiles={(files) => upload(question.id, files)} />
                 </div>
                 <ul className="space-y-2">{form.files.filter((file) => file.question_id === question.id).map((file) => <li key={file.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
                   <span className="min-w-0 truncate">{file.name} · {fileState(file.state)}</span>

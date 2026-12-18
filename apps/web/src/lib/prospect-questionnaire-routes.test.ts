@@ -28,7 +28,7 @@ let result: unknown;
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 const request = (body?: Record<string, unknown>, origin = 'http://localhost') => new NextRequest(`http://localhost/api/questionnaire/${token}`, body ? {
   method: 'POST', headers: { origin, 'content-type': 'application/json' },
-  body: JSON.stringify({ ...(body.action === 'challenge' ? { contact: { first_name: 'Synthetic', last_name: 'Prospect' } } : {}), ...body }),
+  body: JSON.stringify(body),
 } : undefined);
 beforeEach(() => {
   vi.clearAllMocks(); calls.length = 0;
@@ -46,6 +46,9 @@ beforeEach(() => {
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'synthetic-key', {
     auth: { persistSession: false },
     global: { fetch: async (input, init) => {
+      if (new URL(String(input)).pathname.endsWith('/prospect_questionnaire_requests')) {
+        return Response.json({ recipient_name: 'Synthetic Prospect' });
+      }
       calls.push({ name: new URL(String(input)).pathname.split('/').pop() ?? '', args: JSON.parse(String(init?.body)) as Record<string, unknown> });
       return Response.json(result);
     } },
@@ -71,10 +74,8 @@ it('gives recipients actionable errors without exposing staff configuration', as
   expect(() => requireProspectUploads()).toThrow('private malware scanning');
 });
 it('sends verification only to the stored recipient and never returns the code or email', async () => {
-  expect((await POST(request({ action: 'challenge', contact: { first_name: '', last_name: '' } }), context)).status).toBe(400);
-  expect(calls).toHaveLength(0);
   result = { recipient: 'synthetic@example.invalid', id };
-  const response = await POST(request({ action: 'challenge', recipient: 'attacker@example.invalid' }), context);
+  const response = await POST(request({ action: 'challenge', recipient: 'attacker@example.invalid', contact: { first_name: 'Wrong', last_name: 'Name' } }), context);
   expect(response.status).toBe(200);
   const sent = vi.mocked(sendResendEmail).mock.calls[0][0];
   expect(sent.to).toBe('synthetic@example.invalid');

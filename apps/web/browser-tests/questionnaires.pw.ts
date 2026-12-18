@@ -60,6 +60,36 @@ test('customizing a shared questionnaire issues a tailored link and sends only o
   expect(invitations).toEqual([expect.objectContaining({ action: 'invitation', id: templateId, token: 'a'.repeat(43), email_provider: 'default' })]);
 });
 
+test('send request creates and sends once, retaining the same attempt for retry', async ({ page, data }) => {
+  void data;
+  const operations: Array<Record<string, unknown>> = [];
+  let first = true;
+  await page.route('**/api/gmail', (route) => route.fulfill({ json: { connection: null } }));
+  await page.route('**/api/questionnaires**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: new URL(route.request().url()).searchParams.get('action') === 'templates'
+      ? [{ id: templateId, owner_id: null, revision: 1, source_id: null, ...design }] : [] });
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    operations.push(body);
+    if (body.action === 'create_request') return route.fulfill({ json: {
+      request: { id: templateId, expires_at: new Date(Date.now() + 86400000).toISOString() }, path: `/secure-intake/${'a'.repeat(43)}`,
+    } });
+    if (first) { first = false; return route.fulfill({ status: 503, json: { message: 'Delivery could not be confirmed.' } }); }
+    return route.fulfill({ json: { delivery: 'accepted_by_provider' } });
+  });
+  await page.goto('/leads?intake=1');
+  await page.getByRole('button', { name: design.name, exact: true }).click();
+  await page.getByLabel('Recipient name', { exact: true }).fill('Synthetic prospect');
+  await page.getByLabel('Recipient email', { exact: true }).fill('synthetic@example.invalid');
+  await page.getByRole('button', { name: 'Send request', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Delivery could not be confirmed.' })).toBeVisible();
+  await expect(page.getByLabel('New request link', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Send invitation', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Invitation sent.');
+  expect(operations.map((operation) => operation.action)).toEqual(['create_request', 'invitation', 'invitation']);
+  expect(operations[1].request_id).toBe(operations[2].request_id);
+  expect(operations[1].email_provider).toBe(operations[2].email_provider);
+});
+
 test('record prefill and regenerated links preserve the intended recipient without overwriting another request draft', async ({ page, data }) => {
   void data;
   const targetId = leadId;
@@ -107,6 +137,7 @@ publicTest('mobile prospect verifies email, uploads a photo and submits without 
   await page.setViewportSize({ width: 390, height: 844 });
   const token = 'b'.repeat(43), fileId = 'd3db2f75-a682-4d14-8c76-693b4f123456';
   const files: Array<{ id: string; name: string; question_id: string; state: string }> = [];
+  let failUpload = true;
   const publicDesign = { ...design, questions: [...design.questions, { id: fileId, label: 'Driver ID', type: 'file', required: true, field: '', options: [] }] };
   let verified = false, submitted = false;
   const answers: unknown[] = [];
@@ -117,7 +148,11 @@ publicTest('mobile prospect verifies email, uploads a photo and submits without 
     if (body.action === 'verify') { verified = true; return route.fulfill({ json: { verified: true } }); }
     if (!verified) return route.fulfill({ status: 401, json: { message: 'Verify email.' } });
     if (body.action === 'upload') {
-      files.push({ id: fileId, name: 'synthetic-id.png', question_id: fileId, state: 'pending' });
+      if (body.name === 'second.png' && failUpload) {
+        failUpload = false;
+        return route.fulfill({ status: 503, json: { message: 'Safety checks unavailable.' } });
+      }
+      files.push({ id: `${fileId}-${files.length}`, name: String(body.name), question_id: fileId, state: 'pending' });
       return route.fulfill({ json: { id: fileId, signed_url: new URL('/api/questionnaire-upload-test', route.request().url()).href, content_type: 'image/png' } });
     }
     if (body.action === 'submit') { submitted = true; answers.push(body); return route.fulfill({ json: { submitted: true } }); }
@@ -127,8 +162,8 @@ publicTest('mobile prospect verifies email, uploads a photo and submits without 
   await page.goto(`/secure-intake/${token}`);
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Rashi', exact: true })).toHaveCount(0);
-  await page.getByLabel('First name', { exact: true }).fill('Synthetic');
-  await page.getByLabel('Last name', { exact: true }).fill('Prospect');
+  await expect(page.getByLabel('First name', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Last name', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Email me a code', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Email me a code', exact: true })).toHaveCount(0);
   await expect(page.getByText(/provider/i)).toHaveCount(0);
@@ -138,8 +173,14 @@ publicTest('mobile prospect verifies email, uploads a photo and submits without 
   await expect(page.getByText(/This link expires/)).toHaveCount(0);
   await page.getByLabel('Full name *', { exact: true }).fill('Synthetic driver');
   await expect(page.getByLabel('Take a photo', { exact: true })).toHaveAttribute('capture', 'environment');
-  await page.getByLabel('Choose a file', { exact: true }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
+  const image = (name: string) => ({ name, mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') });
+  await page.getByLabel('Choose files', { exact: true }).setInputFiles([image('synthetic-id.png'), image('second.png'), image('third.png')]);
   await expect(page.getByText('synthetic-id.png · Checking file', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'second.png:' })).toContainText('Safety checks unavailable. Not uploaded: third.png.');
+  expect(files.map((file) => file.name)).toEqual(['synthetic-id.png']);
+  await page.getByLabel('Choose files', { exact: true }).setInputFiles([image('second.png'), image('third.png')]);
+  await expect(page.getByText('third.png · Checking file', { exact: true })).toBeVisible();
+  expect(files.map((file) => file.name)).toEqual(['synthetic-id.png', 'second.png', 'third.png']);
   await page.getByRole('checkbox', { name: /I reviewed my answers/ }).check();
   await page.getByRole('button', { name: 'Submit to my agent', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Thank you', exact: true })).toBeVisible();

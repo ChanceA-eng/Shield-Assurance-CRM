@@ -77,7 +77,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       const recipient = resolved.recipient;
       const url = new URL(`/secure-intake/${body.token}`, process.env.CRM_WEB_ORIGIN || request.nextUrl.origin);
       const subject = 'Your Shield Assurance Secure Intake';
-      const message = `Hi ${result.recipient_name},\n\nPlease complete your information and requested documents using the button below.${url.protocol === 'https:' ? '' : `\n${url.href}`}\n\nEnter your first and last name, then the code we email you, to open your form.`;
+      const message = `Hi ${result.recipient_name},\n\nPlease complete your information and requested documents using the button below.${url.protocol === 'https:' ? '' : `\n${url.href}`}\n\nRequest an email code to open your form.`;
       const emailDesign: EmailDesign = { ...DEFAULT_EMAIL_DESIGN, brand_name: 'Shield Assurance', heading: 'Complete your secure intake',
         ...(url.protocol === 'https:' ? { button_label: 'Open my secure form', button_url: url.href } : {}) };
       if (body.email_provider === 'gmail') {

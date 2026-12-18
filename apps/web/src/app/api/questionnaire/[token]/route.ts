@@ -5,7 +5,7 @@ import { DEFAULT_EMAIL_DESIGN } from '@crm/shared';
 import { assertSameOriginJson, workspaceApiError, workspaceBody } from '../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../lib/record-scope';
 import { isRecord, isUuid } from '../../../../lib/workspace-validation';
-import { parseProspectAnswers, parseProspectContact, parseQuestionnaire, prospectUpload } from '../../../../lib/prospect-questionnaires';
+import { parseProspectAnswers, parseQuestionnaire, prospectUpload } from '../../../../lib/prospect-questionnaires';
 import { prospectDb, prospectHash, prospectJson, prospectRpc, prospectToken, requireProspectUploads } from '../../../../lib/prospect-questionnaire-server';
 
 type Context = { params: Promise<{ token: string }> };
@@ -24,8 +24,14 @@ async function handle(request: NextRequest, context: Context): Promise<NextRespo
     const rpc = (operation: string, data: Record<string, unknown>): Promise<unknown> =>
       prospectRpc(db, 'prospect_questionnaire_public', { p_hash: hash, p_action: operation, p_data: data });
     if (action === 'challenge') {
-      const contact = parseProspectContact(body.contact);
       if (process.env.CRM_PROSPECT_EMAIL_ENABLED !== 'true') throw new WorkspaceError('Email codes are unavailable right now. Contact your agent.', 503);
+      const saved = await db.from('prospect_questionnaire_requests').select('recipient_name').eq('token_hash', hash).maybeSingle();
+      if (saved.error) throw new WorkspaceError('Verification is temporarily unavailable.', 503);
+      if (!saved.data || typeof saved.data.recipient_name !== 'string' || !saved.data.recipient_name.trim()) {
+        throw new WorkspaceError('This link is closed, expired or unavailable. Ask your agent for help.', 410);
+      }
+      const parts = saved.data.recipient_name.trim().split(/\s+/);
+      const contact = { first_name: parts.shift() ?? '', last_name: parts.join(' ') };
       const code = String(randomInt(100000, 1000000));
       // Only trust the deployment platform's client-IP header, not a supplied forwarded chain.
       const ip = process.env.VERCEL ? request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() : 'local';

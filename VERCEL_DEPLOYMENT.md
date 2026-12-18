@@ -662,12 +662,12 @@ worktree.
 Invitations go to the address on the request even when it differs from the
 record's email; do-not-contact, declined contact and opt-out still block them.
 Invitation and code emails use the branded design, and the prospect page uses
-one name step and one code step. Production sets `CRM_PROSPECT_REQUESTS_ENABLED`,
+an email-code step without asking the recipient to re-enter their name. Production sets `CRM_PROSPECT_REQUESTS_ENABLED`,
 `CRM_PROSPECT_EMAIL_ENABLED` and `CRM_PROSPECT_UPLOADS_ENABLED` to `true`.
 `20261114010000_prospect_questionnaires.sql`,
 `20261114020000_prospect_intake_close_on_submit.sql` and
 `20261114030000_prospect_intake_thirty_minutes.sql` are installed and registered.
-The newest migration bounds existing open requests to creation plus 30 minutes
+The 30-minute migration bounded then-open requests to creation plus 30 minutes
 and verified sessions to their request deadlines; submitted and revoked requests
 remain closed. Type-checking, 27 focused unit tests, the isolated production build
 and rollback-only database lifecycle tests passed. Questionnaire, navigation,
@@ -694,7 +694,7 @@ sidebar destination; legacy `/questionnaires` URLs redirect to a profile popup.
 The popup offers shared starter templates and private agent copies.
 Customizing and saving a shared template forks it rather than editing the
 original. Request-only edits do not change reusable templates. Requests snapshot
-their questions and recipient. Links expire 30 minutes after agent generation,
+their questions and recipient. New and replacement links expire 24 hours after agent generation,
 or close immediately on submission; verification never extends that deadline.
 Agents can still revoke or replace links. Popups include
 record-scoped request history; linked-lead requests remain accessible from their
@@ -706,9 +706,9 @@ checked producer review. No policy, marketing permission or automation enrollmen
 is inferred.
 
 Prospects use `/secure-intake/<token>`, without the CRM shell, analytics or AI
-widget. They enter first and last names, request a code, verify it, then complete
-the remaining fields and uploads. Names are staged privately and snapshotted
-with submissions; they do not prove identity or overwrite existing CRM names.
+widget. They request and enter an email code, then complete the fields and uploads.
+The recipient name entered by the agent is snapshotted with submissions; it does
+not prove identity or overwrite existing CRM names.
 A code is sent only to the stored recipient email; no prospect account or
 SMS is used. Codes expire in ten minutes, have five attempts, and use durable
 request/email/network throttles plus a resend cooldown. HttpOnly browser-session
@@ -718,16 +718,20 @@ closes a link immediately, including retry-safe acknowledgement for 24 hours
 before its verification session is eligible for cleanup. Administrators
 (active owner/admin roles) alone can reopen submitted requests as new revisions.
 Replacing an open link rotates its token and invalidates verification.
-Replacement grants a fresh 30-minute deadline and requires verification again.
+Replacement grants a fresh 24-hour deadline and requires verification again.
 Replacing an unexpired open link retains its uploaded files; replacing an expired
 open link starts a new revision and removes the old revision's file references.
 It cannot reopen a submitted or revoked request. Old submissions remain unchanged.
 Raw link secrets are shown on creation/replacement, not recoverable from storage.
-Invitation delivery supports Copy link and an explicit CRM Send invitation using
+`20261219030000_intake_twenty_four_hours.sql` changes new, replaced and reopened
+links to 24 hours; existing open links retain their original deadlines.
+Recipients can select several files at once; uploads remain sequential and
+stop with a named error and a list of any files not yet uploaded.
+Invitation delivery supports Copy link and a one-step CRM Send request using
 Agency email or My Gmail. The server verifies the current link and its stored
 recipient, enforces existing consent/opt-out checks and reuses stable provider
 send identities. CRM invitations are recorded in conversation history.
-Sending is never automatic; acceptance is not represented as delivered.
+Sending requires an explicit action; acceptance is not represented as delivered.
 After a send attempt the sender is locked so a retry cannot switch providers.
 HTML invitations show only the secure-form button, without a duplicate visible
 URL; plain-text alternatives retain the URL so non-HTML readers can open the form.

@@ -106,6 +106,29 @@ export default function IntakeRequestDialog({ target, onClose, onReviewed }: {
     setIdentity({ id: saved.id, expected: saved.revision }); setDesign(savedDesign); setBaseline(JSON.stringify(savedDesign)); markSaved();
     return saved;
   };
+  const sendInvitation = async (link: NonNullable<typeof issuedLink>): Promise<void> => {
+    const provider = link.provider ?? emailProvider;
+    setIssuedLink({ ...link, provider });
+    await api({ action: 'invitation', id: link.id, token: link.url.split('/').pop(),
+      request_id: link.sendId, email_provider: provider });
+    setIssuedLink({ ...link, provider, sent: true }); setNotice('Invitation sent.');
+  };
+  const createRequest = async (send: boolean): Promise<void> => {
+    if (!design) throw new Error('Choose a questionnaire.');
+    if (!identity.expected && !identity.source_id) throw new Error('Save your new template before generating a request.');
+    const result = await api<{ request: { id: string; expires_at: string }; path: string }>({ action: 'create_request', template_id: identity.source_id ?? identity.id, design,
+      recipient, recipient_name: name,
+      ...(id && type ? { target_type: type, target_id: id } : {}) });
+    const link = { id: result.request.id, url: new URL(result.path, window.location.origin).href, recipient, name, expiresAt: result.request.expires_at, sendId: crypto.randomUUID() };
+    setIssuedLink(link); setRequestBaseline(requestDraft);
+    if (send) {
+      try { await sendInvitation(link); } catch (failure) {
+        const reason = failure instanceof Error ? failure.message : 'Sending could not be confirmed.';
+        throw new Error(`Request created. Retry the invitation below. ${reason}`);
+      }
+    } else setNotice('Request created. Copy the link or send the invitation.');
+    await load();
+  };
   return <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-sm" />
@@ -115,7 +138,7 @@ export default function IntakeRequestDialog({ target, onClose, onReviewed }: {
         onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus.current?.focus(); }}>
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-700 bg-cui-dark px-5 py-3 text-white">
           <div><Dialog.Title className="text-lg font-bold">Intake requests</Dialog.Title>
-            <Dialog.Description id="intake-request-description" className="text-xs text-slate-300">Links expire 30 minutes after generation or close when submitted.</Dialog.Description></div>
+            <Dialog.Description id="intake-request-description" className="text-xs text-slate-300">Links expire after 24 hours or close when submitted.</Dialog.Description></div>
           <button type="button" aria-label="Close intake requests" disabled={busy} onClick={close} className="rounded-lg p-2 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-50"><X className="h-5 w-5" /></button>
         </header>
         <div className="space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-5">
@@ -160,37 +183,32 @@ export default function IntakeRequestDialog({ target, onClose, onReviewed }: {
           </div>
         </fieldset>
         <form className="space-y-3 border-t border-cui-border pt-4" onSubmit={(event) => { event.preventDefault(); void act(async () => {
-          if (!identity.expected && !identity.source_id) throw new Error('Save your new template before generating a request.');
-          const result = await api<{ request: { id: string; expires_at: string }; path: string }>({ action: 'create_request', template_id: identity.source_id ?? identity.id, design,
-            recipient, recipient_name: name,
-            ...(id && type ? { target_type: type, target_id: id } : {}) });
-          setIssuedLink({ id: result.request.id, url: new URL(result.path, window.location.origin).href, recipient, name, expiresAt: result.request.expires_at, sendId: crypto.randomUUID() });
-          setRequestBaseline(requestDraft); await load(); setNotice('Request created. Copy the link or send the invitation.');
+          const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
+          await createRequest(submitter instanceof HTMLButtonElement && submitter.value === 'send');
         }); }}>
           <h3 className="font-semibold">New request{!id ? ' for a new prospect' : ''}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Recipient name<input required disabled={busy} value={name} onChange={(event) => setName(event.target.value)} className={input} /></label>
             <label className="text-sm">Recipient email<input required disabled={busy} type="email" value={recipient} onChange={(event) => setRecipient(event.target.value)} className={input} /></label>
           </div>
-          <button className="crm-button-primary" disabled={busy}>Generate link</button>
+          <EmailProviderControl value={emailProvider} onChange={setEmailProvider} disabled={busy} compact />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" value="send" className="crm-button-primary" disabled={busy}>Send request</button>
+            <button type="submit" value="link" className={button} disabled={busy}>Generate link</button>
+          </div>
         </form>
       </section> : <p className="text-sm text-cui-muted">Choose a template or create your own.</p>}
     </div>
     {issuedLink ? <div className="space-y-2 rounded border border-cui-border p-3">
       <label className="block text-sm">New request link<input readOnly value={issuedLink.url} className={input} /></label>
       <p className="text-sm">{issuedLink.name} · {issuedLink.recipient}</p>
-      <p className="text-xs font-semibold text-cui-muted">{Date.parse(issuedLink.expiresAt) <= now ? 'Link expired. Generate a replacement below.' : `Expires ${new Date(issuedLink.expiresAt).toLocaleTimeString()}`}</p>
+      <p className="text-xs font-semibold text-cui-muted">{Date.parse(issuedLink.expiresAt) <= now ? 'Link expired. Generate a replacement below.' : `Expires ${new Date(issuedLink.expiresAt).toLocaleString()}`}</p>
       <div className="flex flex-wrap gap-3">
-        <EmailProviderControl value={issuedLink.provider ?? emailProvider} onChange={setEmailProvider} disabled={busy || Boolean(issuedLink.provider)} compact />
-        <button type="button" className="crm-button-primary" disabled={busy || issuedLink.sent || Date.parse(issuedLink.expiresAt) <= now} onClick={() => void act(async () => {
-          const provider = issuedLink.provider ?? emailProvider;
-          setIssuedLink({ ...issuedLink, provider });
-          await api({ action: 'invitation', id: issuedLink.id, token: issuedLink.url.split('/').pop(),
-            request_id: issuedLink.sendId, email_provider: provider });
-          setIssuedLink({ ...issuedLink, provider, sent: true }); setNotice('Invitation sent.');
-        })}>{issuedLink.sent ? 'Invitation sent' : 'Send invitation'}</button>
+        {design ? <span className="self-center text-xs text-cui-muted">{(issuedLink.provider ?? emailProvider) === 'gmail' ? 'My Gmail' : 'Agency email'}</span>
+          : <EmailProviderControl value={issuedLink.provider ?? emailProvider} onChange={setEmailProvider} disabled={busy || Boolean(issuedLink.provider)} compact />}
+        <button type="button" className="crm-button-primary" disabled={busy || issuedLink.sent || Date.parse(issuedLink.expiresAt) <= now} onClick={() => void act(() => sendInvitation(issuedLink))}>{issuedLink.sent ? 'Invitation sent' : 'Send invitation'}</button>
         <button type="button" className={button} disabled={busy} onClick={() => void act(async () => { await navigator.clipboard.writeText(issuedLink.url); setNotice('Link copied.'); })}>Copy link</button>
-        <a className="text-sm text-cui-primary underline" href={`mailto:${encodeURIComponent(issuedLink.recipient)}?subject=${encodeURIComponent('Your Shield Assurance Secure Intake')}&body=${encodeURIComponent(`Hi ${issuedLink.name},\n\nPlease complete your information and requested documents using this secure link:\n${issuedLink.url}\n\nEnter your first and last name, then verify the code sent to your email to continue.`)}`}>Open email app</a>
+        <a className="text-sm text-cui-primary underline" href={`mailto:${encodeURIComponent(issuedLink.recipient)}?subject=${encodeURIComponent('Your Shield Assurance Secure Intake')}&body=${encodeURIComponent(`Hi ${issuedLink.name},\n\nPlease complete your information and requested documents using this secure link:\n${issuedLink.url}\n\nRequest an email code to open your form.`)}`}>Open email app</a>
       </div>
     </div> : null}
     <section className="space-y-3">
