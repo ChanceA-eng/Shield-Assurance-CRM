@@ -83,7 +83,7 @@ export default function DashboardPage(): JSX.Element {
     </p>}
     {loading && !data && <div role="status" aria-label="Loading dashboard" className="h-24 rounded-xl border border-cui-border bg-slate-50" />}
     {data && !policies && !leads && !tasks && !taskLoading && !taskError && <Card><CardBody><p className="text-sm text-cui-muted">No dashboard data is available for your current access.</p></CardBody></Card>}
-    {(policies || leads) && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {(policies || leads) && <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
       {policies && <StatWidget label={policies.scope === 'assigned' ? 'Assigned Written Premium' : 'Total Written Premium'} value={currency(premiumCount)} color="primary" icon={CircleDollarSign} href="/policies" />}
       {leads && <StatWidget label={leads.scope === 'assigned' ? 'Assigned Active Leads' : 'Active Leads'} value={String(Math.floor(leadCount))}
         color="info" icon={Users} href="/leads" footer={<p className="text-xs">{Math.round(leads.conversion * 100)}% conversion</p>} />}

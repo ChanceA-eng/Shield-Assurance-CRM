@@ -12,6 +12,38 @@ const overview = {
     renewals_30_days: 0, open_claims: 0 },
 };
 
+test('dashboard summary cards remain compact and usable on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/dashboard**', (route) => {
+    const section = new URL(route.request().url()).searchParams.get('section');
+    return route.fulfill({ json: section === 'tasks' ? { tasks: null } : section === 'renewals' ? { renewals: [] }
+      : section === 'radar-members' ? { isAdmin: false, members: [] }
+        : section === 'radar-tasks' ? { tasks: null } : section === 'radar-messages' ? { messages: null }
+          : { ...overview, policies: { ...overview.policies, total_written_premium: 1234567, written_premium_series: [] } } });
+  });
+  await page.goto('/browser-tests/dashboard-radar-harness.html');
+  const cards = ['Total Written Premium', 'Active Leads', 'Renewals (30 Days)', 'Open Claims'].map((label) =>
+    page.getByRole('link').filter({ has: page.getByText(label, { exact: true }) }));
+  for (const card of cards) await expect(card).toBeVisible();
+  const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
+  expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(2);
+  expect(Math.abs(boxes[2]!.y - boxes[3]!.y)).toBeLessThan(2);
+  expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x);
+  expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y);
+  expect(boxes[0]!.height).toBeLessThan(118);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(cards[0]).toHaveAttribute('href', '/policies');
+  await expect(cards[1]).toHaveAttribute('href', '/leads');
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const card of cards) {
+    expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const desktop = await Promise.all(cards.map((card) => card.boundingBox()));
+  expect(desktop.every((box) => Math.abs(box!.y - desktop[0]!.y) < 2)).toBe(true);
+  expect(desktop[3]!.x).toBeGreaterThan(desktop[2]!.x);
+});
+
 test('personal radar links to scoped task categories and exact conversations on desktop and mobile', async ({ page }) => {
   await page.route('**/api/dashboard**', (route) => {
     const url = new URL(route.request().url());

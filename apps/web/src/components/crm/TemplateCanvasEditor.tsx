@@ -39,6 +39,10 @@ const handleLabel = (handle: { mode: string; label: string }, align: string, soc
 };
 
 const boundsOf = (element: HTMLElement): HTMLElement | null => element.closest<HTMLElement>('[data-canvas-scroll]') ?? element.closest<HTMLElement>('[data-email-builder]');
+const canvasScaleOf = (element: HTMLElement): number => {
+  const canvas = element.closest<HTMLElement>('[data-signature-canvas]');
+  return canvas && canvas.offsetWidth ? canvas.getBoundingClientRect().width / canvas.offsetWidth : 1;
+};
 
 // Keeps a selection toolbar fully inside the scrolling canvas: above its target, else below, else pinned inside the visible part of it.
 function FloatingTools({ label, className = '', children }: { label: string; className?: string; children: ReactNode }): JSX.Element {
@@ -59,7 +63,8 @@ function FloatingTools({ label, className = '', children }: { label: string; cla
           : above >= below ? Math.max(b.top + gap, a.top - t.height - gap)
             : Math.min(b.bottom - t.height - gap, a.bottom + gap);
     const left = Math.min(Math.max(a.left, b.left + gap), Math.max(b.left + gap, b.right - t.width - gap));
-    element.style.top = `${top - a.top}px`; element.style.left = `${left - a.left}px`;
+    const scale = canvasScaleOf(element);
+    element.style.top = `${(top - a.top) / scale}px`; element.style.left = `${(left - a.left) / scale}px`;
   };
   useLayoutEffect(() => {
     place();
@@ -91,18 +96,19 @@ function ToolPopover({ summary, label, title, children, width = 'w-80' }: { summ
     if (!element?.open) return;
     const bounds = boundsOf(element)?.getBoundingClientRect(), anchor = element.getBoundingClientRect();
     if (!bounds) return;
+    const scale = canvasScaleOf(element);
     const below = bounds.bottom - anchor.bottom - 12, above = anchor.top - bounds.top - 12;
-    const up = below < 240 && above > below;
+    const up = below < 240 * scale && above > below;
     const panel = element.querySelector<HTMLElement>('[data-popover-panel]');
     if (panel) {
-      panel.style.maxWidth = `${Math.max(200, bounds.width - 16)}px`;
-      const wide = panel.offsetWidth;
+      panel.style.maxWidth = `${Math.max(200, (bounds.width - 16) / scale)}px`;
+      const wide = panel.getBoundingClientRect().width;
       let left = 0;
       if (anchor.left + wide > bounds.right - 8) left = bounds.right - 8 - wide - anchor.left;
       if (anchor.left + left < bounds.left + 8) left = bounds.left + 8 - anchor.left;
-      panel.style.left = `${left}px`;
+      panel.style.left = `${left / scale}px`;
     }
-    setPlacement({ up, right: false, max: Math.max(160, Math.floor(up ? above : below)) });
+    setPlacement({ up, right: false, max: Math.max(160, Math.floor((up ? above : below) / scale)) });
   };
   useLayoutEffect(() => {
     const element = details.current, bounds = element ? boundsOf(element) : null;
@@ -184,7 +190,20 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
   const current = useRef(template);
   const bodyElement = useRef<HTMLTextAreaElement | null>(null);
   const workspace = useRef<HTMLDivElement | null>(null);
+  const canvasScroll = useRef<HTMLDivElement | null>(null);
+  const [canvasWidth, setCanvasWidth] = useState(0);
+  const signatureScale = signatureWorkspace ? Math.max(1, canvasWidth / (mobile ? 360 : 400)) : 1;
   current.current = template;
+
+  useLayoutEffect(() => {
+    const element = canvasScroll.current;
+    if (!element || !signatureWorkspace) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setCanvasWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [signatureWorkspace]);
 
   useLayoutEffect(() => {
     const element = bodyElement.current;
@@ -283,10 +302,11 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
     handle.setPointerCapture(event.pointerId);
     const element = handle.closest<HTMLElement>('[data-email-block-position]');
     if (!element) return;
+    const scale = canvasScaleOf(element);
     const box = element.getBoundingClientRect();
     const column = element.parentElement;
     const columnStyle = column ? window.getComputedStyle(column) : null;
-    const columnWidth = column ? column.clientWidth - (parseFloat(columnStyle?.paddingLeft ?? '0') || 0) - (parseFloat(columnStyle?.paddingRight ?? '0') || 0) : box.width;
+    const columnWidth = column ? column.clientWidth - (parseFloat(columnStyle?.paddingLeft ?? '0') || 0) - (parseFloat(columnStyle?.paddingRight ?? '0') || 0) : box.width / scale;
     const location = rows.flatMap((row) => row.columns.map((column) => ({ column, position: column.findIndex((item) => item.id === block.id) })))
       .find((item) => item.position >= 0);
     const previous = location && location.position > 0 ? location.column[location.position - 1] : undefined;
@@ -297,32 +317,35 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
       const actualHeight = previousElement.getBoundingClientRect().height;
       const originalMinimum = previousElement.style.minHeight;
       previousElement.style.minHeight = '0px';
-      previousSlack = Math.max(0, actualHeight - previousElement.getBoundingClientRect().height);
+      previousSlack = Math.max(0, (actualHeight - previousElement.getBoundingClientRect().height) / scale);
       previousElement.style.minHeight = originalMinimum;
     }
-    const start = { x: event.clientX, y: event.clientY, width: box.width, height: box.height, space: Math.max(0, block.space ?? 0) };
+    const start = { x: event.clientX / scale, y: event.clientY / scale, width: box.width / scale, height: box.height / scale, space: Math.max(0, block.space ?? 0) };
     const centered = block.align === 'center', rightAligned = block.align === 'right';
     const widthMode = (mode.includes('e') && !rightAligned) || (mode.includes('w') && (centered || rightAligned));
-    const measure = (move: PointerEvent): LiveSize => ({
-      id: block.id,
-      ...(mode.includes('w') && !centered && !rightAligned ? { padLeft: snap(emailBlockPadding(block)[3] + move.clientX - start.x, 1, 0, 60) } : {}),
-      ...(mode.includes('e') && rightAligned ? { padRight: snap(emailBlockPadding(block)[1] - (move.clientX - start.x), 1, 0, 60) } : {}),
-      ...(widthMode ? { width: snap((start.width + (mode.includes('w') ? -1 : 1) * (move.clientX - start.x) * (centered ? 2 : 1)) / columnWidth * 100, 1, 1, 100) } : {}),
-      ...(block.type === 'social' && mode === 'se' ? { iconSize: snap((block.iconSize ?? 28) + ((move.clientX - start.x) + (move.clientY - start.y)) / 2, 1, 14, 48) } : {}),
-      ...(mode.includes('s') && block.type !== 'image' && !(block.type === 'social' && mode === 'se') ? block.type === 'spacer'
-        ? { spacerHeight: snap((block.spacerHeight ?? 16) + move.clientY - start.y, 1, 0, 600), height: 0 }
-        : { height: snap(start.height + move.clientY - start.y, 1, 0, 600) } : {}),
-      ...(mode.includes('n') ? (() => {
-        const top = emailBlockPadding(block)[0];
-        const total = start.space + move.clientY - start.y;
-        const padTop = snap(top + Math.min(total, 0), 1, 0, 60);
-        const remaining = Math.max(0, -total - top);
-        const padBottom = snap(previousBottom - Math.max(0, remaining - previousSlack), 1, 0, 60);
-        const height = previous?.height !== undefined
-          ? snap(previous.height - Math.min(remaining, previousSlack + previousBottom), 1, 0, 600) : undefined;
-        return { space: snap(total, 1, 0, 200), padTop, ...(previous ? { previous: { id: previous.id, padBottom, height } } : {}) };
-      })() : {}),
-    });
+    const measure = (event: PointerEvent): LiveSize => {
+      const move = { clientX: event.clientX / scale, clientY: event.clientY / scale };
+      return {
+        id: block.id,
+        ...(mode.includes('w') && !centered && !rightAligned ? { padLeft: snap(emailBlockPadding(block)[3] + move.clientX - start.x, 1, 0, 60) } : {}),
+        ...(mode.includes('e') && rightAligned ? { padRight: snap(emailBlockPadding(block)[1] - (move.clientX - start.x), 1, 0, 60) } : {}),
+        ...(widthMode ? { width: snap((start.width + (mode.includes('w') ? -1 : 1) * (move.clientX - start.x) * (centered ? 2 : 1)) / columnWidth * 100, 1, 1, 100) } : {}),
+        ...(block.type === 'social' && mode === 'se' ? { iconSize: snap((block.iconSize ?? 28) + ((move.clientX - start.x) + (move.clientY - start.y)) / 2, 1, 14, 48) } : {}),
+        ...(mode.includes('s') && block.type !== 'image' && !(block.type === 'social' && mode === 'se') ? block.type === 'spacer'
+          ? { spacerHeight: snap((block.spacerHeight ?? 16) + move.clientY - start.y, 1, 0, 600), height: 0 }
+          : { height: snap(start.height + move.clientY - start.y, 1, 0, 600) } : {}),
+        ...(mode.includes('n') ? (() => {
+          const top = emailBlockPadding(block)[0];
+          const total = start.space + move.clientY - start.y;
+          const padTop = snap(top + Math.min(total, 0), 1, 0, 60);
+          const remaining = Math.max(0, -total - top);
+          const padBottom = snap(previousBottom - Math.max(0, remaining - previousSlack), 1, 0, 60);
+          const height = previous?.height !== undefined
+            ? snap(previous.height - Math.min(remaining, previousSlack + previousBottom), 1, 0, 600) : undefined;
+          return { space: snap(total, 1, 0, 200), padTop, ...(previous ? { previous: { id: previous.id, padBottom, height } } : {}) };
+        })() : {}),
+      };
+    };
     const stop = (): void => {
       handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', stop);
     };
@@ -745,9 +768,10 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
       <aside aria-label="Email builder tools" className={`${smallView === 'tools' ? 'block' : 'hidden'} min-h-0 overflow-y-auto border-r border-cui-border bg-cui-panel p-3 md:block`}>
         {contentPalette}
       </aside>
-      <div data-canvas-scroll className={`${smallView === 'canvas' ? 'block' : 'hidden'} relative min-h-0 overflow-y-auto bg-cui-body p-2 pb-24 pt-16 md:block md:p-3 md:pb-28 md:pt-24 lg:p-4 lg:pb-28 lg:pt-24`}
+      <div ref={canvasScroll} data-canvas-scroll className={`${smallView === 'canvas' ? 'block' : 'hidden'} relative min-h-0 overflow-y-auto bg-cui-body p-2 pb-24 pt-16 md:block md:p-3 md:pb-28 md:pt-24 lg:p-4 lg:pb-28 lg:pt-24`}
         onClick={(event) => { if (event.target === event.currentTarget) { setSelectedBlock(null); setSelectedRow(null); setFixedBlock(null); } }}>
-        {preview ? <div className="mx-auto max-w-[640px]">
+        {preview ? <div className={signatureWorkspace ? 'mx-auto' : 'mx-auto max-w-[640px]'}
+          style={signatureWorkspace ? { width: mobile ? 360 : 400, maxWidth: '100%', zoom: signatureScale } : undefined}>
           {(signatureWorkspace || hasSignatureRow(design?.rows)) && !signatureFields ? <p role={signatureFieldsError ? 'alert' : 'status'} className="text-sm">{signatureFieldsError || 'Loading your signature preview...'}</p> :
           <EmailDesignPreview width={mobile ? 'mobile' : 'desktop'} hideWidthControls signatureOnly={signatureWorkspace} includeSignature={!signatureWorkspace} body={signatureWorkspace && signatureFields ? replaceSignatureFields(template.email_body, signatureFields) : renderSalesTemplate(template, 'email', {
             contact_name: 'Contact name', agent_name: 'Agent name', agency_name: 'Your agency',
@@ -777,7 +801,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
             {design.layout !== 'announcement' && design.image_url ? <button type="button" aria-label="Edit banner" className="block w-full hover:outline hover:outline-1 hover:outline-cui-primary" onClick={() => selectFixed('image')}>
               <img src={design.image_url} alt={design.image_alt} className="block h-auto w-full" /></button> : null}
           </div>
-        </div> : <div aria-label="Editable email canvas" className="mx-auto min-h-96 shadow-card"
+        </div> : <div aria-label="Editable email canvas" data-signature-canvas={signatureWorkspace ? '' : undefined} className="mx-auto min-h-96 shadow-card"
           onClick={(event) => { if (event.target === event.currentTarget) { setSelectedBlock(null); setSelectedRow(null); } }}
           onDragOverCapture={(event) => { if (event.dataTransfer.types.includes(CANVAS_DRAG_TYPE)) event.preventDefault(); }}
           onDropCapture={(event) => {
@@ -790,7 +814,7 @@ export default function TemplateCanvasEditor({ template, onChange, disabled, onU
               event.preventDefault(); event.stopPropagation(); setDragging(false); setDropTarget(null);
             }
           }}
-          style={{ width: mobile ? 360 : signatureWorkspace ? 400 : 600, maxWidth: '100%', minWidth: 340, background: design?.background_color ?? '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}>
+          style={{ width: mobile ? 360 : signatureWorkspace ? 400 : 600, maxWidth: '100%', minWidth: signatureWorkspace ? 0 : 340, zoom: signatureWorkspace ? signatureScale : undefined, background: design?.background_color ?? '#ffffff', fontFamily: 'Arial, Helvetica, sans-serif' }}>
           {rows.map((item, rowIndex) => <div key={item.id} role="group" aria-label={`Row ${rowIndex + 1}`} tabIndex={0}
             className={`relative flex ${selectedRow === item.id && !selectedBlock ? 'outline outline-2 outline-cui-primary' : ''}`}
             onFocus={(event) => { if (event.target === event.currentTarget) { setSelectedRow(item.id); setSelectedBlock(null); } }}
