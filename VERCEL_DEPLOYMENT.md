@@ -703,6 +703,8 @@ sidebar destination; legacy `/questionnaires` URLs redirect to a profile popup.
 The popup separates request creation from request history; switching views keeps
 unfinished template and recipient edits. Actions and navigation links use buttons.
 The popup offers shared starter templates and private agent copies.
+The template editor includes an Add document request action; each requested
+document can be marked required and accepts multiple files within the existing limits.
 Customizing and saving a shared template forks it rather than editing the
 original. Request-only edits do not change reusable templates. Requests snapshot
 their questions and recipient. New and replacement links expire 24 hours after agent generation,

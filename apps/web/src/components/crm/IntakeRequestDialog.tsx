@@ -186,7 +186,7 @@ export default function IntakeRequestDialog({ target, onClose, onReviewed }: {
         <fieldset disabled={busy} className="space-y-3">
           {design.questions.map((question, index) => <div key={question.id} className="space-y-3 rounded-xl border border-cui-border bg-cui-light/50 p-3 sm:p-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-sm">Question {index + 1}<input value={question.label} maxLength={300} className={input} onChange={(event) => changeQuestion(index, { label: event.target.value })} /></label>
+              <label className="text-sm">{question.type === 'file' ? 'Document' : 'Question'} {index + 1}<input value={question.label} maxLength={300} className={input} onChange={(event) => changeQuestion(index, { label: event.target.value })} /></label>
               <label className="text-sm">Answer type<select value={question.type} className={input} onChange={(event) => {
                 const next = QUESTION_TYPES.find((entry) => entry === event.target.value);
                 if (next) changeQuestion(index, { type: next, options: [], field: '' });
@@ -208,6 +208,13 @@ export default function IntakeRequestDialog({ target, onClose, onReviewed }: {
           </div>)}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={button} disabled={design.questions.length >= 50} onClick={() => setDesign({ ...design, questions: [...design.questions, { id: crypto.randomUUID(), label: '', type: 'text', required: false, options: [], field: '' }] })}>Add question</button>
+            <button type="button" className={button} disabled={design.questions.length >= 50} onClick={() => {
+              const document: ProspectQuestion = { id: crypto.randomUUID(), label: '', type: 'file', required: false, options: [], field: '' };
+              const [first] = design.questions;
+              const emptyInitial = !identity.expected && !identity.source_id && design.questions.length === 1 && first.type === 'text'
+                && !first.label && !first.required && !first.options.length && !first.field;
+              setDesign({ ...design, questions: emptyInitial ? [document] : [...design.questions, document] });
+            }}>Add document request</button>
             <button type="button" className={button} onClick={() => void act(async () => { await save(); await load(); setNotice('Your template was saved.'); })}>Save my template</button>
           </div>
         </fieldset>

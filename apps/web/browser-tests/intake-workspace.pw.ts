@@ -24,6 +24,7 @@ test('groups intake actions and preserves drafts and request operations', async 
       request: { id: templateId, expires_at: new Date(Date.now() + 86400000).toISOString() }, path: `/secure-intake/${'a'.repeat(43)}`,
     } : {} });
   });
+
   await page.goto('/browser-tests/intake-workspace-harness.html');
   const dialog = page.getByRole('dialog', { name: 'Intake requests' });
   await dialog.getByRole('button', { name: 'Sample template' }).click();
@@ -49,4 +50,41 @@ test('groups intake actions and preserves drafts and request operations', async 
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await dialog.locator('a, button').evaluateAll((elements) => elements.some((element) => element.classList.contains('underline')))).toBe(false);
+});
+
+test('new templates can request multiple documents and retain them in a generated request', async ({ page }) => {
+  const templates: Array<Record<string, unknown>> = [];
+  const requests: Array<Record<string, unknown>> = [];
+  await page.route('**/api/gmail', (route) => route.fulfill({ json: { connection: null } }));
+  await page.route('**/api/questionnaires**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: new URL(route.request().url()).searchParams.get('action') === 'templates' ? templates : [] });
+    const body = route.request().postDataJSON() as { action: string; id: string; design: Record<string, unknown> };
+    if (body.action === 'save_template') {
+      const saved = { id: body.id, owner_id: 'synthetic-agent', revision: 1, source_id: null, ...body.design };
+      templates.push(saved);
+      return route.fulfill({ json: saved });
+    }
+    requests.push(body);
+    return route.fulfill({ json: { request: { id: body.id, expires_at: new Date(Date.now() + 86400000).toISOString() }, path: `/secure-intake/${'a'.repeat(43)}` } });
+  });
+  await page.goto('/browser-tests/intake-workspace-harness.html');
+  const dialog = page.getByRole('dialog', { name: 'Intake requests' });
+  await dialog.getByRole('button', { name: 'New template' }).click();
+  await dialog.getByLabel('Template name').fill('Documents');
+  await dialog.getByRole('button', { name: 'Add document request' }).click();
+  await expect(dialog.getByLabel('Question 1')).toHaveCount(0);
+  await dialog.getByLabel('Document 1').fill('Declarations page');
+  await dialog.getByRole('checkbox', { name: 'Required' }).check();
+  await dialog.getByRole('button', { name: 'Add document request' }).click();
+  await dialog.getByLabel('Document 2').fill('Loss runs');
+  await dialog.getByRole('button', { name: 'Save my template' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Your template was saved.');
+  await dialog.getByLabel('Recipient name').fill('Sample client');
+  await dialog.getByLabel('Recipient email').fill('sample@example.invalid');
+  await dialog.getByRole('button', { name: 'Generate link' }).click();
+  await expect(dialog.getByLabel('New request link')).toBeVisible();
+  expect(requests[0].design).toMatchObject({ name: 'Documents', questions: [
+    { label: 'Declarations page', type: 'file', required: true },
+    { label: 'Loss runs', type: 'file', required: false },
+  ] });
 });
