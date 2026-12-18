@@ -45,10 +45,18 @@ export default function AvatarPicker(): JSX.Element {
         <button type="button" disabled={busy} onClick={() => file.current?.click()} className="text-sm text-cui-primary underline">Upload your own</button>
       </div>
     </div>
-    <div role="group" aria-label="Choose an avatar" className="grid grid-cols-[repeat(auto-fill,40px)] gap-2">
-      {AVATAR_PRESETS.map((id) => <button key={id} type="button" disabled={busy} aria-label={AVATAR_LABELS[id]} aria-pressed={avatar?.value === id} onClick={() => void save('preset', id)}
-        className={`rounded-full p-0.5 ${avatar?.value === id ? 'ring-2 ring-cui-primary' : 'hover:ring-2 hover:ring-cui-border'}`}><Avatar avatar={{ kind: 'preset', value: id }} size={36} /></button>)}
-    </div>
+    {[
+      { label: 'People', ids: [1,2,3,4,5,6,7,8,57,58,59,60,61,62,69,71] },
+      { label: 'Animals', ids: [9,10,11,12,13,14,15,16,17,18,25,26,27,28,29,30,31,32,33,34,35,36,73,74,75,76,77] },
+      { label: 'Anime', ids: [37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,63,64,65,66,67,68,70,72] },
+      { label: 'Fictional', ids: [19,20,21,22,23,24] },
+    ].map(({ label, ids }) => <div key={label}>
+      <p className="mb-1 text-xs font-semibold text-cui-muted">{label}</p>
+      <div role="group" aria-label={`${label} avatars`} className="grid grid-cols-[repeat(auto-fill,40px)] gap-2">
+        {ids.map((number) => AVATAR_PRESETS[number - 1]).map((id) => <button key={id} type="button" disabled={busy} aria-label={AVATAR_LABELS[id]} aria-pressed={avatar?.value === id} onClick={() => void save('preset', id)}
+          className={`rounded-full p-0.5 ${avatar?.value === id ? 'ring-2 ring-cui-primary' : 'hover:ring-2 hover:ring-cui-border'}`}><Avatar avatar={{ kind: 'preset', value: id }} size={36} /></button>)}
+      </div>
+    </div>)}
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
     {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
   </div>;

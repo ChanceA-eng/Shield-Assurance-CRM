@@ -12,6 +12,7 @@ import { databaseError, workspaceApiError, workspaceBody } from '../../../lib/wo
 import { taskRecordHref } from '../../../lib/task-links';
 import { assertAppointmentTaskAccess } from '../../../lib/appointment-lifecycle';
 import { assertTaskScope, isAssignedRecord, taskScope } from '../../../lib/task-access';
+import { hasTeamPermission } from '../../../lib/team-request-access';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const session = await getApiSession(request);
@@ -22,6 +23,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const scope = taskScope(session.teamAccess, 'tasks.view');
     if (!scope) throw new WorkspaceError('You do not have access to tasks.', 403);
     const params = request.nextUrl.searchParams;
+    if (params.get('assignees') === 'true') {
+      if (!taskScope(session.teamAccess, 'tasks.edit')) throw new WorkspaceError('You do not have access to manage tasks.', 403);
+      const canAssign = hasTeamPermission(session.teamAccess, 'tasks.assign');
+      let members = supabase.from('agency_members').select('user_id,email,team_name').eq('active', true).order('email');
+      if (!canAssign) members = members.eq('user_id', session.user.id);
+      const result = await members;
+      if (result.error) throw databaseError(result.error);
+      if (!result.data?.length) throw new WorkspaceError('No active team members are available for assignment.', 503);
+      return NextResponse.json({ members: result.data, can_assign: canAssign }, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const status = params.get('status') ?? 'all';
     const sort = params.get('sort') ?? 'due_asc';
     const countOnly = params.get('count') === 'true';
@@ -208,8 +219,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       accountId = recordScope.clientId;
     }
     const assignee = assigneeOf(body.assignee ?? null);
-    if (assignee && session.teamAccess?.mode === 'restricted' && session.teamAccess.grants['tasks.assign'] !== 'agency') {
-      throw new WorkspaceError('You need task assignment access to assign this task.', 403);
+    if (assignee && !hasTeamPermission(session.teamAccess, 'tasks.assign')) {
+      const member = await supabase.from('agency_members').select('email').eq('user_id', session.user.id).eq('active', true).maybeSingle();
+      if (member.error) throw databaseError(member.error);
+      if (typeof member.data?.email !== 'string' || assignee.toLowerCase() !== member.data.email.toLowerCase()) {
+        throw new WorkspaceError('You need task assignment access to assign another team member.', 403);
+      }
     }
     if (body.id !== undefined && !isUuid(body.id)) throw new WorkspaceError('Invalid task save id.', 400);
     const id = typeof body.id === 'string' ? body.id : randomUUID();

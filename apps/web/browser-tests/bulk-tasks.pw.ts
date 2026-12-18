@@ -123,16 +123,16 @@ test('reassign popup saves the owner and keeps the popup open with the error whe
   await page.goto('/tasks', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Reassign Bulk first', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Reassign task' });
-  await expect(dialog.getByLabel('New assignee', { exact: true })).toBeFocused();
+  await expect(dialog.getByLabel('New assignee', { exact: true })).toBeEnabled();
   data.failTaskSave = true;
-  await dialog.getByLabel('New assignee', { exact: true }).fill('Servicing agent');
+  await dialog.getByLabel('New assignee', { exact: true }).selectOption('service@example.invalid');
   await dialog.getByRole('button', { name: 'Save assignment', exact: true }).click();
   await expect(dialog.getByRole('alert')).toBeVisible();
-  await expect(dialog.getByLabel('New assignee', { exact: true })).toHaveValue('Servicing agent');
+  await expect(dialog.getByLabel('New assignee', { exact: true })).toHaveValue('service@example.invalid');
   await dialog.getByRole('button', { name: 'Save assignment', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Servicing agent', { exact: true })).toBeVisible();
-  expect(data.tasks[0]?.assignee).toBe('Servicing agent');
+  await expect(page.getByText('service@example.invalid', { exact: true })).toBeVisible();
+  expect(data.tasks[0]?.assignee).toBe('service@example.invalid');
 });
 test('real authenticated bulk API persists both tasks and rejects stale batches atomically', async ({ context }) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

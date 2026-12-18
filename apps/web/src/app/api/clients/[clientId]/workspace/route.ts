@@ -31,7 +31,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
 
   const clientQuery = await supabase
     .from('clients')
-    .select('id,full_name,phone,email,address,source,account_type,assigned_producer,csr,since_date,email_consent,sms_consent,preferred_channel,created_at,policy_effective_at,last_viewed_at,last_activity_at,intake_details')
+    .select('id,full_name,phone,email,address,source,account_type,assigned_producer,agent_user_id,csr,since_date,email_consent,sms_consent,preferred_channel,created_at,policy_effective_at,last_viewed_at,last_activity_at,intake_details')
     .eq('id', clientId)
     .maybeSingle();
 
@@ -44,6 +44,11 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
   }
 
   const client = clientQuery.data;
+  if (client.agent_user_id) {
+    const member = await supabase.from('agency_members').select('team_name,email').eq('user_id', client.agent_user_id).maybeSingle();
+    if (member.error) return NextResponse.json({ message: friendlyErrorMessage(member.error) }, { status: 500 });
+    client.assigned_producer = member.data?.team_name?.trim() || member.data?.email || 'Assigned agent unavailable';
+  }
 
   const [
     policiesRes,

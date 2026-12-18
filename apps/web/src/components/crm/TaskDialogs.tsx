@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, type FormEvent, type ReactNode } from 'react';
+import React, { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import RecordPicker from './RecordPicker';
@@ -30,6 +30,24 @@ export function TaskDialogShell({ title, description, closeLabel, busy, onClose,
 
 const fieldLabel = 'block text-xs font-semibold text-cui-muted';
 
+interface TaskAssignees {
+  members: Array<{ user_id: string; email: string; team_name: string | null }>;
+  can_assign: boolean;
+}
+
+function useTaskAssignees(): { data: TaskAssignees | null; error: string } {
+  const [data, setData] = useState<TaskAssignees | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    void workspaceFetch<TaskAssignees>('/api/tasks?assignees=true')
+      .then((result) => { if (active) setData(result); })
+      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : 'Team members could not load.'); });
+    return () => { active = false; };
+  }, []);
+  return { data, error };
+}
+
 export function TaskCreateDialog({ timeZone, ready, onClose, onCreated }: {
   timeZone: AgencyTimeZone; ready: boolean; onClose: () => void; onCreated: () => Promise<void>;
 }): JSX.Element {
@@ -42,6 +60,7 @@ export function TaskCreateDialog({ timeZone, ready, onClose, onCreated }: {
   const [requestId, setRequestId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const assignees = useTaskAssignees();
   const dirty = Boolean(subject.trim() || recordType || assignee.trim() || due || priority !== 'medium');
   const { confirmDiscard, markSaved } = useUnsavedChanges(dirty);
   const close = (): void => { if (!saving && confirmDiscard()) onClose(); };
@@ -93,9 +112,14 @@ export function TaskCreateDialog({ timeZone, ready, onClose, onCreated }: {
             </select>
           </label>
           <label className={fieldLabel}>Assignee
-            <input aria-label="Task assignee" maxLength={120} value={assignee} onChange={(event) => setAssignee(event.target.value)} placeholder="Agent name" className="crm-input mt-1" />
+            <select aria-label="Task assignee" value={assignee} disabled={!assignees.data} onChange={(event) => setAssignee(event.target.value)} className="crm-input mt-1">
+              <option value="">Unassigned</option>
+              {assignees.data?.members.map((member) => <option key={member.user_id} value={member.email}>{member.team_name ? `${member.team_name} (${member.email})` : member.email}</option>)}
+            </select>
           </label>
         </div>
+        {assignees.error ? <p role="alert" className="text-sm text-cui-danger">{assignees.error}</p> : null}
+        {recordType && assignee ? <p className="text-xs text-cui-muted">The assignee also needs access to the selected record.</p> : null}
         {recordType ? <RecordPicker type={recordType} value={recordId} onChange={setRecordId} /> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className={fieldLabel}>Due ({timeZone})
@@ -159,6 +183,7 @@ export function TaskReassignDialog({ subject, initial, onClose, onSubmit }: {
   const [name, setName] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const assignees = useTaskAssignees();
   const { confirmDiscard, markSaved } = useUnsavedChanges(name !== initial);
   const close = (): void => { if (!saving && confirmDiscard()) onClose(); };
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
@@ -176,12 +201,19 @@ export function TaskReassignDialog({ subject, initial, onClose, onSubmit }: {
       <form className="space-y-3" onSubmit={(event) => void submit(event)}>
         <p className="truncate text-sm font-semibold text-cui-text">{subject}</p>
         <label className={fieldLabel}>Assignee
-          <input aria-label="New assignee" autoFocus maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Leave blank to unassign" className="crm-input mt-1" />
+          <select aria-label="New assignee" autoFocus value={name} disabled={!assignees.data?.can_assign} onChange={(event) => setName(event.target.value)} className="crm-input mt-1">
+            <option value="">Unassigned</option>
+            {name && !assignees.data?.members.some((member) => member.email === name) ? <option value={name}>{name} (current)</option> : null}
+            {assignees.data?.members.map((member) => <option key={member.user_id} value={member.email}>{member.team_name ? `${member.team_name} (${member.email})` : member.email}</option>)}
+          </select>
         </label>
-                  {error ? <p role="alert" className="text-sm font-semibold text-cui-danger">{error}</p> : null}
+        {assignees.error ? <p role="alert" className="text-sm text-cui-danger">{assignees.error}</p> : null}
+        {assignees.data && !assignees.data.can_assign ? <p role="alert" className="text-sm text-cui-danger">Task assignment access is required to reassign tasks.</p> : null}
+        <p className="text-xs text-cui-muted">For record-linked tasks, the assignee also needs access to the record.</p>
+        {error ? <p role="alert" className="text-sm font-semibold text-cui-danger">{error}</p> : null}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={close} disabled={saving} className="crm-button">Cancel</button>
-          <button type="submit" disabled={saving} className="crm-button-primary">{saving ? 'Saving...' : 'Save assignment'}</button>
+          <button type="submit" disabled={saving || !assignees.data?.can_assign} className="crm-button-primary">{saving ? 'Saving...' : 'Save assignment'}</button>
         </div>
       </form>
     </TaskDialogShell>

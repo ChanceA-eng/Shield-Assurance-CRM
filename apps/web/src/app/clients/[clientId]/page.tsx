@@ -42,6 +42,8 @@ import { taskRecordHref } from '../../../lib/task-links';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../../context/WorkspaceNavigationContext';
 import ContactPreferenceControl from '../../../components/crm/ContactPreferenceControl';
 import IntakeRequestDialog from '../../../components/crm/IntakeRequestDialog';
+import AgentAssignment from '../../../components/crm/AgentAssignment';
+import { useStaffAccess } from '../../../context/StaffWorkspaceContext';
 
 interface Client {
   intake_details?: unknown;
@@ -374,6 +376,8 @@ function deriveRiskSignals(input: {
 }
 
 export default function ClientWorkspacePage(): JSX.Element {
+  const access = useStaffAccess();
+  const canAssignAccounts = access.mode === 'legacy' || access.grants['accounts.assign'] === 'agency';
   const { navigate } = useWorkspaceNavigation();
   const params = useParams<{ clientId: string }>();
   const searchParams = useSearchParams();
@@ -1166,10 +1170,11 @@ export default function ClientWorkspacePage(): JSX.Element {
                       <p>Phone: {contactPhone ? doNotContact ? contactPhone : <a href={`tel:${contactPhone}`} className="text-cui-primary underline-offset-2 hover:underline focus-visible:underline">{contactPhone}</a> : '--'}</p>
                       <p>Address: {client?.address || '--'}</p>
                       <p>Account type: {client.account_type || 'Not recorded'}</p>
-                      <p>Assigned agent: {client.assigned_producer || 'Unassigned'}</p>
+                      {!canAssignAccounts ? <p>Assigned agent: {client.assigned_producer || 'Unassigned'}</p> : null}
                       <p>Preferred contact: {client.preferred_channel || 'Not recorded'}</p>
                       <p>Consent recorded: Email {client.email_consent ? 'Yes' : 'No'} · SMS {client.sms_consent ? 'Yes' : 'No'}</p>
                     </div>
+                    {canAssignAccounts ? <div className="mt-4"><AgentAssignment target={{ type: 'client', id: client.id }} /></div> : null}
                     <div className="mt-3 flex flex-wrap gap-2">{tags.map((tag) => <span key={tag.id} className="rounded-lg bg-cui-light px-2 py-1 text-xs text-cui-muted">{tag.tag}</span>)}</div>
                     <div className="mt-3"><IntakeDetailsSummary value={client.intake_details} /></div>
                     </CardBody>

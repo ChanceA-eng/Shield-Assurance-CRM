@@ -44,7 +44,7 @@ export default function MarketingProfilePanel({ target }: { target: RecordTarget
     <summary className="cursor-pointer text-sm font-bold text-cui-text">Marketing profile &amp; email purpose</summary>
     {error ? <p role="alert" className="mt-2 text-sm text-cui-danger">{error}</p> : null}
     {notice ? <p role="status" className="mt-2 text-sm text-green-700">{notice}</p> : null}
-    <AgentAssignment target={target} />
+    {target.type === 'lead' ? <AgentAssignment target={target} /> : null}
     <Link href={target.type === 'client' ? `/clients/${target.id}?tab=communication` : `/leads?lead=${target.id}&tab=conversation`}
       className="mt-2 inline-block text-xs font-semibold text-cui-primary underline">Open conversation</Link>
     {profile ? <form onSubmit={(event) => { event.preventDefault(); void save(); }} className="mt-3 grid gap-3 sm:grid-cols-2">

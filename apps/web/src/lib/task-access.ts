@@ -23,11 +23,16 @@ export async function isAssignedRecord(db: SupabaseClient, actor: string, type: 
 
 export async function assertTaskScope(
   db: SupabaseClient, actor: string, scope: TaskScope,
-  task: Pick<WorkspaceTask, 'created_by_user_id' | 'related_type' | 'related_id' | 'account_id'>,
+  task: Pick<WorkspaceTask, 'created_by_user_id' | 'related_type' | 'related_id' | 'account_id' | 'assignee'>,
 ): Promise<void> {
   if (scope === 'agency') return;
   if (scope === 'self' && task.created_by_user_id === actor && !task.related_id && !task.account_id) return;
   if (scope === 'assigned' && task.created_by_user_id === actor && !task.related_id && !task.account_id) return;
+  if (!task.related_id && !task.account_id && task.assignee) {
+    const result = await db.rpc('task_is_personal_assignee', { p_actor: actor, p_assignee: task.assignee });
+    if (result.error) throw databaseError(result.error);
+    if (result.data === true) return;
+  }
   if (scope === 'self') throw new WorkspaceError('This task is outside your access.', 403);
   if ((task.related_type && task.related_id && await isAssignedRecord(db, actor, task.related_type, task.related_id))
     || (task.account_id && await isAssignedRecord(db, actor, 'client', task.account_id))) return;

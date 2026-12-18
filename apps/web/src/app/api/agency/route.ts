@@ -76,7 +76,6 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ ok: true });
     }
     if (request.method === 'PATCH' && body.action === 'assign') {
-      if (!agencyEnabled()) throw new WorkspaceError('Per-agent record assignment is not enabled.', 503);
       const type = body.record_type;
       if ((type !== 'client' && type !== 'lead') || !isUuid(body.record_id) || (body.user_id !== null && !isUuid(body.user_id))) throw new WorkspaceError('Choose valid record and agent IDs.', 400);
       requireTeamPermission(session.teamAccess, type === 'client' ? 'accounts.assign' : 'leads.assign');

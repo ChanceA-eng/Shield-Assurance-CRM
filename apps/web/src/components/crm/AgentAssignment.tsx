@@ -6,7 +6,7 @@ import { workspaceFetch } from '../../lib/workspace-fetch';
 type Slot = 'producer' | 'csr';
 interface Team {
   can_assign: boolean;
-  members: Array<{ user_id: string; email: string; active: boolean }>;
+  members: Array<{ user_id: string; email: string; team_name: string | null; active: boolean }>;
   agent_user_id?: string | null;
   csr_user_id?: string | null;
 }
@@ -19,7 +19,10 @@ export default function AgentAssignment({ target }: { target: RecordTarget }): J
   useEffect(() => {
     let active = true;
     void workspaceFetch<Team | null>(`/api/agency/assignment?record_type=${target.type}&record_id=${target.id}`)
-      .then((data) => { if (active && data) { setTeam(data); setAssigned({ producer: data.agent_user_id ?? '', csr: data.csr_user_id ?? '' }); } })
+      .then((data) => { if (active) {
+        if (data) { setTeam(data); setAssigned({ producer: data.agent_user_id ?? '', csr: data.csr_user_id ?? '' }); }
+        else setError('Assignment is unavailable. Try again or contact an administrator.');
+      } })
       .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : 'Assignment unavailable.'); });
     return () => { active = false; };
   }, [target.id, target.type]);
@@ -35,9 +38,9 @@ export default function AgentAssignment({ target }: { target: RecordTarget }): J
   const select = (slot: Slot, label: string): JSX.Element => <label className="block text-xs font-semibold text-cui-muted">{label}
     <select value={assigned[slot]} disabled={busy || !team.can_assign} className="ml-2 rounded border border-cui-border p-1.5 text-sm"
       onChange={(event) => change(slot, event.target.value)}>
-      <option value="">{slot === 'producer' ? 'Unassigned / legacy text retained' : 'No CSR'}</option>
+      <option value="">{slot === 'producer' ? 'Unassigned' : 'No CSR'}</option>
       {team.members.filter((member) => member.active || member.user_id === assigned[slot]).map((member) =>
-        <option key={member.user_id} value={member.user_id}>{member.email}{member.active ? '' : ' (inactive)'}</option>)}
+        <option key={member.user_id} value={member.user_id}>{member.team_name ? `${member.team_name} (${member.email})` : member.email}{member.active ? '' : ' (inactive)'}</option>)}
     </select>
   </label>;
   return <div className="space-y-2">

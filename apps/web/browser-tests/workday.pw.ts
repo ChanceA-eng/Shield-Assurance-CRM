@@ -29,10 +29,10 @@ test('legacy Workday opens Tasks with one copy of each task, assignment and comp
   await expect(page.getByText(task.subject, { exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: `Reassign ${task.subject}`, exact: true }).click();
   const reassign = page.getByRole('dialog', { name: 'Reassign task' });
-  await reassign.getByLabel('New assignee', { exact: true }).fill('Alex Producer');
+  await reassign.getByLabel('New assignee', { exact: true }).selectOption('alex@example.invalid');
   await reassign.getByRole('button', { name: 'Save assignment', exact: true }).click();
   await expect(reassign).toHaveCount(0);
-  await expect(page.getByText('Alex Producer', { exact: true })).toBeVisible();
+  await expect(page.getByText('alex@example.invalid', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: `Complete ${task.subject}`, exact: true }).click();
   await expect(page.getByText(task.subject, { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /^Completed \(/ }).click();
@@ -52,12 +52,12 @@ test('New task popup uses named record selection, ignores Enter in record search
   await dialog.getByLabel('Search related record', { exact: true }).press('Enter');
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Related record', { exact: true }).selectOption(leadId);
-  await dialog.getByLabel('Task assignee', { exact: true }).fill('Alex Producer');
-  await dialog.getByLabel('Task assignee', { exact: true }).press('Enter');
+  await dialog.getByLabel('Task assignee', { exact: true }).selectOption('alex@example.invalid');
+  await dialog.getByRole('button', { name: 'Create task', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Leo Example: Collect the second truck VIN', exact: true })).toBeVisible();
   expect(data.tasks.filter((task) => task.subject.includes('second truck VIN'))).toHaveLength(1);
-  expect(data.tasks.find((task) => task.subject.includes('second truck VIN'))).toMatchObject({ related_type: 'lead', related_id: leadId, assignee: 'Alex Producer' });
+  expect(data.tasks.find((task) => task.subject.includes('second truck VIN'))).toMatchObject({ related_type: 'lead', related_id: leadId, assignee: 'alex@example.invalid' });
   await page.getByRole('button', { name: 'New task', exact: true }).click();
   await page.getByRole('dialog', { name: 'New task' }).getByLabel('Task action', { exact: true }).fill('Unsaved draft');
   page.once('dialog', (prompt) => void prompt.dismiss());

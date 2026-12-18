@@ -82,11 +82,11 @@ test('automated message actions use ordinary Tasks assignment and snooze without
   await page.goto('/tasks');
   await expect(page.getByText('Message', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: `Reassign ${task.subject}`, exact: true }).click();
-  await page.getByLabel('New assignee', { exact: true }).fill('Servicing agent');
+  await page.getByLabel('New assignee', { exact: true }).selectOption('service@example.invalid');
   await page.getByRole('button', { name: 'Save assignment', exact: true }).click();
-  await expect(page.getByText('Servicing agent', { exact: true })).toBeVisible();
+  await expect(page.getByText('service@example.invalid', { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText('Servicing agent', { exact: true })).toBeVisible();
+  await expect(page.getByText('service@example.invalid', { exact: true })).toBeVisible();
   await page.getByLabel(`Snooze ${task.subject}`, { exact: true }).selectOption('custom');
   await page.getByLabel('Snooze until (agency time)').fill('2099-12-10T10:30');
   await page.getByRole('button', { name: 'Save snooze', exact: true }).click();

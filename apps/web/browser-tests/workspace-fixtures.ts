@@ -312,6 +312,10 @@ export class WorkspaceData {
     }
     if (url.pathname === '/api/tasks') {
       if (method === 'GET') {
+        if (url.searchParams.get('assignees') === 'true') return { json: { can_assign: true, members: [
+          { user_id: 'cf98e001-b31a-4fbc-9eba-31ac9215d439', email: 'alex@example.invalid', team_name: 'Alex Producer' },
+          { user_id: 'cf98e001-b31a-4fbc-9eba-31ac9215d440', email: 'service@example.invalid', team_name: 'Servicing agent' },
+        ] } };
         const rows = this.taskRows(url);
         const offset = Number(url.searchParams.get('offset') ?? '0');
         return { json: url.searchParams.get('count') === 'true' ? { count: rows.length } : rows.slice(offset, offset + Number(url.searchParams.get('limit') ?? '20')) };

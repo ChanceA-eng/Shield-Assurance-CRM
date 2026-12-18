@@ -123,6 +123,15 @@ const ARTS: Record<string, Art> = {
   'preset-66': { bg: '#ece2f4', art: <Anime skin="#e4bc9e" hair="#2f2934" outfit="#76688d" eye="#665174" style="short" accessory={<path d="M40 17l3-3 3 3-3 3z" fill="#f3d37d" />} /> },
   'preset-67': { bg: '#f7e9d8', art: <AnimeMan skin="#a46c4c" hair="#312724" outfit="#a57355" eye="#70513e" style="wavy" beard="short" /> },
   'preset-68': { bg: '#dbeaf2', art: <Anime skin="#754d3b" hair="#252127" outfit="#59878b" eye="#5b4840" style="twin" accessory={<><circle cx="17" cy="17" r="2.5" fill="#f1c880" /><circle cx="47" cy="17" r="2.5" fill="#f1c880" /></>} /> },
+  'preset-69': { bg: '#e5d7c3', art: <Person skin="#553629" top="#345e73" hairFront={<path d="M19 27Q16 15 23 14Q27 10 32 13Q38 9 42 14Q48 16 45 27Q37 22 32 24Q25 21 19 27Z" fill="#211915" />} extra={<path d="M21 36Q21 45 32 47Q43 45 43 36Q40 42 32 42Q24 42 21 36Z" fill="#211915" />} /> },
+  'preset-70': { bg: '#d7e8e4', art: <AnimeMan skin="#59392d" hair="#1d1919" outfit="#426e5c" eye="#563d32" style="curly" beard="short" /> },
+  'preset-71': { bg: '#f5e1e9', art: <Person skin="#603d2e" top="#a15370" hairBack={<><circle cx="20" cy="19" r="9" fill="#211a1b" /><circle cx="44" cy="19" r="9" fill="#211a1b" /></>} hairFront={<path d="M19 27Q16 14 32 14T45 27Q38 22 32 24Q25 21 19 27Z" fill="#211a1b" />} extra={<><circle cx="19" cy="36" r="2" fill="#e2bb67" /><circle cx="45" cy="36" r="2" fill="#e2bb67" /></>} /> },
+  'preset-72': { bg: '#f3e3ce', art: <Anime skin="#674333" hair="#211b1b" outfit="#b67854" eye="#684735" style="long" accessory={<path d="M17 19Q32 11 47 19" fill="none" stroke="#dfbd77" strokeWidth="2" />} /> },
+  'preset-73': { bg: '#f6dfd0', art: <><path d="M14 24L15 9L25 19M50 24L49 9L39 19" fill="#d59768" /><ellipse cx="32" cy="34" rx="19" ry="18" fill="#efbc87" /><path d="M27 18l5 8 5-8" stroke="#c98152" strokeWidth="2" fill="none" />{eyes(32, 7, '#456b4b', 2.4)}<path d="M29 38h6l-3 3z" fill="#c77776" /><path d="M32 41q-4 4-8 1M32 41q4 4 8 1M11 38h10M43 38h10" stroke="#805849" fill="none" /></> },
+  'preset-74': { bg: '#e2e8f6', art: <><ellipse cx="24" cy="15" rx="5" ry="14" fill="#bba9a4" /><ellipse cx="40" cy="15" rx="5" ry="14" fill="#bba9a4" /><ellipse cx="24" cy="15" rx="2" ry="10" fill="#eac4ca" /><ellipse cx="40" cy="15" rx="2" ry="10" fill="#eac4ca" /><circle cx="32" cy="38" r="17" fill="#d9c9c1" />{eyes(35, 6, '#443638', 2.1)}<path d="M29 41h6l-3 3z" fill="#d48b96" /><path d="M32 44q-3 3-6 0M32 44q3 3 6 0" fill="none" stroke="#876963" /></> },
+  'preset-75': { bg: '#dcecdf', art: <><path d="M11 24L13 7L26 20M53 24L51 7L38 20" fill="#c67441" /><path d="M14 29Q15 18 32 18T50 29Q49 46 32 53Q15 46 14 29Z" fill="#e69a5e" /><path d="M17 36Q24 39 32 34Q40 39 47 36Q44 48 32 52Q20 48 17 36Z" fill="#fff2df" />{eyes(31, 7, '#3c332c', 2)}<ellipse cx="32" cy="40" rx="3" ry="2" fill="#47342f" /></> },
+  'preset-76': { bg: '#e8e4d7', art: <><path d="M14 24L16 8L24 19M50 24L48 8L40 19" fill="#bd946d" /><path d="M16 9l-2-6M48 9l2-6" stroke="#493c32" strokeWidth="2" /><path d="M14 30Q15 18 32 18T50 30L48 43Q43 52 32 53Q21 52 16 43Z" fill="#d8b589" /><path d="M18 37Q24 41 32 36Q40 41 46 37Q44 48 32 51Q20 48 18 37Z" fill="#f7ead5" />{eyes(31, 7, '#796b42', 2)}<path d="M29 39h6l-3 3z" fill="#805d50" /><path d="M16 39l-6-2M48 39l6-2" stroke="#876c59" fill="none" /></> },
+  'preset-77': { bg: '#dce7f1', art: <><path d="M16 20Q7 19 10 39Q13 45 19 38M48 20Q57 19 54 39Q51 45 45 38" fill="#87624c" /><ellipse cx="32" cy="34" rx="18" ry="19" fill="#cba47c" /><ellipse cx="32" cy="40" rx="9" ry="7" fill="#f5e5ce" />{eyes(31, 7, '#362c27', 2)}<ellipse cx="32" cy="38" rx="3.5" ry="2.5" fill="#49352d" /><path d="M32 40v3q-3 3-6 0M32 43q3 3 6 0" stroke="#725344" fill="none" /></> },
 };
 
 export const AVATAR_LABELS: Record<string, string> = {
@@ -144,6 +153,8 @@ export const AVATAR_LABELS: Record<string, string> = {
   'preset-60': 'Person with short hair and glasses', 'preset-61': 'Person with braids', 'preset-62': 'Person with earrings',
   'preset-63': 'Anime curly-haired student', 'preset-64': 'Anime long-haired artist', 'preset-65': 'Anime short-haired traveler',
   'preset-66': 'Anime short-haired friend', 'preset-67': 'Anime bearded traveler', 'preset-68': 'Anime twin-tailed explorer',
+  'preset-69': 'Black man with beard', 'preset-70': 'Black anime man', 'preset-71': 'Black woman with puffs', 'preset-72': 'Black anime woman',
+  'preset-73': 'Orange tabby cat', 'preset-74': 'Brown rabbit', 'preset-75': 'Red fox', 'preset-76': 'Lynx', 'preset-77': 'Brown puppy',
 };
 
 function Preset({ id }: { id: string }): JSX.Element {

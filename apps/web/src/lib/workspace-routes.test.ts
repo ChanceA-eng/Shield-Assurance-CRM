@@ -10,6 +10,7 @@ import { GET as getTasks, POST as addTask, PATCH as changeTask } from '../app/ap
 import { GET as getLead } from '../app/api/leads/[id]/route';
 import { POST as submitLead, GET as getLeads } from '../app/api/leads/route';
 import { PATCH as updateAgency } from '../app/api/agency/route';
+import { GET as getAssignment } from '../app/api/agency/assignment/route';
 import { POST as claimRecord } from '../app/api/agency/claim/route';
 import { GET as getBriefing } from '../app/api/briefing/route';
 import { GET as getRecent } from '../app/api/recent/route';
@@ -105,11 +106,50 @@ describe('Workspace route contracts', () => {
 
   it.each(['self', 'agency'])('requires assignment permission for a named assignee at %s task scope', async (scope) => {
     vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'tasks.edit': scope } } });
+    respond = () => json({ email: 'self@example.test' });
     const response = await addTask(request('/api/tasks', 'POST', { subject: 'Follow up', assignee: 'Another member' }));
     expect(response.status).toBe(403);
-    expect(calls).toHaveLength(0);
+    expect(calls).toHaveLength(1);
   });
 
+  it('lets a member assign a new task to themselves without team assignment access', async () => {
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'tasks.edit': 'self' } } });
+    respond = (url, _method, body) => url.pathname.endsWith('/agency_members')
+      ? json({ email: 'self@example.test' }) : json({ ...body }, 201);
+    const response = await addTask(request('/api/tasks', 'POST', { subject: 'Follow up', assignee: 'self@example.test' }));
+    expect(response.status).toBe(201);
+    expect(calls.at(-1)?.body).toMatchObject({ assignee: 'self@example.test' });
+  });
+
+  it('restricts the task assignment directory to self without assignment permission', async () => {
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'tasks.view': 'self', 'tasks.edit': 'self' } } });
+    respond = () => json([{ user_id: user.id, email: 'self@example.test', team_name: 'Self' }]);
+    const response = await getTasks(request('/api/tasks?assignees=true'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ can_assign: false });
+    expect(calls[0].url.searchParams.get('user_id')).toBe(`eq.${user.id}`);
+  });
+
+  it('lists active members for an authorized task assigner', async () => {
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'tasks.view': 'agency', 'tasks.edit': 'agency', 'tasks.assign': 'agency' } } });
+    respond = () => json([{ user_id: user.id, email: 'self@example.test', team_name: 'Self' }]);
+    const response = await getTasks(request('/api/tasks?assignees=true'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ can_assign: true });
+    expect(calls[0].url.searchParams.get('active')).toBe('eq.true');
+    expect(calls[0].url.searchParams.has('user_id')).toBe(false);
+  });
+
+  it.each([true, false])('allows personal task edits only when the assignee matches: %s', async (matches) => {
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'tasks.edit': 'self' } } });
+    respond = (url, method, body) => url.pathname.endsWith('/rpc/task_is_personal_assignee')
+      ? json(matches)
+      : method === 'PATCH' ? json({ id: itemId, ...body })
+        : json({ id: itemId, created_by_user_id: leadId, assignee: 'self@example.test', related_type: null, related_id: null, account_id: null });
+    const response = await changeTask(request('/api/tasks', 'PATCH', { id: itemId, status: 'completed' }));
+    expect(response.status).toBe(matches ? 200 : 403);
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(matches);
+  });
   it('allows a named assignee with explicit task-assignment permission', async () => {
     vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: {
       'tasks.edit': 'agency', 'tasks.assign': 'agency',
@@ -381,8 +421,8 @@ describe('Workspace route contracts', () => {
     expect((await getLeads(request('/api/leads?owner=me'))).status).toBe(400);
   });
 
-  it('assigns the CSR slot separately from the producer slot', async () => {
-    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'true');
+  it('assigns CSR and producer independently of the sender-profile feature flag', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false');
     vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'legacy' } });
     respond = (url) => url.pathname.includes('/rpc/') ? json(null) : json({ user_id: itemId, email: 'a@example.com', role: 'owner', active: true });
     const assign = (slot?: string) => updateAgency(request('/api/agency', 'PATCH', {
@@ -393,6 +433,23 @@ describe('Workspace route contracts', () => {
     expect((await assign()).status).toBe(200);
     expect(calls.at(-1)?.url.pathname).toMatch(/assign_agency_agent$/);
     expect((await assign('owner')).status).toBe(400);
+  });
+
+  it('loads account assignment when the unrelated sender flag is disabled and enforces assignment permission', async () => {
+    vi.stubEnv('CRM_MULTI_AGENT_ENABLED', 'false');
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'accounts.assign': 'agency' } } });
+    let clientReads = 0;
+    respond = (url) => {
+      if (url.pathname.endsWith('/agency_members')) return json([{ user_id: itemId, email: 'a@example.com', team_name: 'Agent', active: true }]);
+      if (url.pathname.endsWith('/clients')) return json(++clientReads === 1 ? { id: leadId, full_name: 'Account' } : { agent_user_id: itemId, csr_user_id: null });
+      return json(null);
+    };
+    const path = `/api/agency/assignment?record_type=client&record_id=${leadId}`;
+    const response = await getAssignment(request(path));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ can_assign: true, agent_user_id: itemId });
+    vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: {} } });
+    expect((await getAssignment(request(path))).status).toBe(403);
   });
 
   it('claims an unassigned record once and reports a lost race clearly', async () => {
