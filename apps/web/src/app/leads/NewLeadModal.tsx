@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import type { Route } from 'next';
 import Link from 'next/link';
 import CommercialScript from './scripts/CommercialScript';
@@ -8,13 +9,15 @@ import PersonalScript from './scripts/PersonalScript';
 import VehicleDetailsFields from '../../components/crm/VehicleDetailsFields';
 import ApplicantDetailsFields from '../../components/crm/ApplicantDetailsFields';
 import DriverIntakeFields from '../../components/crm/DriverIntakeFields';
+import IntakeAddressField from '../../components/crm/IntakeAddressField';
+import ResearchSearchSelect from '../../components/crm/ResearchSearchSelect';
 import { EMPTY_APPLICANT, EMPTY_DRIVER, type ApplicantDetails } from '../../lib/applicant-details';
 import { preventImplicitIntakeSubmit } from '../../lib/intake-keyboard';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import {
   CARRIERS, COMMERCIAL_COVERAGES, COMMERCIAL_VEHICLE_TYPES, CONSTRUCTION_TYPES, CONTACT_METHODS, CONTACT_TITLES,
   ENTITY_TYPES, INDUSTRY_GROUPS, LEAD_SOURCES, OWNERSHIP, PERSONAL_COVERAGES, PRIOR_LIMITS, PROPERTY_USES, ROOF_TYPES,
-  UMBRELLA_LIMITS, US_STATES, VEHICLE_USES, phoneDigits,
+  UMBRELLA_LIMITS, US_STATES, VEHICLE_USES, formatIntakePhone, phoneDigits,
   type DriverInput, type ExistingRecord, type IntakeKind, type PropertyInput, type VehicleInput,
 } from '../../lib/agent-lead-intake';
 
@@ -116,6 +119,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [properties, setProperties] = useState<PropertyInput[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
+  const [followUpDays, setFollowUpDays] = useState('');
   const [showScript, setShowScript] = useState(false);
   const [matches, setMatches] = useState<ExistingRecord[]>([]);
   const [duplicateBlocked, setDuplicateBlocked] = useState(false);
@@ -123,9 +127,11 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [error, setError] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [destination, setDestination] = useState<'lead' | 'account'>('lead');
+  const formScroll = useRef<HTMLDivElement>(null);
 
   const fullName = `${contact.first_name} ${contact.last_name}`.trim();
-  const homeAddress = [contact.street, [contact.city, [contact.state, contact.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+  const homeAddress = contact.street || contact.city || contact.zip
+    ? [contact.street, [contact.city, [contact.state, contact.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ') : '';
   const group = business.industry_group ? INDUSTRY_GROUPS[business.industry_group] : undefined;
   const renewalDays = daysUntil(current.expiration);
 
@@ -134,6 +140,8 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
 
   // Smart prefill: look for an existing lead/account as soon as a usable email or phone is entered.
   useEffect(() => {
+    setDuplicateBlocked(false);
+    setMatches([]);
     const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()) ? contact.email.trim() : '';
     const phone = phoneDigits(contact.phone).length === 10 ? contact.phone : '';
     if (!email && !phone) {
@@ -162,16 +170,18 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
 
   const applyPersonalDefaults = useCallback((selected: string[]): void => {
     if (selected.includes('auto')) {
+      if (fullName) {
       setDrivers((prev) => (prev.length ? prev : [{ ...EMPTY_DRIVER, name: fullName, dob: details.dob, relationship: 'Self',
         license_state: contact.state, address: homeAddress, previous_addresses: [] }]));
+      }
       setVehicles((prev) => (prev.length ? prev : [{ ...EMPTY_VEHICLE }]));
     }
-    if (selected.some((value) => PROPERTY_COVERAGES.has(value))) {
+    if (contact.street.trim() && selected.some((value) => PROPERTY_COVERAGES.has(value))) {
       setProperties((prev) => (prev.length ? prev : [{
         address: homeAddress, use: selected.includes('landlord') ? 'Rental' : 'Primary home', year_built: '', roof: '', construction: '', has_pool: '', dog_breed: '',
       }]));
     }
-  }, [contact.state, fullName, homeAddress, details.dob]);
+  }, [contact.state, contact.street, fullName, homeAddress, details.dob]);
 
   function toggleCoverage(value: string): void {
     const next = coverages.includes(value) ? coverages.filter((item) => item !== value) : [...coverages, value];
@@ -212,7 +222,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
       first_name: prev.first_name || first || '',
       last_name: prev.last_name || rest.join(' '),
       email: prev.email || record.email || '',
-      phone: prev.phone || record.phone || '',
+      phone: formatIntakePhone(prev.phone || record.phone || ''),
       street: prev.street || record.address || '',
       state: record.state && (US_STATES as readonly string[]).includes(record.state) ? record.state : prev.state,
       zip: prev.zip || record.zip || '',
@@ -225,13 +235,14 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   }
 
   const payload = useMemo(() => {
-    const base = { kind, source, contact, coverages, current, vehicles, notes, additional_details: details };
+    const enteredVehicles = vehicles.filter((vehicle) => Object.values(vehicle).some((value) => value.trim()));
+    const base = { kind, source, contact, coverages, current, vehicles: enteredVehicles, notes, additional_details: details };
     return kind === 'personal'
       ? { ...base, ...personal, dob: details.dob, marital_status: details.marital_status, occupation: details.occupation, drivers, properties }
       : { ...base, business, industry_answers: Object.fromEntries(Object.entries(answers).filter(([, value]) => value)) };
   }, [answers, business, contact, coverages, current, details, drivers, kind, notes, personal, properties, source, vehicles]);
-  const initialPayload = useRef(JSON.stringify(payload));
-  const { markSaved, confirmDiscard } = useUnsavedChanges(JSON.stringify(payload) !== initialPayload.current);
+  const initialPayload = useRef(JSON.stringify({ payload, followUpDays }));
+  const { markSaved, confirmDiscard } = useUnsavedChanges(JSON.stringify({ payload, followUpDays }) !== initialPayload.current);
 
   async function submit(allowDuplicate: boolean, target: 'lead' | 'account' = destination): Promise<void> {
     if (isSaving) return;
@@ -242,12 +253,13 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
       const res = await fetch('/api/leads/intake', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intake: payload, allow_duplicate: allowDuplicate, destination: target }),
+        body: JSON.stringify({ intake: payload, allow_duplicate: allowDuplicate, destination: target, follow_up_days: followUpDays ? Number(followUpDays) : null }),
       });
       const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string; warning?: string; matches?: ExistingRecord[] };
       if (res.status === 409 && body.matches) {
         setMatches(body.matches);
         setDuplicateBlocked(true);
+        formScroll.current?.scrollTo({ top: 0 });
         return;
       }
       if (!res.ok || !body.id) {
@@ -265,14 +277,18 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   }
 
   return (
-    <div className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-8">
-      <div role="dialog" aria-modal="true" aria-labelledby="new-lead-title" className="w-full max-w-6xl rounded border border-cui-border bg-white shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-cui-border/60 px-5 py-3">
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !isSaving && confirmDiscard()) onClose(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-[90] bg-black/40" />
+      <Dialog.Content onPointerDownOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => { if (document.activeElement?.getAttribute('aria-expanded') === 'true') event.preventDefault(); }}
+        className="fixed left-1/2 top-1/2 z-[90] flex max-h-[95dvh] w-[calc(100%_-_1.5rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-cui-border bg-white shadow-xl">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-cui-border/60 px-5 py-3">
           <div>
-            <h2 id="new-lead-title" className="text-lg font-bold text-cui-text">New Lead</h2>
-            <p className="text-xs text-cui-muted">Capture what you learn on the call. Vehicles, drivers and properties become profile assets automatically.</p>
+            <Dialog.Title className="text-lg font-bold text-cui-text">New Lead</Dialog.Title>
+            <Dialog.Description className="sr-only">Capture a new lead or account.</Dialog.Description>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded border border-cui-border p-0.5" role="tablist" aria-label="Line of business">
               {(['personal', 'commercial'] as const).map((value) => (
                 <button key={value} type="button" role="tab" aria-selected={kind === value} onClick={() => chooseKind(value)}
@@ -288,8 +304,15 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
           </div>
         </div>
 
-        <form onKeyDown={preventImplicitIntakeSubmit} onSubmit={(event) => event.preventDefault()} className={`grid gap-0 ${showScript ? 'lg:grid-cols-[1fr_340px]' : ''}`}>
-          <div className="space-y-4 p-5">
+        <form onKeyDown={preventImplicitIntakeSubmit} onSubmit={(event) => event.preventDefault()} className="flex min-h-0 flex-1 flex-col">
+          <div className={`flex min-h-0 flex-1 ${showScript ? 'flex-col lg:flex-row-reverse' : ''}`}>
+          {showScript ? (
+            <aside className="max-h-36 shrink-0 overflow-y-auto border-b border-cui-border/60 bg-cui-light p-4 lg:max-h-none lg:w-[340px] lg:border-b-0 lg:border-l">
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-cui-muted">Live call script</h3>
+              {kind === 'commercial' ? <CommercialScript onChange={ignoreScript} /> : <PersonalScript onChange={ignoreScript} />}
+            </aside>
+          ) : null}
+          <div ref={formScroll} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
             {lookupError ? <p role="alert" className="text-sm text-cui-danger">{lookupError}</p> : null}
             {matches.length ? (
               <div className={`rounded border px-3 py-2 text-sm ${duplicateBlocked ? 'border-cui-danger/50 bg-rose-50' : 'border-amber-300 bg-amber-50'}`} role="status">
@@ -319,14 +342,16 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
             {kind === 'commercial' ? (
               <Section title="Business">
                 <TextField label="Business legal name" value={business.legal_name} onChange={(value) => setBusinessField('legal_name', value)} required />
-                <TextField label="DBA (if different)" value={business.dba} onChange={(value) => setBusinessField('dba', value)} />
-                <SelectField label="Industry" value={business.industry_group} onChange={chooseIndustry} required
+                <ResearchSearchSelect label="Industry" value={business.industry_group} onChange={chooseIndustry} required placeholder="Search industry"
                   options={Object.entries(INDUSTRY_GROUPS).map(([value, item]) => ({ value, label: item.label }))} />
                 <TextField label="Business type" value={business.business_type} onChange={chooseBusinessType} required list="business-types"
                   placeholder={group?.businessTypes[0]?.label ?? 'e.g. Roofing contractor'} />
                 <datalist id="business-types">
                   {group?.businessTypes.map((type) => <option key={type.label} value={type.label} />)}
                 </datalist>
+                <details className="sm:col-span-2"><summary className="cursor-pointer text-xs font-semibold text-cui-primary">More business details</summary>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <TextField label="DBA (if different)" value={business.dba} onChange={(value) => setBusinessField('dba', value)} />
                 <TextField label="What the business does" value={business.description} onChange={(value) => setBusinessField('description', value)} wide />
                 <TextField label="NAICS (auto-filled)" value={business.naics} onChange={(value) => setBusinessField('naics', value.replace(/\D/g, '').slice(0, 6))} />
                 <SelectField label="Entity type" value={business.entity_type} onChange={(value) => setBusinessField('entity_type', value)} options={ENTITY_TYPES} />
@@ -336,35 +361,58 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                 <TextField label="Annual revenue ($)" value={business.annual_revenue} onChange={(value) => setBusinessField('annual_revenue', value)} />
                 <TextField label="Annual payroll ($)" value={business.annual_payroll} onChange={(value) => setBusinessField('annual_payroll', value)} />
                 <TextField label="Website" value={business.website} onChange={(value) => setBusinessField('website', value)} />
+                </div></details>
               </Section>
             ) : null}
 
-            <Section title={kind === 'commercial' ? 'Primary contact' : 'Applicant'}>
+            <Section title={kind === 'commercial' ? 'Primary contact' : 'Required call info'}>
               <TextField label="First name" value={contact.first_name} onChange={(value) => setContactField('first_name', value)} required />
               <TextField label="Last name" value={contact.last_name} onChange={(value) => setContactField('last_name', value)} required />
               {kind === 'commercial' ? (
                 <SelectField label="Title" value={contact.title} onChange={(value) => setContactField('title', value)} options={CONTACT_TITLES} />
               ) : null}
-              <TextField label="Phone" type="tel" value={contact.phone} onChange={(value) => setContactField('phone', value)} required />
+              <label className={labelCls}>Phone <span className="text-cui-danger">*</span>
+                <input type="tel" inputMode="tel" autoComplete="tel" className={input} value={contact.phone} required
+                  pattern="\(\d{3}\) \d{3}-\d{4}" title="Enter a 10-digit phone number."
+                  placeholder="(520) 555-0199" onChange={(event) => {
+                    const target = event.currentTarget, raw = target.value, cursor = target.selectionStart ?? raw.length;
+                    const before = raw.slice(0, cursor).replace(/\D/g, '').length;
+                    const formatted = formatIntakePhone(raw);
+                    setContactField('phone', formatted);
+                    if (cursor < raw.length) requestAnimationFrame(() => {
+                      let position = 0, digits = 0;
+                      while (position < formatted.length && digits < before) {
+                        if (/\d/.test(formatted[position])) digits += 1;
+                        position += 1;
+                      }
+                      if (document.activeElement === target) target.setSelectionRange(position, position);
+                    });
+                  }} />
+                {contact.phone && phoneDigits(contact.phone).length !== 10 ? <span className="mt-1 block text-cui-danger">Enter a 10-digit phone number.</span> : null}
+              </label>
               <TextField label="Email" type="email" value={contact.email} onChange={(value) => setContactField('email', value)} />
               <SelectField label="Preferred contact" value={contact.preferred_contact} onChange={(value) => setContactField('preferred_contact', value)} options={CONTACT_METHODS} />
               <SelectField label="Lead source" value={source} onChange={setSource} options={LEAD_SOURCES} required />
-              <TextField label={kind === 'commercial' ? 'Business street address' : 'Home street address'} value={contact.street} onChange={(value) => setContactField('street', value)} wide />
-              <TextField label="City" value={contact.city} onChange={(value) => setContactField('city', value)} />
-              <div className="grid grid-cols-2 gap-3">
-                <SelectField label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={US_STATES} />
-                <TextField label="ZIP" value={contact.zip} onChange={(value) => setContactField('zip', value.replace(/[^\d-]/g, '').slice(0, 10))} />
-              </div>
+              <details className="sm:col-span-2"><summary className="cursor-pointer text-xs font-semibold text-cui-primary">Address (optional)</summary>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <IntakeAddressField label={kind === 'commercial' ? 'Business street address' : 'Home street address'} value={contact.street}
+                    onChange={(value) => setContactField('street', value)} onSelect={(address) => setContact((prev) => ({ ...prev, ...address }))} />
+                  <TextField label="City" value={contact.city} onChange={(value) => setContactField('city', value)} />
+                  <div className="grid grid-cols-2 gap-3">
+                    <SelectField label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={US_STATES} />
+                    <TextField label="ZIP" value={contact.zip} onChange={(value) => setContactField('zip', value.replace(/[^\d-]/g, '').slice(0, 10))} />
+                  </div>
+                </div>
+              </details>
             </Section>
 
-            <Section title="Additional applicant information (optional)">
-              <div className="sm:col-span-2"><ApplicantDetailsFields value={details} onChange={setDetails} disabled={isSaving} personal={kind === 'personal'} /></div>
-            </Section>
+            <details className="rounded border border-cui-border/70">
+              <summary className="cursor-pointer bg-cui-light px-3 py-2 text-xs font-bold uppercase tracking-wide text-cui-text">Additional applicant information (optional)</summary>
+              <div className="p-3"><ApplicantDetailsFields value={details} onChange={setDetails} disabled={isSaving} personal={kind === 'personal'} searchable /></div>
+            </details>
 
             <Section title="Coverage & current insurance">
-              <p className="text-xs text-cui-muted sm:col-span-2">
-                {kind === 'commercial' && group ? `Suggested for ${group.label.toLowerCase()} are pre-selected — adjust to what the prospect asked for.` : 'Select everything the prospect asked about.'}
-              </p>
+              <p className="text-xs font-semibold text-cui-text sm:col-span-2">Coverage</p>
               <CoveragePicker options={kind === 'personal' ? PERSONAL_COVERAGES : COMMERCIAL_COVERAGES} selected={coverages} onToggle={toggleCoverage} />
               <SelectField label="Current carrier" value={current.carrier} onChange={(value) => setCurrent((prev) => ({ ...prev, carrier: value }))} options={CARRIERS} />
               <label className={labelCls}>
@@ -398,7 +446,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               </Section>
             ) : null}
 
-            {kind === 'personal' ? (
+            {kind === 'personal' && (coverages.includes('auto') || drivers.length > 0) ? (
               <Section title={`Drivers (${drivers.length})`}>
                 <div className="sm:col-span-2"><DriverIntakeFields drivers={drivers} onChange={setDrivers} disabled={isSaving} state={contact.state} applicantAddress={homeAddress} /></div>
               </Section>
@@ -459,12 +507,14 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                 Saved as a call note on the selected lead or account
                 <textarea rows={3} className={input} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="What did they ask for? Anything urgent?" />
               </label>
+              <SelectField label="Follow-up" value={followUpDays} onChange={setFollowUpDays} placeholder="Agency default (leads only)"
+                options={[{ value: '0', label: 'No intake task' }, { value: '1', label: 'In 1 day' }, { value: '2', label: 'In 2 days' }, { value: '7', label: 'In 1 week' }]} />
             </Section>
-
-            {error ? <p className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700" role="alert">{error}</p> : null}
-
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="rounded bg-cui-light px-4 py-2 text-sm font-semibold text-cui-muted hover:bg-cui-border">Cancel</button>
+          </div>
+          </div>
+          {error ? <p className="border-t border-rose-200 bg-rose-50 px-5 py-2 text-sm text-rose-700" role="alert">{error}</p> : null}
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-cui-border bg-white px-5 py-3">
+              <button type="button" disabled={isSaving} onClick={() => { if (confirmDiscard()) onClose(); }} className="crm-button">Cancel</button>
               {onAccountCreated ? <button type="button" disabled={isSaving}
                 onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void submit(false, 'account'); }}
                 className="rounded border border-cui-primary px-4 py-2 text-sm font-semibold text-cui-primary disabled:opacity-60">
@@ -476,16 +526,9 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                 {isSaving && destination === 'lead' ? 'Saving lead...' : 'Save as Lead'}
               </button>
             </div>
-          </div>
-
-          {showScript ? (
-            <aside className="border-t border-cui-border/60 bg-cui-light/50 p-5 lg:border-l lg:border-t-0">
-              <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-cui-muted">Live call script</h3>
-              {kind === 'commercial' ? <CommercialScript onChange={ignoreScript} /> : <PersonalScript onChange={ignoreScript} />}
-            </aside>
-          ) : null}
         </form>
-      </div>
-    </div>
+      </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

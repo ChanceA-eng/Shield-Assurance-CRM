@@ -3,8 +3,8 @@
 import { useEffect, useId, useState } from 'react';
 
 interface Option { value: string; label: string }
-export default function ResearchSearchSelect({ label, value, options, onChange, disabled, placeholder }: {
-  label: string; value: string; options: Option[]; onChange: (value: string) => void; disabled?: boolean; placeholder: string;
+export default function ResearchSearchSelect({ label, value, options, onChange, disabled, placeholder, required }: {
+  label: string; value: string; options: Option[]; onChange: (value: string) => void; disabled?: boolean; placeholder: string; required?: boolean;
 }): JSX.Element {
   const id = useId(), [open, setOpen] = useState(false), [query, setQuery] = useState(''), [active, setActive] = useState(0);
   const selected = options.find((item) => item.value === value);
@@ -13,11 +13,11 @@ export default function ResearchSearchSelect({ label, value, options, onChange, 
   useEffect(() => { if (open) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, open, id]);
   const choose = (next: string): void => { onChange(next); setOpen(false); setQuery(''); setActive(0); };
   return <div className="relative min-w-0">
-    <label htmlFor={id} className="block text-sm">{label}</label>
+    <label htmlFor={id} className="block text-sm">{label}{required ? ' *' : null}</label>
     <div className="mt-1 flex rounded border border-cui-border bg-white">
       <input id={id} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
         aria-activedescendant={open && matches[active] ? `${id}-option-${active}` : undefined}
-        disabled={disabled} placeholder={placeholder} value={open ? query : selected?.label ?? ''}
+        disabled={disabled} required={required} placeholder={placeholder} value={open ? query : selected?.label ?? ''}
         className="min-w-0 flex-1 rounded px-3 py-2 text-sm disabled:bg-gray-100"
         onFocus={() => { setOpen(true); setActive(0); }}
         onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}

@@ -575,9 +575,12 @@ ownerTest('VIN Enter only decodes, unfinished intake survives, and explicit lead
   await expect(dialog.getByLabel('First name *', { exact: true })).toHaveValue('Safe');
   expect(data.intakeBodies).toHaveLength(0);
   await expect(dialog.getByRole('searchbox')).toHaveCount(0);
+  await dialog.getByText('Additional applicant information (optional)', { exact: true }).click();
   await expect(dialog.getByRole('combobox', { name: 'Occupation', exact: true })).toBeDisabled();
-  await dialog.getByRole('combobox', { name: 'Industry', exact: true }).selectOption('29');
-  await dialog.getByRole('combobox', { name: 'Occupation', exact: true }).selectOption('29-1141.00');
+  await dialog.getByRole('combobox', { name: 'Industry', exact: true }).fill('Healthcare practitioners');
+  await dialog.getByRole('option', { name: 'Healthcare practitioners & technicians', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Occupation', exact: true }).fill('Registered Nurses');
+  await dialog.getByRole('option', { name: 'Registered Nurses', exact: true }).click();
   await dialog.getByLabel('Employer', { exact: true }).press('Enter');
   expect(data.intakeBodies).toHaveLength(0);
   const driver = dialog.getByRole('group', { name: 'Driver 1', exact: true });
@@ -622,8 +625,11 @@ ownerTest('explicit account destination retains manual occupation and opens the 
   await dialog.getByLabel('Last name *', { exact: true }).fill('Intake');
   await dialog.getByLabel('Phone *', { exact: true }).fill('5205550198');
   await dialog.getByRole('button', { name: 'Life', exact: true }).click();
-  await dialog.getByRole('combobox', { name: 'Industry', exact: true }).selectOption('other');
-  await dialog.getByRole('combobox', { name: 'Occupation', exact: true }).selectOption('other');
+  await dialog.getByText('Additional applicant information (optional)', { exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Industry', exact: true }).fill('Other');
+  await dialog.getByRole('option', { name: 'Other', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Occupation', exact: true }).fill('Other');
+  await dialog.getByRole('option', { name: 'Other - enter manually', exact: true }).click();
   await dialog.getByLabel('Other occupation', { exact: true }).fill('Specialist profession');
   await dialog.getByRole('button', { name: 'Save as Account', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${data.account.id}`));

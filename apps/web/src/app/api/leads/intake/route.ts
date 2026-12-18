@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { apiActorName, getApiSession } from '../../../../lib/api-auth';
@@ -8,6 +9,7 @@ import { databaseError, workspaceApiError, workspaceBody } from '../../../../lib
 import { WorkspaceError } from '../../../../lib/record-scope';
 import { validateAsset } from '../../../../lib/workspace-validation';
 import { findExistingMatches, phoneDigits, prepareLead, validateAgentIntake, type ExistingRecord } from '../../../../lib/agent-lead-intake';
+import { isAssignedRecord, taskScope } from '../../../../lib/task-access';
 
 type Candidate = Omit<ExistingRecord, 'match'>;
 
@@ -65,6 +67,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   let leadId: string | null = null;
   let destination: 'lead' | 'account' = 'lead';
   let intakeSaved = false;
+  let taskId: string | null = null;
   try {
     const body = await workspaceBody(request);
     if (body.destination !== undefined && body.destination !== 'lead' && body.destination !== 'account') throw new WorkspaceError('Choose Lead or Account as the save destination.', 400);
@@ -72,6 +75,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const intake = validateAgentIntake(body.intake);
     if (typeof intake === 'string') throw new WorkspaceError(intake, 400);
     if (body.allow_duplicate !== undefined && typeof body.allow_duplicate !== 'boolean') throw new WorkspaceError('allow_duplicate must be true or false.', 400);
+    if (body.follow_up_days !== undefined && body.follow_up_days !== null
+      && (typeof body.follow_up_days !== 'number' || ![0, 1, 2, 7].includes(body.follow_up_days))) {
+      throw new WorkspaceError('Choose a valid follow-up time.', 400);
+    }
+    const followUpScope = typeof body.follow_up_days === 'number' && body.follow_up_days > 0
+      ? taskScope(session.teamAccess, 'tasks.edit') : null;
+    if (typeof body.follow_up_days === 'number' && body.follow_up_days > 0 && (!followUpScope || followUpScope === 'self')) {
+      throw new WorkspaceError('You need access to manage linked tasks to schedule a follow-up.', 403);
+    }
 
     const actor = apiActorName(session.user);
     const prepared = prepareLead(intake, actor);
@@ -118,11 +130,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (error) throw databaseError(error);
     }
 
+    if (typeof body.follow_up_days === 'number' && body.follow_up_days > 0) {
+      if (followUpScope === 'assigned' && !(await isAssignedRecord(db, session.user.id, destination === 'lead' ? 'lead' : 'client', leadId))) {
+        throw new WorkspaceError('You can only schedule follow-ups for records assigned to you.', 403);
+      }
+      taskId = randomUUID();
+      const task = await db.from('tasks').insert({
+        id: taskId,
+        subject: `Follow up with ${inserted.data.full_name}`,
+        description: 'Follow up on the intake conversation.',
+        due_date: new Date(Date.now() + body.follow_up_days * 86400000).toISOString(),
+        status: 'open', priority: 'medium', related_type: destination === 'lead' ? 'lead' : 'client', related_id: leadId,
+        account_id: destination === 'account' ? leadId : null, created_by: actor, created_by_user_id: session.user.id,
+      });
+      if (task.error) throw databaseError(task.error);
+    }
     intakeSaved = true;
     if (destination === 'account') return NextResponse.json({ id: leadId, destination }, { status: 201 });
-    const followUp = await scheduleIntakeTask(db, { leadId, name: inserted.data.full_name, warm: prepared.warm });
+    const warning = typeof body.follow_up_days === 'number' ? undefined
+      : (await scheduleIntakeTask(db, { leadId, name: inserted.data.full_name, warm: prepared.warm })).error;
     await processLeadStatusChanged({ leadId, leadName: inserted.data.full_name, status: inserted.data.status ?? 'new' });
-    return NextResponse.json({ id: leadId, ...(followUp.error ? { warning: followUp.error } : {}) }, { status: 201 });
+    return NextResponse.json({ id: leadId, ...(warning ? { warning } : {}) }, { status: 201 });
   } catch (error) {
     if (leadId && intakeSaved) {
       console.error('[leads/intake/post-save]', error);
@@ -131,9 +159,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (leadId) {
       const failures: unknown[] = [];
       const recordTable = destination === 'account' ? 'clients' : 'leads';
-      for (const table of ['client_assets', 'interactions', recordTable]) {
+      for (const table of [...(taskId ? ['tasks'] : []), 'client_assets', 'interactions', recordTable]) {
         try {
-          const removed = await db.from(table).delete().eq(table === recordTable ? 'id' : destination === 'account' ? 'client_id' : 'lead_id', leadId);
+          const query = db.from(table).delete();
+          const removed = table === 'tasks' ? await query.eq('id', taskId)
+            : await query.eq(table === recordTable ? 'id' : destination === 'account' ? 'client_id' : 'lead_id', leadId);
           if (removed.error) failures.push(removed.error);
         } catch (failure) { failures.push(failure); }
       }

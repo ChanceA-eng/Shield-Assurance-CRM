@@ -29,7 +29,7 @@ async function monthlyUsage(db: SupabaseClient): Promise<number> {
 }
 
 /** Records one billable request; refuses (and releases the reservation) when the monthly cap would be exceeded. */
-async function reserveRequest(db: SupabaseClient, cap: number): Promise<number> {
+export async function reserveGooglePlacesRequest(db: SupabaseClient, cap: number): Promise<number> {
   const name = `${monthKey()}${randomUUID()}`;
   const saved = await db.from('business_research_request_slots').insert({ name, requested_at: new Date().toISOString() });
   if (saved.error) throw databaseError(saved.error);
@@ -86,7 +86,7 @@ export interface GoogleQuery { textQuery: string; rectangle: Territory | null; p
 export async function searchGooglePlaces(db: SupabaseClient, query: GoogleQuery): Promise<GooglePlacesResult> {
   const key = googlePlacesKey();
   if (!key) return { configured: false, message: 'Google Maps matching needs GOOGLE_PLACES_API_KEY in the web server environment.' };
-  const cap = googlePlacesCap(), used = await reserveRequest(db, cap);
+  const cap = googlePlacesCap(), used = await reserveGooglePlacesRequest(db, cap);
   const body: Record<string, unknown> = { textQuery: query.textQuery, pageSize: 20, regionCode: 'US' };
   if (query.page_token) body.pageToken = query.page_token;
   if (query.rectangle) {

@@ -1,5 +1,16 @@
 # Vercel Deployment Checklist
 
+## Lead intake
+
+Address autocomplete uses the server-only `GOOGLE_PLACES_API_KEY` and requires
+Places API (New) with compatible key restrictions and billing enabled. Its
+prediction and selection requests share `GOOGLE_PLACES_MONTHLY_CAP` with Lead
+Finder. Suggestions are not stored; the agent selects the address for the
+intake and may enter or correct it manually. A lookup failure never prevents
+manual entry. Lead follow-ups default to the agency's existing automation;
+an explicitly selected timing creates one linked task instead, subject to
+task-edit access. No migration is required.
+
 ## Conversation and signature layout
 
 No database migration is required. Account, lead and inbox message composers

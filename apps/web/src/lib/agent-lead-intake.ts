@@ -403,6 +403,14 @@ export function phoneDigits(value: string | null | undefined): string {
   return (value ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
 }
 
+export function formatIntakePhone(value: string): string {
+  const digits = phoneDigits(value);
+  if (!digits) return '';
+  if (digits.length <= 3) return `(${digits}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
 function isoDate(value: string, label: string, { past = false } = {}): string {
   if (!value) return '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new IntakeError(`${label} must be a valid date.`);
@@ -425,7 +433,6 @@ function coverageList(value: unknown, allowed: readonly Option[]): string[] {
   const valid = new Set(allowed.map((option) => option.value));
   const unique = [...new Set(value as string[])];
   if (unique.some((item) => !valid.has(item))) throw new IntakeError('Choose valid coverages.');
-  if (!unique.length) throw new IntakeError('Choose at least one coverage the prospect is interested in.');
   return unique;
 }
 
@@ -794,7 +801,7 @@ export function prepareLead(intake: AgentIntake, actor: string, now = new Date()
       est_employees: employees,
       est_revenue: revenue,
       line_of_business: intake.kind,
-      primary_coverage: labelOf(coverageOptions, intake.coverages[0]),
+      primary_coverage: intake.coverages[0] ? labelOf(coverageOptions, intake.coverages[0]) : null,
       source: intake.source,
       status: 'new',
       form_payload: {
