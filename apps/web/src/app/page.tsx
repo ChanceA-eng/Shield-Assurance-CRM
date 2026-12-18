@@ -12,7 +12,6 @@ import type { DashboardData, DashboardRenewal } from '../lib/home-metrics';
 import { useDashboardCountUp } from '../lib/use-dashboard-count-up';
 import type { TaskTimeliness } from '../lib/task-timeliness';
 import DailyRadar from '../components/dashboard/DailyRadar';
-import TodayAppointments from '../components/dashboard/TodayAppointments';
 
 const PremiumChart = dynamic(() => import('../components/dashboard/PremiumChart'), {
   ssr: false,
@@ -91,7 +90,6 @@ export default function DashboardPage(): JSX.Element {
       {policies && <StatWidget label={policies.scope === 'assigned' ? 'Assigned Renewals (30 Days)' : 'Renewals (30 Days)'} value={String(Math.floor(renewalCount))} color="warning" icon={CalendarClock} href="/renewals" />}
       {policies && <StatWidget label={policies.scope === 'assigned' ? 'Assigned Open Claims' : 'Open Claims'} value={String(Math.floor(claimCount))} color="danger" icon={ShieldAlert} href="/claims" />}
     </div>}
-    <TodayAppointments />
     {(policies || tasks || taskError) && <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" data-dashboard-charts>
       {policies && <Card>
         <CardHeader>Written Premium - Last 12 Months</CardHeader>

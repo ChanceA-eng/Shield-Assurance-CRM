@@ -39,6 +39,8 @@ test('today appointments default to mine and offer the shared team calendar', as
   });
   await page.route('**/api/dashboard**', (route) => route.fulfill({ json: { ...overview } }));
   await page.goto('/browser-tests/dashboard-radar-harness.html');
+  await expect(page.getByRole('heading', { name: 'Needs Your Attention' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Needs Your Reply' })).toHaveCount(0);
   const card = page.locator('div').filter({ has: page.getByRole('heading', { name: "Today's Appointments" }) })
     .filter({ has: page.getByRole('group', { name: 'Appointment view' }) }).last();
   await expect(card.getByText('2 scheduled')).toBeVisible();
@@ -58,7 +60,14 @@ test('today appointments default to mine and offer the shared team calendar', as
   added = true;
   await card.getByRole('button', { name: 'Refresh' }).click();
   await expect(card.getByText('New appointment')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const conversations = page.getByRole('region', { name: 'Conversations' });
+  const appointments = page.getByRole('region', { name: "Today's Appointments" });
+  const desktopConversation = await conversations.boundingBox(), desktopAppointment = await appointments.boundingBox();
+  expect(desktopConversation && desktopAppointment && desktopAppointment.x >= desktopConversation.x + desktopConversation.width).toBeTruthy();
   await page.setViewportSize({ width: 390, height: 844 });
+  const mobileConversation = await conversations.boundingBox(), mobileAppointment = await appointments.boundingBox();
+  expect(mobileConversation && mobileAppointment && mobileAppointment.y >= mobileConversation.y + mobileConversation.height).toBeTruthy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -108,6 +117,13 @@ test('dashboard summary cards remain compact and usable on mobile', async ({ pag
 });
 
 test('personal radar links to scoped task categories and exact conversations on desktop and mobile', async ({ page }) => {
+  const currentUser = '33333333-3333-4333-8333-333333333333';
+  await page.route('**/api/calendar/team', (route) => route.fulfill({ json: {
+    current_user_id: currentUser, agents: [{ user_id: agent, name: 'Example Agent', color: '#087ca1', active: true }],
+  } }));
+  await page.route('**/api/events?**', (route) => route.fulfill({ json: [
+    { id: 'selected-agent-event', user_id: agent, subject: 'Agent appointment', event_time: '10:00:00', all_day: false },
+  ] }));
   await page.route('**/api/dashboard**', (route) => {
     const url = new URL(route.request().url());
     const section = url.searchParams.get('section');
@@ -128,7 +144,10 @@ test('personal radar links to scoped task categories and exact conversations on 
   await expect(page.getByRole('button', { name: 'Overdue (3)' })).toBeVisible();
   await expect(page.getByText('Waiting 24h+: 1+')).toBeVisible();
   await expect(page.getByText('Reply status to verify: 1')).toBeVisible();
+  await expect(page.getByText('No personal appointments today.')).toBeVisible();
   await page.getByLabel('Viewing agent').selectOption(agent);
+  await expect(page.getByRole('button', { name: 'Selected agent' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Agent appointment')).toBeVisible();
   const leadLink = page.getByRole('link', { name: 'Lead work 1 →' });
   await expect(leadLink).toHaveAttribute('href', `/tasks?radarAgent=${agent}&radarBucket=overdue&radarCategory=leads`);
   await expect(page.getByRole('link', { name: /Example Client/ }))
