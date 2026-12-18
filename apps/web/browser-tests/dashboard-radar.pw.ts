@@ -12,6 +12,69 @@ const overview = {
     renewals_30_days: 0, open_claims: 0 },
 };
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/agency/time-zone', (route) => route.fulfill({ json: { time_zone: 'America/Phoenix' } }));
+  await page.route('**/api/calendar/team', (route) => route.fulfill({ json: { current_user_id: agent, agents: [] } }));
+  await page.route('**/api/events?**', (route) => route.fulfill({ json: [] }));
+});
+
+test('today appointments default to mine and offer the shared team calendar', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-03-08T08:30:00Z'));
+  await page.route('**/api/agency/time-zone', (route) => route.fulfill({ json: { time_zone: 'America/Los_Angeles' } }));
+  const other = '33333333-3333-4333-8333-333333333333';
+  await page.route('**/api/calendar/team', (route) => route.fulfill({ json: { current_user_id: agent, agents: [
+    { user_id: agent, name: 'My Agent', color: '#087ca1', active: true },
+    { user_id: other, name: 'Other Agent', color: '#15803d', active: true },
+  ] } }));
+  let requestUrl = '';
+  let added = false;
+  await page.route('**/api/events?**', (route) => {
+    requestUrl = route.request().url();
+    return route.fulfill({ json: [
+      { id: 'later', user_id: agent, subject: 'Policy review', event_time: '14:30:00', all_day: false },
+      { id: 'other', user_id: other, subject: 'Team meeting', event_time: '08:00:00', all_day: false },
+      { id: 'allday', user_id: agent, subject: 'Annual review', event_time: null, all_day: true },
+      ...(added ? [{ id: 'new', user_id: agent, subject: 'New appointment', event_time: '16:00:00', all_day: false }] : []),
+    ] });
+  });
+  await page.route('**/api/dashboard**', (route) => route.fulfill({ json: { ...overview } }));
+  await page.goto('/browser-tests/dashboard-radar-harness.html');
+  const card = page.locator('div').filter({ has: page.getByRole('heading', { name: "Today's Appointments" }) })
+    .filter({ has: page.getByRole('group', { name: 'Appointment view' }) }).last();
+  await expect(card.getByText('2 scheduled')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Mine' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.getByText('Team meeting')).toHaveCount(0);
+  await expect(card.getByText('All day')).toBeVisible();
+  await expect(card.getByText('2:30 PM')).toBeVisible();
+  await expect(card.locator('li').first()).toContainText('Annual review');
+  await expect(card.getByRole('link', { name: /Policy review/ })).toHaveAttribute('href', '/scheduler?event=later');
+  expect(new URL(requestUrl).searchParams.get('start')).toBe('2026-03-08');
+  expect(new URL(requestUrl).searchParams.get('end')).toBe('2026-03-09');
+  expect(new URL(requestUrl).searchParams.get('status')).toBe('scheduled');
+  await card.getByRole('button', { name: 'Team' }).click();
+  await expect(card.getByText('3 scheduled')).toBeVisible();
+  await expect(card.getByText('Other Agent')).toBeVisible();
+  await expect(card.getByText('Team meeting')).toBeVisible();
+  added = true;
+  await card.getByRole('button', { name: 'Refresh' }).click();
+  await expect(card.getByText('New appointment')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('appointment errors are visible and retryable', async ({ page }) => {
+  let fail = true;
+  await page.route('**/api/events?**', (route) => fail
+    ? route.fulfill({ status: 503, json: { message: 'Calendar temporarily unavailable.' } })
+    : route.fulfill({ json: [] }));
+  await page.route('**/api/dashboard**', (route) => route.fulfill({ json: { ...overview } }));
+  await page.goto('/browser-tests/dashboard-radar-harness.html');
+  await expect(page.getByRole('alert')).toContainText('Calendar temporarily unavailable.');
+  fail = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('No personal appointments today.')).toBeVisible();
+});
+
 test('dashboard summary cards remain compact and usable on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/api/dashboard**', (route) => {
