@@ -1,0 +1,74 @@
+import { expect, test } from '@playwright/test';
+
+const agent = '22222222-2222-4222-8222-222222222222';
+const counts = {
+  overdue: { renewals: 2, leads: 1, messages: 0, other: 0 },
+  today: { renewals: 0, leads: 2, messages: 0, other: 0 },
+  upcoming: { renewals: 0, leads: 0, messages: 1, other: 0 },
+};
+const overview = {
+  leads: { active: 3, conversion: 0.5, scope: 'agency' },
+  policies: { scope: 'agency', total_written_premium: 1000, written_premium_series: [{ month: 'Jan', premium: 100 }],
+    renewals_30_days: 0, open_claims: 0 },
+};
+
+test('personal radar links to scoped task categories and exact conversations on desktop and mobile', async ({ page }) => {
+  await page.route('**/api/dashboard**', (route) => {
+    const url = new URL(route.request().url());
+    const section = url.searchParams.get('section');
+    if (section === 'tasks') return route.fulfill({ json: { tasks: { on_time: 2, overdue: 1, open: 1, completed: 2, unclassified: 0 } } });
+    if (section === 'renewals') return route.fulfill({ json: { renewals: [] } });
+    if (!section) return route.fulfill({ json: overview });
+    return route.fulfill({ json: section === 'radar-members'
+      ? { isAdmin: true, members: [{ id: agent, name: 'Example Agent' }] }
+      : section === 'radar-tasks'
+        ? { tasks: { counts, progress: { completedToday: 4, totalToday: 7, onTimeThisWeek: 4, timedThisWeek: 5 } } }
+        : { messages: { unread: 1, waiting: { status: 'known_minimum', count: 1 }, uncertain: 1, channels: ['email', 'sms'],
+          previews: [{ key: `lead:${agent}`, name: 'Example Client', snippet: 'Please call', timestamp: '2026-12-17T17:00:00Z', unread: true, replyStatus: 'waiting' }] } } });
+  });
+
+  await page.goto('/browser-tests/dashboard-radar-harness.html');
+  await expect(page.getByText('4 of 7 tasks completed today')).toBeVisible();
+  await expect(page.getByText('On-time this week: 80%')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Overdue (3)' })).toBeVisible();
+  await expect(page.getByText('Waiting 24h+: 1+')).toBeVisible();
+  await expect(page.getByText('Reply status to verify: 1')).toBeVisible();
+  await page.getByLabel('Viewing agent').selectOption(agent);
+  const leadLink = page.getByRole('link', { name: 'Lead work 1 →' });
+  await expect(leadLink).toHaveAttribute('href', `/tasks?radarAgent=${agent}&radarBucket=overdue&radarCategory=leads`);
+  await expect(page.getByRole('link', { name: /Example Client/ }))
+    .toHaveAttribute('href', `/communication?conversation=lead%3A${agent}`);
+  const cards = page.locator('section[aria-label="Personal workspace"] > div.grid > div');
+  const charts = await page.locator('[data-dashboard-charts]').boundingBox();
+  const left = await cards.nth(0).boundingBox(), right = await cards.nth(1).boundingBox();
+  expect(left && right && right.x > left.x).toBeTruthy();
+  expect(charts && left && left.y >= charts.y + charts.height).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileLeft = await cards.nth(0).boundingBox(), mobileRight = await cards.nth(1).boundingBox();
+  expect(mobileLeft && mobileRight && mobileRight.y >= mobileLeft.y + mobileLeft.height).toBeTruthy();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a non-admin has no agent selector and can retry a failed queue', async ({ page }) => {
+  let fail = true;
+  await page.route('**/api/dashboard**', (route) => {
+    const section = new URL(route.request().url()).searchParams.get('section');
+    if (section === 'tasks') return route.fulfill({ json: { tasks: null } });
+    if (section === 'renewals') return route.fulfill({ json: { renewals: [] } });
+    if (!section) return route.fulfill({ json: overview });
+    if (section === 'radar-members') return route.fulfill({ json: { isAdmin: false, members: [] } });
+    if (section === 'radar-tasks') {
+      return fail ? route.fulfill({ status: 503, json: { message: 'Task queue unavailable.' } })
+        : route.fulfill({ json: { tasks: { counts, progress: { completedToday: 0, totalToday: 0, onTimeThisWeek: 0, timedThisWeek: 0 } } } });
+    }
+    return route.fulfill({ json: { messages: { unread: 0, waiting: { status: 'known_minimum', count: 0 }, uncertain: 0, channels: ['email', 'sms'], previews: [] } } });
+  });
+  await page.goto('/browser-tests/dashboard-radar-harness.html');
+  await expect(page.getByLabel('Viewing agent')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Task queue unavailable.');
+  await expect(page.getByText('No unread conversations.')).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('0 of 0 tasks completed today')).toBeVisible();
+  await expect(page.getByText('On-time this week: —')).toBeVisible();
+});

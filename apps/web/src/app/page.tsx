@@ -11,6 +11,7 @@ import { workspaceFetch } from '../lib/workspace-fetch';
 import type { DashboardData, DashboardRenewal } from '../lib/home-metrics';
 import { useDashboardCountUp } from '../lib/use-dashboard-count-up';
 import type { TaskTimeliness } from '../lib/task-timeliness';
+import DailyRadar from '../components/dashboard/DailyRadar';
 
 const PremiumChart = dynamic(() => import('../components/dashboard/PremiumChart'), {
   ssr: false,
@@ -104,6 +105,7 @@ export default function DashboardPage(): JSX.Element {
           : <p className="py-12 text-center text-sm text-cui-muted">No tasks yet.</p>}</CardBody>
       </Card>}
     </div>}
+    <DailyRadar />
     {policies && <Card>
       <CardHeader actions={<Link href="/renewals" className="text-xs font-semibold text-cui-primary hover:underline">View renewals</Link>}>Upcoming Renewals (30 Days)</CardHeader>
       <CardBody className="p-0">

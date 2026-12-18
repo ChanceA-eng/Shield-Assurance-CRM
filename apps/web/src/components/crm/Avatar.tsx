@@ -111,6 +111,18 @@ const ARTS: Record<string, Art> = {
   'preset-54': { bg: '#f8e5dd', art: <AnimeMan skin="#edc0a3" hair="#aa714c" outfit="#9b6262" eye="#8a715d" style="wavy" detail={<path d="M18 20Q19 12 32 12T46 20" fill="none" stroke="#efc68a" strokeWidth="2" />} /> },
   'preset-55': { bg: '#e1e7f2', art: <AnimeMan skin="#80533f" hair="#242530" outfit="#4c5c82" eye="#685049" style="short" beard="short" detail={<path d="M25 47l7 7 7-7" fill="#e8e7ed" />} /> },
   'preset-56': { bg: '#eef0d7', art: <AnimeMan skin="#e6b694" hair="#576d5d" outfit="#7d8f6c" eye="#729179" style="swept" detail={<><path d="M21 56l5-3 3 3-3 3z" fill="#ead49a" /><path d="M37 53h9" stroke="#ead49a" strokeWidth="2" /></>} /> },
+  'preset-57': { bg: '#d8eaf2', art: <Person skin="#744431" top="#d38b4e" hairBack={<><circle cx="22" cy="19" r="8" fill="#241b1b" /><circle cx="32" cy="15" r="9" fill="#241b1b" /><circle cx="42" cy="19" r="8" fill="#241b1b" /></>} hairFront={<path d="M19 27Q17 16 32 16T45 27Q40 22 36 23Q32 20 28 23Q23 21 19 27Z" fill="#241b1b" />} /> },
+  'preset-58': { bg: '#f5e1d7', art: <Person skin="#c18862" top="#486b88" hairBack={<path d="M16 28Q15 10 32 10T48 28L50 49H14Z" fill="#282320" />} hairFront={<path d="M19 26Q19 13 32 13T45 26Q36 21 29 22L24 25Z" fill="#282320" />} extra={<path d="M17 25Q15 39 20 46M47 25Q49 39 44 46" fill="none" stroke="#282320" strokeWidth="3" />} /> },
+  'preset-59': { bg: '#e5e3f3', art: <Person skin="#a46d4e" top="#f1e7d4" hairBack={<path d="M12 52Q14 12 32 11Q50 12 52 52Z" fill="#5f678c" />} extra={<path d="M16 45Q19 54 32 55Q45 54 48 45L51 64H13Z" fill="#5f678c" />} /> },
+  'preset-60': { bg: '#d9eee6', art: <Person skin="#e0b492" top="#5c8e79" hairFront={<path d="M19 27Q18 14 32 14T45 27Q39 20 34 21Q27 25 19 27Z" fill="#302b28" />} extra={glasses} /> },
+  'preset-61': { bg: '#f2e4bb', art: <Person skin="#8d5b3e" top="#6b7190" hairBack={<path d="M15 27Q15 10 32 10T49 27V49H15Z" fill="#322321" />} hairFront={<path d="M19 26Q19 14 32 14T45 26L40 22L36 24L32 21L28 24L24 22Z" fill="#322321" />} extra={<path d="M19 27v18M23 27v20M41 27v20M45 27v18" stroke="#4d342c" strokeWidth="2" />} /> },
+  'preset-62': { bg: '#f4dce1', art: <Person skin="#e8c19f" top="#ab6775" hairBack={<path d="M16 29Q15 10 32 10T48 29V45H16Z" fill="#46332b" />} hairFront={<path d="M19 27Q18 14 32 14T45 27Q37 23 32 21Q25 25 19 27Z" fill="#46332b" />} extra={<><circle cx="19" cy="35" r="1.5" fill="#e4b85c" /><circle cx="45" cy="35" r="1.5" fill="#e4b85c" /></>} /> },
+  'preset-63': { bg: '#e0eaf8', art: <AnimeMan skin="#714832" hair="#211d23" outfit="#567c97" eye="#523a34" style="curly" /> },
+  'preset-64': { bg: '#f5e1dd', art: <Anime skin="#ad7959" hair="#302627" outfit="#a86980" eye="#74513c" style="long" accessory={<path d="M20 17q12-6 24 0" fill="none" stroke="#e4bd7e" strokeWidth="2" />} /> },
+  'preset-65': { bg: '#dcefe4', art: <AnimeMan skin="#d7a47f" hair="#24252b" outfit="#567e6b" eye="#5d5448" style="short" /> },
+  'preset-66': { bg: '#ece2f4', art: <Anime skin="#e4bc9e" hair="#2f2934" outfit="#76688d" eye="#665174" style="short" accessory={<path d="M40 17l3-3 3 3-3 3z" fill="#f3d37d" />} /> },
+  'preset-67': { bg: '#f7e9d8', art: <AnimeMan skin="#a46c4c" hair="#312724" outfit="#a57355" eye="#70513e" style="wavy" beard="short" /> },
+  'preset-68': { bg: '#dbeaf2', art: <Anime skin="#754d3b" hair="#252127" outfit="#59878b" eye="#5b4840" style="twin" accessory={<><circle cx="17" cy="17" r="2.5" fill="#f1c880" /><circle cx="47" cy="17" r="2.5" fill="#f1c880" /></>} /> },
 };
 
 export const AVATAR_LABELS: Record<string, string> = {
@@ -128,6 +140,10 @@ export const AVATAR_LABELS: Record<string, string> = {
   'preset-48': 'Anime biblical-era fisherman', 'preset-49': 'Anime student', 'preset-50': 'Anime athlete',
   'preset-51': 'Anime bearded explorer', 'preset-52': 'Anime artist with glasses', 'preset-53': 'Anime music fan',
   'preset-54': 'Anime wavy-haired friend', 'preset-55': 'Anime teacher', 'preset-56': 'Anime green-haired adventurer',
+  'preset-57': 'Person with curly hair', 'preset-58': 'Person with long braids', 'preset-59': 'Person with headscarf',
+  'preset-60': 'Person with short hair and glasses', 'preset-61': 'Person with braids', 'preset-62': 'Person with earrings',
+  'preset-63': 'Anime curly-haired student', 'preset-64': 'Anime long-haired artist', 'preset-65': 'Anime short-haired traveler',
+  'preset-66': 'Anime short-haired friend', 'preset-67': 'Anime bearded traveler', 'preset-68': 'Anime twin-tailed explorer',
 };
 
 function Preset({ id }: { id: string }): JSX.Element {

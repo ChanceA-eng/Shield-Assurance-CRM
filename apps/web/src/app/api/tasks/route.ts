@@ -30,8 +30,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const offset = Number(params.get('offset') ?? '0');
     if (!Number.isSafeInteger(offset) || offset < 0) throw new WorkspaceError('Invalid task offset.', 400);
     const recordHistory = Boolean(params.get('record_id') || params.get('related_id'));
+    const radarAgent = params.get('radar_agent');
+    if (radarAgent !== null && radarAgent !== 'self' && !isUuid(radarAgent)) throw new WorkspaceError('Choose a valid agent.', 400);
+    if (radarAgent !== null && recordHistory) throw new WorkspaceError('Personal queues cannot be filtered by record.', 400);
     if (scope === 'self' && recordHistory) throw new WorkspaceError('Personal tasks cannot be filtered by CRM records.', 403);
-    let query = scope === 'assigned'
+    let query = radarAgent !== null
+      ? supabase.rpc('dashboard_personal_tasks', { p_actor: session.user.id, p_agent: radarAgent === 'self' ? session.user.id : radarAgent }, { count: 'exact', head: countOnly }).select('*')
+      : scope === 'assigned'
       ? supabase.rpc('team_assigned_workspace_tasks', { p_actor: session.user.id, p_include_archived: recordHistory }, { count: 'exact', head: countOnly }).select('*')
       : scope === 'self'
         ? supabase.rpc('team_self_workspace_tasks', { p_actor: session.user.id }, { count: 'exact', head: countOnly }).select('*')

@@ -1,5 +1,14 @@
 # Vercel Deployment Checklist
 
+## Personal dashboard and avatars
+
+Apply `20261217190000_personal_dashboard_tasks.sql`,
+`20261217200000_dashboard_unread_radar.sql` and
+`20261217210000_diverse_avatar_presets.sql` individually before release.
+Dashboard queues respect the viewer's access and personal assignment;
+ambiguous task assignees are excluded. Reply-waiting counts are conservative
+when later delivery status is uncertain. Existing avatar IDs remain unchanged.
+
 ## Policy check-ins and open lead assignment
 
 Apply `20261216210000_policy_checkin_workflow.sql` and

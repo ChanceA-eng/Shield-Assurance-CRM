@@ -14,6 +14,7 @@ import PolicyCheckinDialog from '../../components/crm/PolicyCheckinDialog';
 import { watchConversationUpdates } from '../../lib/conversation-updates';
 import { useAgencyTimeZone } from '../../hooks/useAgencyTimeZone';
 import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
+import { matchesRadarTask, parseRadarFilter, radarBucketLabels, radarCategoryLabels, type RadarFilter } from '../../lib/dashboard-radar';
 
 interface Task {
   id: string;
@@ -35,6 +36,7 @@ interface Task {
   assignee?: string | null;
   action_href?: string | null;
   action_category?: string | null;
+  renewal_policy_id?: string | null;
 }
 
 type Scope = 'all' | 'lead' | 'client' | 'none';
@@ -101,6 +103,8 @@ export default function TasksPage(): JSX.Element {
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [filterDate, setFilterDate] = useState('');
   const [filterTime, setFilterTime] = useState('');
+  const [radarFilter, setRadarFilter] = useState<RadarFilter | null | undefined>(undefined);
+  const [radarError, setRadarError] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkNotice, setBulkNotice] = useState('');
   const [creating, setCreating] = useState(false);
@@ -115,6 +119,14 @@ export default function TasksPage(): JSX.Element {
   };
 
   useEffect(() => {
+    try { setRadarFilter(parseRadarFilter(new URLSearchParams(window.location.search))); }
+    catch (failure) {
+      setRadarError(failure instanceof Error ? failure.message : 'Invalid dashboard task filter.');
+      setRadarFilter(null);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!filtersOpen) return undefined;
     const closeOutside = (event: MouseEvent): void => {
       if (filterRef.current && event.target instanceof Node && !filterRef.current.contains(event.target)) setFiltersOpen(false);
@@ -126,10 +138,12 @@ export default function TasksPage(): JSX.Element {
   }, [filtersOpen]);
 
   const fetchTasks = useCallback(async (): Promise<void> => {
+    if (radarFilter === undefined) return;
     try {
+      const personal = radarFilter ? `&radar_agent=${encodeURIComponent(radarFilter.agent)}` : '';
       const [openRows, doneRows] = await Promise.all([
-        workspacePages<Task>('/api/tasks?status=open&sort=due_asc&limit=200&include=related', 200, 'offset'),
-        workspacePages<Task>('/api/tasks?status=completed&sort=completed_desc&limit=200&include=related', 200, 'offset'),
+        workspacePages<Task>(`/api/tasks?status=open&sort=due_asc&limit=200&include=related${personal}`, 200, 'offset'),
+        workspacePages<Task>(`/api/tasks?status=completed&sort=completed_desc&limit=200&include=related${personal}`, 200, 'offset'),
       ]);
       setTasks(openRows);
       setCompleted(doneRows);
@@ -140,9 +154,10 @@ export default function TasksPage(): JSX.Element {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [radarFilter]);
 
   useEffect(() => {
+    setLoading(true); setTasksLoaded(false);
     void fetchTasks();
     return watchConversationUpdates(fetchTasks);
   }, [fetchTasks]);
@@ -152,12 +167,15 @@ export default function TasksPage(): JSX.Element {
 
   const scoped = useMemo(() => {
     return tasks.filter((task) => {
+      if (radarFilter && !matchesRadarTask({ status: task.status ?? 'open', due_date: task.due_date ?? null,
+        related_type: task.related_type ?? null, action_category: task.action_category ?? null, renewal_policy_id: task.renewal_policy_id ?? null },
+      radarFilter, new Date(), timeZone)) return false;
       const matchesScope = scope === 'all' || (scope === 'none' ? !task.related_type
         : scope === 'client' ? task.related_type === 'client' || Boolean(task.account_id) : task.related_type === scope);
       const due = task.due_date ? agencyDateTimeInput(task.due_date, timeZone) : '';
       return matchesScope && (!filterDate || due.slice(0, 10) === filterDate) && (!filterTime || due.slice(11, 16) === filterTime);
     });
-  }, [tasks, scope, filterDate, filterTime, timeZone]);
+  }, [tasks, scope, filterDate, filterTime, timeZone, radarFilter]);
 
   useEffect(() => { setSelected({}); setBulkNotice(''); }, [scope, view, filterDate, filterTime]);
   const selectedCount = Object.keys(selected).length;
@@ -253,12 +271,20 @@ export default function TasksPage(): JSX.Element {
 
   return (
     <SectionLayout title="Tasks">
+      {radarError && <p role="alert" className="mb-3 text-sm text-cui-danger">{radarError}</p>}
+      {radarFilter && <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold">{radarBucketLabels[radarFilter.bucket]} · {radarCategoryLabels[radarFilter.category]}</span>
+        <button type="button" className="crm-button" onClick={() => {
+          window.history.replaceState(null, '', '/tasks');
+          setRadarFilter(null); setLoading(true);
+        }}>Clear dashboard filter</button>
+      </div>}
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-cui-border bg-cui-panel p-2 shadow-card">
         <button ref={newTaskRef} type="button" onClick={() => setCreating(true)} disabled={!agency.timeZone} className="crm-button-primary">
           <Plus className="h-4 w-4" />New task
         </button>
         <div className="crm-tabs border-0 p-0 shadow-none" aria-label="Task status">
-          <button type="button" aria-pressed={view === 'open'} onClick={() => setView('open')} className="crm-tab">Open{tasksLoaded ? ` (${tasks.length})` : ''}</button>
+          <button type="button" aria-pressed={view === 'open'} onClick={() => setView('open')} className="crm-tab">Open{tasksLoaded ? ` (${radarFilter ? openCount : tasks.length})` : ''}</button>
           <button type="button" aria-pressed={view === 'completed'} onClick={() => setView('completed')} className="crm-tab">Completed{tasksLoaded ? ` (${completed.length})` : ''}</button>
         </div>
         {view === 'open' ? (

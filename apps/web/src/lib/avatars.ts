@@ -1,4 +1,4 @@
-export const AVATAR_PRESETS = Array.from({ length: 56 }, (_, index) => `preset-${index + 1}`);
+export const AVATAR_PRESETS = Array.from({ length: 68 }, (_, index) => `preset-${index + 1}`);
 export const MAX_AVATAR_CHARS = 70000;
 const PREFIX = 'data:image/jpeg;base64,';
 

@@ -1,0 +1,104 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import { workspaceFetch } from '../../lib/workspace-fetch';
+import { formatArizonaDateTime } from '../../lib/arizona-time';
+import type { UnreadRadar } from '../../lib/dashboard-unread-radar';
+import PersonalTaskRadar from './PersonalTaskRadar';
+
+interface MemberDirectory { isAdmin: boolean; members: Array<{ id: string; name: string }> }
+
+function messageTime(value: string, now: number): string {
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return 'Invalid date';
+  const minutes = Math.max(0, Math.floor((now - timestamp) / 60000));
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return days < 30 ? `${days}d ago` : formatArizonaDateTime(value);
+}
+
+function ReplyRadar({ agent }: { agent: string }): JSX.Element {
+  const [data, setData] = useState<UnreadRadar | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [loadedAt, setLoadedAt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setData(null); setError(''); setLoading(true);
+    void workspaceFetch<{ messages: UnreadRadar | null }>(`/api/dashboard?section=radar-messages&agent=${encodeURIComponent(agent)}`)
+      .then((result) => { if (active) { setLoadedAt(Date.now()); setData(result.messages); } })
+      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : 'Messages could not be loaded.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [agent, revision]);
+  return <Card>
+    <CardHeader>Needs Your Reply</CardHeader>
+    <CardBody>
+      {loading ? <p role="status" className="text-sm text-cui-muted">Loading messages…</p>
+        : error ? <p role="alert" className="text-sm text-cui-danger">{error}{' '}
+          <button type="button" className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button></p>
+        : !data ? <p className="text-sm text-cui-muted">Message access unavailable.</p>
+        : <>
+          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span className="font-semibold">Unread conversations: {data.unread}</span>
+            <span className="text-cui-muted">Waiting 24h+: {data.waiting.count}{data.uncertain > 0 ? '+' : ''}</span>
+            {data.uncertain > 0 && <span className="text-cui-muted">Reply status to verify: {data.uncertain}</span>}
+          </div>
+          {data.previews.length ? <ul className="divide-y divide-cui-border">
+            {data.previews.map((item) => <li key={item.key}>
+              <Link href={{ pathname: '/communication', query: { conversation: item.key } }} className="block border-l-2 border-cui-primary/50 py-2 pl-3 hover:bg-cui-light">
+                <span className="flex items-center justify-between gap-2 text-sm font-semibold">
+                  <span className="truncate">{item.name}</span>
+                  {item.timestamp && <time dateTime={item.timestamp} title={formatArizonaDateTime(item.timestamp)} className="shrink-0 text-xs font-normal text-cui-muted">
+                    {messageTime(item.timestamp, loadedAt)}
+                  </time>}
+                </span>
+                <span className="block truncate text-xs text-cui-muted">{item.snippet || 'Message'}</span>
+                <span className="text-xs text-cui-muted">
+                  {[item.unread ? 'Unread' : null, item.replyStatus === 'waiting' ? 'Waiting 24h+' : item.replyStatus === 'uncertain' ? 'Verify reply' : null].filter(Boolean).join(' · ')}
+                </span>
+              </Link>
+            </li>)}
+          </ul> : <p className="py-3 text-sm text-cui-muted">No unread conversations.</p>}
+          <Link href="/communication" className="mt-4 inline-block text-xs font-semibold text-cui-primary-strong hover:underline">Open Communication →</Link>
+        </>}
+    </CardBody>
+  </Card>;
+}
+
+export default function DailyRadar(): JSX.Element {
+  const [agent, setAgent] = useState('self');
+  const [directory, setDirectory] = useState<MemberDirectory | null>(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError('');
+    void workspaceFetch<MemberDirectory>('/api/dashboard?section=radar-members')
+      .then((result) => { if (active) setDirectory(result); })
+      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : 'Agent list could not be loaded.'); });
+    return () => { active = false; };
+  }, [revision]);
+  return <section aria-label="Personal workspace" className="space-y-3">
+    {directory?.isAdmin && <div className="flex justify-end">
+      <label className="flex items-center gap-2 text-xs font-semibold text-cui-muted">Viewing
+        <select className="crm-input w-auto" aria-label="Viewing agent" value={agent} onChange={(event) => setAgent(event.target.value)}>
+          <option value="self">My Queue</option>
+          {directory.members.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+        </select>
+      </label>
+    </div>}
+    {error && <p role="alert" className="text-sm text-cui-danger">{error}{' '}
+      <button type="button" className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button></p>}
+    <div className="grid gap-4 md:grid-cols-2">
+      <PersonalTaskRadar key={`tasks:${agent}`} agent={agent} />
+      <ReplyRadar key={`messages:${agent}`} agent={agent} />
+    </div>
+  </section>;
+}

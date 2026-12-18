@@ -26,6 +26,20 @@ it('returns no customer data or database queries for a marketing-only member', a
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+it('does not expose the member selector to a non-admin even with team permissions', async () => {
+  const fetcher = vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input));
+    expect(url.pathname).toBe('/rest/v1/agency_members');
+    expect(url.searchParams.get('user_id')).toBe(`eq.${actor}`);
+    return Response.json({ role: 'agent' });
+  });
+  vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://db.example.invalid', 'key', { global: { fetch: fetcher } }));
+  vi.mocked(getApiSession).mockResolvedValue({ error: null, user: { id: actor, aud: 'authenticated',
+    app_metadata: {}, user_metadata: {}, created_at: '' }, teamAccess: { mode: 'restricted', grants: { 'team.manage': 'agency' } } });
+  expect(await (await GET(request('radar-members'))).json()).toEqual({ isAdmin: false, members: [] });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 it('scopes lead counts and personal task metrics to the signed-in member', async () => {
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input));

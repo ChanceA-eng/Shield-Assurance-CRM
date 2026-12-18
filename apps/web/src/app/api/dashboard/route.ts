@@ -7,9 +7,12 @@ import { loadHomePremiumMetrics, type DashboardData, type DashboardRenewal } fro
 import { hasTeamPermission } from '../../../lib/team-request-access';
 import { taskScope } from '../../../lib/task-access';
 import { loadTaskTimeliness } from '../../../lib/task-timeliness';
+import { loadRadarTasks } from '../../../lib/dashboard-radar-tasks';
+import { loadDashboardUnreadRadar } from '../../../lib/dashboard-unread-radar';
+import { getAgencyTimeZone } from '../../../lib/automation-settings';
 import { databaseError, workspaceApiError } from '../../../lib/workspace-api';
 import { WorkspaceError } from '../../../lib/record-scope';
-import { isRecord } from '../../../lib/workspace-validation';
+import { isRecord, isUuid } from '../../../lib/workspace-validation';
 
 function isRenewal(value: unknown): value is DashboardRenewal {
   return isRecord(value) && typeof value.id === 'string' && typeof value.insured_name === 'string'
@@ -34,6 +37,31 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const scope = taskScope(access, 'tasks.view');
     const section = request.nextUrl.searchParams.get('section') ?? 'overview';
     const response = (data: unknown): NextResponse => NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } });
+    if (section === 'radar-members') {
+      const current = await db.from('agency_members').select('role').eq('user_id', session.user.id).eq('active', true).maybeSingle();
+      if (current.error) throw databaseError(current.error);
+      if (!current.data) throw new WorkspaceError('Active agency membership is required.', 403);
+      const isAdmin = ['owner', 'admin'].includes(current.data.role) && hasTeamPermission(access, 'team.manage');
+      if (!isAdmin) return response({ isAdmin: false, members: [] });
+      const members = await db.from('agency_members').select('user_id,email,team_name').eq('active', true).order('email');
+      if (members.error) throw databaseError(members.error);
+      return response({ isAdmin: true, members: (members.data ?? []).map((member) => ({
+        id: member.user_id, name: member.team_name?.trim() ? `${member.team_name.trim()} (${member.email})` : member.email,
+      })) });
+    }
+    if (section === 'radar-tasks') {
+      const selected = request.nextUrl.searchParams.get('agent') ?? 'self';
+      if (selected !== 'self' && !isUuid(selected)) throw new WorkspaceError('Choose a valid agent.', 400);
+      if (!scope) return response({ tasks: null });
+      const timeZone = await getAgencyTimeZone(db);
+      return response({ tasks: await loadRadarTasks(db, session.user.id, selected === 'self' ? session.user.id : selected, new Date(), timeZone) });
+    }
+    if (section === 'radar-messages') {
+      const selected = request.nextUrl.searchParams.get('agent') ?? 'self';
+      if (selected !== 'self' && !isUuid(selected)) throw new WorkspaceError('Choose a valid agent.', 400);
+      if (!hasTeamPermission(access, 'messages.view', 'assigned')) return response({ messages: null });
+      return response({ messages: await loadDashboardUnreadRadar(db, session.user.id, selected === 'self' ? session.user.id : selected) });
+    }
     if (section === 'tasks') {
       return response({ tasks: scope ? await loadTaskTimeliness(db, new Date(), { actor: session.user.id, scope }) : null });
     }
