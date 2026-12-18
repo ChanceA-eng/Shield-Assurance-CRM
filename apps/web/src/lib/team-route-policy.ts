@@ -153,6 +153,7 @@ routes(['/staff-policy-requests'], { GET: handler('records'), POST: handler('rec
 routes(['/record-assets'], { GET: handler('records'), POST: handler('records'), PATCH: handler('records') });
 routes(['/record-contact-preference'], { GET: handler('records'), PUT: handler('records') });
 routes(['/renewals/reviews'], { POST: handler('records'), PATCH: handler('records') });
+routes(['/reports/agent-performance'], { GET: handler('records'), POST: handler('records') });
 routes(['/reports', '/reports/[reportSlug]'], { GET: handler('records') });
 routes(['/sales-sequences'], { GET: permission('campaigns.view', false), POST: permission('automation.manage', false), PATCH: permission('automation.manage', false) });
 routes(['/sales-templates'], { GET: handler('templates'), PATCH: handler('templates'), POST: handler('templates') });

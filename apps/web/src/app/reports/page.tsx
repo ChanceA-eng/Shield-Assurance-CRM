@@ -20,6 +20,7 @@ import {
 } from 'recharts';
 import SectionLayout from '../../components/crm/SectionLayout';
 import { CRM_COLORS } from '../../lib/crm-colors';
+import AgentPerformanceReport from '../../components/crm/AgentPerformanceReport';
 
 type ReportsRange = 'mtd' | 'ytd' | 'qtd' | '12m';
 type ReportSlug = 'production' | 'renewals' | 'claims' | 'endorsements' | 'leads' | 'carriers';
@@ -91,6 +92,7 @@ export default function ReportsPage(): JSX.Element {
   const [data, setData] = useState<ReportsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [performanceAccess, setPerformanceAccess] = useState(false);
   const requestId = useRef(0);
 
   const fetchReports = useCallback(async (): Promise<void> => {
@@ -176,6 +178,8 @@ export default function ReportsPage(): JSX.Element {
               </Link>
             ))}
           </section>
+
+          <AgentPerformanceReport range={range} carrier={carrier} onAccessChange={setPerformanceAccess} />
 
           <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <article className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm xl:col-span-2">
@@ -289,6 +293,10 @@ export default function ReportsPage(): JSX.Element {
             <article className="rounded-2xl border border-cui-light bg-white p-4 shadow-sm">
               <h3 className="text-sm font-semibold text-cui-text">Report Cards</h3>
               <div className="mt-3 space-y-2">
+                {performanceAccess ? <a href="#agent-performance" className="block rounded-xl border border-cui-border bg-cui-light px-3 py-2 hover:bg-cui-body">
+                  <p className="font-semibold text-cui-text">Team / Agent Performance</p>
+                  <p className="text-xs text-cui-muted">Recorded production and task performance.</p>
+                </a> : null}
                 {reportCards.map((card) => (
                   <Link key={card.id} href={card.href} className="block rounded-xl border border-cui-border bg-cui-light px-3 py-2 hover:bg-cui-body">
                     <p className="font-semibold text-cui-text">{card.title}</p>

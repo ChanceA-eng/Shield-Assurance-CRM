@@ -2345,6 +2345,14 @@ The client thread reads persisted Resend events inline; unlinked historical/unce
 
 Account authentication, domain/DNS verification, webhook registration and real sending require authorized Resend access. If account access is not available during implementation, complete those steps in the Resend dashboard; placeholder environment entries do not prove external setup. Keep existing mailbox delivery and forward replies only after verifying the receiving configuration.
 
+## Agent performance reporting
+
+The owner and active admins with agency report access can record or correct a policy's selling agent, actual bind date, and written premium from **Reports → Team / Agent Performance → Record sales credit**. Existing policies are not automatically credited: account assignment, policy effective dates, and the staff member recording a policy are not reliable proof of who sold it or when it was bound. Credit changes are revision-checked and audited. Deleting a policy removes its current credit from the report but preserves the credit history.
+
+The leaderboard and both CSV exports include recorded credits by bind date and carrier. They exclude policies without recorded credit and show explicitly unassigned credit separately. Written premium is the recorded amount, not net premium or a cancellation adjustment; policy status appears in the detailed drilldown and export. Task rates use completed, assigned tasks with valid due and completion times in the selected period, across all carriers; ambiguous assignee names are not attributed. Task results require agency-wide task access. Scores, targets, response times, and streaks are not inferred.
+
+Deploy `20261218200000_policy_sales_credits.sql` before the application. Apply reviewed migrations individually using the existing transactional procedure; never backfill sales attribution from current account assignments.
+
 ## Build Notes
 
 - The web app depends on `@prisma/client` and `pdf-parse` at build/runtime.
