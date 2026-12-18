@@ -34,7 +34,7 @@ beforeEach(async () => {
   await db.query(`insert into agency_members(user_id,email,role,team_name) values($1,'owner@example.test','owner','Alex Agent'),
     ($2,'colleague@example.test','agent','Sam Support')`, [owner, colleague]);
   for (const migration of ['20261109160000_google_calendar_appointments.sql', '20261109170000_calendar_task_status_sync.sql', '20261109180000_zoom_appointments.sql',
-    '20261120048000_scoped_team_calendar.sql', '20261218210000_shared_agency_calendar.sql']) {
+    '20261120048000_scoped_team_calendar.sql', '20261218210000_shared_agency_calendar.sql', '20261219010000_calendar_unavailability.sql']) {
     const sql = await readFile(new URL(`../../../supabase/migrations/${migration}`, import.meta.url), 'utf8');
     await db.exec(sql.replace(/^\uFEFF/, ''));
   }
@@ -102,4 +102,33 @@ it('assigns unused stable colors, rejects duplicate choices, and blocks inactive
   expect((await db.query(`select has_table_privilege('authenticated','calendar_member_preferences','update') as allowed`)).rows).toEqual([{ allowed: false }]);
   await db.query('delete from agency_members where user_id=$1', [colleague]);
   expect((await db.query('select user_id from calendar_member_preferences where user_id=$1', [colleague])).rows).toEqual([]);
+});
+
+it('blocks overlapping bookings for recurring local unavailable periods across daylight saving time', async () => {
+  const start = '2030-03-03 09:00', end = '2030-03-03 10:00';
+  const block = await db.query<{ id: string }>(`select (save_calendar_unavailability($1,$2,$3,'America/New_York',true,'2030-03-17')).id`, [owner, start, end]);
+  const periods = await db.query<{ starts_at: Date }>(`select starts_at from calendar_team_unavailability($1,'2030-03-01T00:00Z','2030-03-25T00:00Z') order by starts_at`, [colleague]);
+  expect(periods.rows.map((row) => new Date(row.starts_at).toISOString())).toEqual([
+    '2030-03-03T14:00:00.000Z', '2030-03-10T13:00:00.000Z', '2030-03-17T13:00:00.000Z',
+  ]);
+  await expect(save(owner, { subject: 'Conflict', event_date: '2030-03-10', event_time: '06:15' }, true))
+    .rejects.toMatchObject({ code: 'PT409' });
+  await save(owner, { subject: 'No conflict', event_date: '2030-03-10', event_time: '07:00' }, true);
+  await expect(db.query('select delete_calendar_unavailability($1,$2)', [colleague, block.rows[0].id])).rejects.toMatchObject({ code: 'P0002' });
+  await db.query('select delete_calendar_unavailability($1,$2)', [owner, block.rows[0].id]);
+  await save(owner, { event_time: '06:15', expected_revision: 0, change_note: 'Client changed time.' });
+  expect((await db.query(`select has_table_privilege('authenticated','calendar_unavailability','select') as allowed,
+    has_function_privilege('authenticated','calendar_team_unavailability(uuid,timestamptz,timestamptz)','execute') as callable`)).rows)
+    .toEqual([{ allowed: false, callable: false }]);
+});
+
+it('keeps recurring periods conservative when a future local time falls in a daylight-saving gap', async () => {
+  await db.query(`select save_calendar_unavailability($1,'2030-03-03 02:30','2030-03-03 03:30','America/New_York',true,'2030-03-10')`, [owner]);
+  const intervals = await db.query<{ starts_at: Date; ends_at: Date }>(
+    `select starts_at,ends_at from calendar_team_unavailability($1,'2030-03-10T00:00Z','2030-03-11T00:00Z')`, [colleague]);
+  expect(intervals.rows).toHaveLength(1);
+  expect(new Date(intervals.rows[0].starts_at).toISOString()).toBe('2030-03-10T06:30:00.000Z');
+  expect(new Date(intervals.rows[0].ends_at).toISOString()).toBe('2030-03-10T08:30:00.000Z');
+  await expect(save(owner, { subject: 'DST conflict', event_date: '2030-03-10', event_time: '00:00' }, true))
+    .rejects.toMatchObject({ code: 'PT409' });
 });

@@ -21,6 +21,17 @@ export interface CalendarChange {
   created_at: string;
 }
 
+export interface UnavailableBlock {
+  id: string; start_local: string; end_local: string;
+  time_zone: import('./agency-time').AgencyTimeZone; weekly: boolean; repeat_until: string | null;
+}
+
+export interface CalendarAvailability {
+  blocks: UnavailableBlock[];
+  intervals: Array<{ id: string; user_id: string; start: string; end: string; source: 'google' | 'crm' }>;
+  errors: Array<{ user_id: string; message: string }>;
+}
+
 export function calendarInitials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 }

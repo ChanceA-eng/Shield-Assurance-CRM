@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { calendarBusy, calendarRequest, CalendarHttpError } from './google-calendar';
-import { ownedAppointment, prepareAppointmentChange, syncAppointment, publicAppointment, type Appointment } from './appointment-lifecycle';
+import { calendarBusy, calendarRequest, CalendarHttpError, ownCalendarConnection } from './google-calendar';
+import { checkAppointmentAvailability, ownedAppointment, prepareAppointmentChange, syncAppointment, publicAppointment, type Appointment } from './appointment-lifecycle';
 vi.mock('./agency-membership', () => ({ activeAgencyMember: vi.fn().mockResolvedValue({ active: true }) }));
 vi.mock('./automation-settings', () => ({ getAgencyTimeZone: vi.fn().mockResolvedValue('America/Phoenix') }));
-vi.mock('./google-calendar', async (original) => ({ ...await original<typeof import('./google-calendar')>(), calendarRequest: vi.fn(), calendarBusy: vi.fn() }));
+vi.mock('./google-calendar', async (original) => ({ ...await original<typeof import('./google-calendar')>(), calendarRequest: vi.fn(), calendarBusy: vi.fn(), ownCalendarConnection: vi.fn() }));
 const actor = '10000000-0000-4000-8000-000000000001', id = '10000000-0000-4000-8000-000000000002';
 let event: Appointment, remote: Record<string, unknown> | null, db: SupabaseClient;
 let providerCalls: Array<{ method: string; path: string; body: Record<string, unknown> | null }>;
@@ -31,6 +31,7 @@ beforeEach(() => {
     },
   } });
   vi.mocked(calendarBusy).mockResolvedValue([]);
+  vi.mocked(ownCalendarConnection).mockResolvedValue({ user_id: actor, email: 'qa@example.invalid', status: 'connected', last_error: null });
   vi.mocked(calendarRequest).mockImplementation(async (_db, _actor, path, init) => {
     const method = init?.method ?? 'GET', body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     providerCalls.push({ method, path, body });
@@ -93,11 +94,32 @@ it('cancels remotely idempotently and retains the local cancelled event identity
   expect(event.google_event_id).not.toBeNull();
 });
 it('does not require or contact Google for manual phone appointments', async () => {
+  vi.mocked(ownCalendarConnection).mockResolvedValue(null);
   event = { ...event, meeting_type: 'phone', sync_status: 'not_required' };
-  await prepareAppointmentChange(db, actor, id, { subject: 'Phone' }, true);
+  await prepareAppointmentChange(db, actor, id, { subject: 'Phone', event_date: '2030-01-15', event_time: '10:00' }, true);
   await syncAppointment(db, actor, id);
   expect(calendarRequest).not.toHaveBeenCalled();
   expect(calendarBusy).not.toHaveBeenCalled();
+});
+it('checks connected Google availability for unsynced appointments and excludes the existing provider event', async () => {
+  event = { ...event, meeting_type: 'phone', calendar_sync: false };
+  await checkAppointmentAvailability(db, actor, event);
+  expect(calendarBusy).toHaveBeenCalledWith(db, actor, '2030-01-15T17:00:00.000Z', '2030-01-15T17:30:00.000Z', event.google_event_id);
+  vi.mocked(calendarBusy).mockResolvedValue([{ start: '2030-01-15T17:00:00Z', end: '2030-01-15T17:30:00Z' }]);
+  await expect(checkAppointmentAvailability(db, actor, event)).rejects.toMatchObject({ status: 409 });
+});
+it('checks the full local day and fails closed if Google needs reconnection', async () => {
+  event = { ...event, meeting_type: 'phone', all_day: true, event_date: '2030-03-10', time_zone: 'America/New_York' };
+  await checkAppointmentAvailability(db, actor, event);
+  expect(calendarBusy).toHaveBeenCalledWith(db, actor, '2030-03-10T05:00:00.000Z', '2030-03-11T04:00:00.000Z', event.google_event_id);
+  vi.mocked(ownCalendarConnection).mockResolvedValue({ user_id: actor, email: 'qa@example.invalid', status: 'reconnect', last_error: null });
+  await expect(checkAppointmentAvailability(db, actor, event)).rejects.toMatchObject({ status: 409 });
+});
+it('checks Google again when an existing appointment is reopened', async () => {
+  event = { ...event, meeting_type: 'phone', status: 'completed' };
+  vi.mocked(calendarBusy).mockResolvedValue([{ start: '2030-01-15T17:00:00Z', end: '2030-01-15T17:30:00Z' }]);
+  await expect(prepareAppointmentChange(db, actor, id, { status: 'scheduled' }, false)).rejects.toMatchObject({ status: 409 });
+  expect(calendarBusy).toHaveBeenCalledWith(db, actor, expect.any(String), expect.any(String), event.google_event_id);
 });
 it('rejects Calendar conflicts before persistence and persists conflicts discovered during provider retry', async () => {
   vi.mocked(calendarBusy).mockResolvedValue([{ start: '2030-01-15T17:00:00Z', end: '2030-01-15T17:30:00Z' }]);

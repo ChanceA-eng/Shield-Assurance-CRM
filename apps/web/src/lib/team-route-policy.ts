@@ -72,6 +72,7 @@ routes(['/events'], { GET: handler('calendar'), POST: handler('calendar'), PATCH
 routes(['/events/[eventId]/confirmation', '/events/[eventId]/sync'], { POST: handler('calendar') });
 routes(['/events/[eventId]/history'], { GET: handler('calendar') });
 routes(['/calendar/team'], { GET: handler('calendar'), PATCH: handler('calendar') });
+routes(['/calendar/availability'], { GET: handler('calendar'), POST: handler('calendar'), DELETE: handler('calendar') });
 routes(['/gmail'], { GET: handler('personal'), DELETE: handler('personal') });
 routes(['/gmail/private'], { GET: handler('personal'), POST: permission('messages.send') });
 routes(['/gmail/private/send'], { POST: permission('messages.send') });

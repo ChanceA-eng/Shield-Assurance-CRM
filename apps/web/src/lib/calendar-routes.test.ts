@@ -59,9 +59,9 @@ describe('calendar route contracts', () => {
     respond = () => json({ id, subject: 'Call', sync_status: 'not_required' });
     expect((await POST(request('', 'POST', { id, subject: 'Call', event_date: '2026-11-02', event_time: '14:15', all_day: false }))).status).toBe(201);
     expect(calls.map((call) => call.url.pathname)).toEqual([
-      '/rest/v1/outreach_settings', '/rest/v1/rpc/save_calendar_event',
+      '/rest/v1/outreach_settings', '/rest/v1/google_calendar_connections', '/rest/v1/rpc/save_calendar_event',
     ]);
-    expect(calls[1].body).toMatchObject({ p_id: id, p_create: true, p_actor: 'QA agent', p_user: id });
+    expect(calls[2].body).toMatchObject({ p_id: id, p_create: true, p_actor: 'QA agent', p_user: id });
   });
   it('rejects nonexistent agency-local appointment times before persistence', async () => {
     agencyTimeZone = 'America/New_York';

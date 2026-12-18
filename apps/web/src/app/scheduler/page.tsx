@@ -7,14 +7,14 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EventDropArg } from '@fullcalendar/core';
+import type { EventDropArg, EventInput } from '@fullcalendar/core';
 import type { DateClickArg } from '@fullcalendar/interaction';
 import SectionLayout from '../../components/crm/SectionLayout';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import RecordPicker from '../../components/crm/RecordPicker';
 import { workspaceFetch, workspacePages } from '../../lib/workspace-fetch';
 import { calendarDate } from '../../lib/calendar-event';
-import { DEFAULT_AGENCY_TIME_ZONE, formatAgencyDateTime, type AgencyTimeZone } from '../../lib/agency-time';
+import { DEFAULT_AGENCY_TIME_ZONE, addAgencyDays, agencyDateTimeInput, agencyInputToIso, formatAgencyDateTime, type AgencyTimeZone } from '../../lib/agency-time';
 import { useAgencyTimeZone } from '../../hooks/useAgencyTimeZone';
 import type { Route } from 'next';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -26,8 +26,9 @@ import { canAccessTeamPage } from '../../lib/team-page-access';
 import { staffRecordScope } from '../../lib/staff-records';
 import { CRM_COLORS } from '../../lib/crm-colors';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, List, Plus, RefreshCw, Search, Users, X } from 'lucide-react';
-import { calendarInitials, calendarTextColor, type CalendarAgent, type CalendarChange, type CalendarTeam } from '../../lib/calendar-team';
+import { calendarInitials, calendarTextColor, type CalendarAgent, type CalendarAvailability, type CalendarChange, type CalendarTeam } from '../../lib/calendar-team';
 import Avatar from '../../components/crm/Avatar';
+import CalendarUnavailability from '../../components/crm/CalendarUnavailability';
 
 interface CalendarEvent {
   user_id: string;
@@ -81,6 +82,12 @@ function Scheduler(): JSX.Element {
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [status, setStatus] = useState('all');
   const [calendarView, setCalendarView] = useState('dayGridMonth');
+  const [allHours, setAllHours] = useState(false);
+  const [range, setRange] = useState<{ start: string; end: string } | null>(null);
+  const [availability, setAvailability] = useState<CalendarAvailability>({ blocks: [], intervals: [], errors: [] });
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityVersion, setAvailabilityVersion] = useState(0);
   const [confirmEmail, setConfirmEmail] = useState(true), [pendingConfirmation, setPendingConfirmation] = useState<{ id: string; conversation: string } | null>(null);
   const [notice, setNotice] = useState('');
   const calendar = useRef<FullCalendar>(null);
@@ -100,6 +107,7 @@ function Scheduler(): JSX.Element {
       ]);
       setEvents(rows); setTasks(dayTasks); setTeam(roster); setError('');
       setMyColor(roster.agents.find((agent) => agent.user_id === roster.current_user_id)?.color ?? '');
+      setAvailabilityVersion((version) => version + 1);
       setLoadError(false);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not load calendar.');
@@ -108,6 +116,27 @@ function Scheduler(): JSX.Element {
     finally { setLoading(false); }
   }, [canViewTasks]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!list) return;
+    const today = calendarDate(new Date(), timeZone);
+    setRange({ start: addAgencyDays(today, -7, timeZone), end: addAgencyDays(today, 35, timeZone) });
+  }, [list, timeZone]);
+  useEffect(() => {
+    if (!range || !agency.timeZone) return;
+    const start = agencyInputToIso(`${range.start}T00:00`, agency.timeZone);
+    const end = agencyInputToIso(`${range.end}T00:00`, agency.timeZone);
+    if (!start || !end) { setAvailabilityError('The calendar range is invalid.'); return; }
+    let active = true;
+    setAvailabilityLoading(true);
+    setAvailabilityError('');
+    setAvailability((current) => ({ ...current, intervals: [], errors: [] }));
+    const query = new URLSearchParams({ start, end });
+    void workspaceFetch<CalendarAvailability>(`/api/calendar/availability?${query}`)
+      .then((result) => { if (active) { setAvailability(result); setAvailabilityError(''); } })
+      .catch((failure: unknown) => { if (active) setAvailabilityError(failure instanceof Error ? failure.message : 'Availability could not be loaded.'); })
+      .finally(() => { if (active) setAvailabilityLoading(false); });
+    return () => { active = false; };
+  }, [range, agency.timeZone, availabilityVersion]);
   const open = useCallback((event: CalendarEvent): void => {
     setEditing(event);
     setChangeNote('');
@@ -146,7 +175,7 @@ function Scheduler(): JSX.Element {
   const today = calendarDate(new Date(), timeZone);
   const todayEvents = visible.filter((event) => event.event_date.slice(0, 10) === today && event.status === 'scheduled')
     .sort((a, b) => (a.event_time ?? '').localeCompare(b.event_time ?? ''));
-  const calendarEvents = visible.map((event) => {
+  const calendarEvents: EventInput[] = visible.map((event) => {
     const start = event.all_day ? event.event_date.slice(0, 10) : `${event.event_date.slice(0, 10)}T${event.event_time?.slice(0, 5) || '09:00'}`;
     const color = agents.get(event.user_id)?.color ?? CRM_COLORS.primary;
     return { id: event.id, title: `${event.status === 'cancelled' ? 'Cancelled: ' : ''}${event.title || event.subject}`, start,
@@ -155,6 +184,10 @@ function Scheduler(): JSX.Element {
       classNames: event.status === 'cancelled' ? ['opacity-50', 'line-through'] : event.status === 'completed' ? ['opacity-70'] : [],
       startEditable: event.status === 'scheduled' };
   });
+  const busyEvents: EventInput[] = availability.intervals.filter((interval) => !hiddenAgents.includes(interval.user_id))
+    .map((interval) => ({ id: interval.id, title: 'Busy', start: agencyDateTimeInput(interval.start, timeZone),
+      end: agencyDateTimeInput(interval.end, timeZone), display: calendarView === 'dayGridMonth' ? 'block' : 'background',
+      editable: false, backgroundColor: agents.get(interval.user_id)?.color ?? CRM_COLORS.primary, extendedProps: { busyOwner: interval.user_id } }));
   async function save(id: string, changes: Record<string, unknown>, create = false, original?: CalendarEvent): Promise<boolean> {
     if (!canEdit) { setError('Calendar editing permission is required.'); return false; }
     if (!agency.timeZone) { setError(agency.error ?? 'Agency time zone is still loading.'); return false; }
@@ -234,6 +267,11 @@ function Scheduler(): JSX.Element {
     </div>
     {error ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded border border-cui-danger/30 bg-cui-danger/10 p-3 text-sm text-cui-text">{error}<button disabled={loading || busy} onClick={() => void load()} className="font-semibold underline">Refresh calendar</button></div> : null}
     {notice ? <p role="status" className="mb-3 text-sm text-cui-success">{notice}</p> : null}
+    {availabilityLoading ? <p role="status" className="mb-3 text-sm text-cui-muted">Checking availability...</p> : null}
+    {availabilityError || availability.errors.length ? <div role="alert" className="mb-3 text-sm text-cui-danger">
+      {availabilityError || availability.errors.map((item) => `${agents.get(item.user_id)?.name ?? 'Agent'}: ${item.message}`).join(' ')}
+      {' '}<button className="font-semibold underline" onClick={() => setAvailabilityVersion((version) => version + 1)}>Retry availability</button>
+    </div> : null}
     {pendingConfirmation ? <button type="button" disabled={busy} className="mb-3 text-sm font-semibold text-cui-primary underline" onClick={() => {
       setBusy(true); setError('');
       void sendAppointmentConfirmation(pendingConfirmation.id, pendingConfirmation.conversation)
@@ -243,7 +281,7 @@ function Scheduler(): JSX.Element {
     }}>Retry appointment confirmation</button> : null}
     {loading ? <div role="status" aria-label="Loading calendar" className="mb-3 h-2 rounded bg-cui-light" /> : null}
     <div className="grid items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <aside className="space-y-5" aria-label="Calendar sidebar">
+      <aside className="space-y-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto" aria-label="Calendar sidebar">
         <Card className="!rounded-2xl">
           <CardBody className="space-y-4">
             <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Team calendars</h3><span className="rounded-full bg-cui-light px-2 py-0.5 text-xs text-cui-muted">{team?.agents.length ?? 0}</span></div>
@@ -262,6 +300,7 @@ function Scheduler(): JSX.Element {
               <label className="flex items-center justify-between text-xs font-semibold">My calendar color<input aria-label="My calendar color" type="color" value={myColor || '#087ca1'} disabled={busy} onChange={(event) => setMyColor(event.target.value)} className="h-8 w-10 cursor-pointer rounded border border-cui-border bg-white p-1" /></label>
               {myColor && myColor !== agents.get(team.current_user_id)?.color ? <button disabled={busy} className="crm-button mt-3 w-full" onClick={() => void saveColor()}>Save color</button> : null}
             </div> : null}
+            <CalendarUnavailability blocks={availability.blocks} timeZone={timeZone} onChange={() => setAvailabilityVersion((version) => version + 1)} />
             <Link href="/account?tab=integrations" className="crm-button w-full text-xs">Connect calendar</Link>
           </CardBody>
         </Card>
@@ -295,11 +334,13 @@ function Scheduler(): JSX.Element {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
             <label className="flex min-w-0 max-w-sm flex-1 items-center gap-2 rounded-xl bg-cui-light/70 px-3 text-cui-muted"><Search size={16} aria-hidden /><span className="sr-only">Search appointments</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search appointments or agents" className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-cui-text outline-none" /></label>
+            <span className="text-xs text-cui-muted">Busy times are private</span>
             <label className="flex items-center gap-2 text-xs text-cui-muted"><input type="checkbox" checked={confirmEmail} onChange={(event) => setConfirmEmail(event.target.checked)} />Email contacts about cancellations and reschedules</label>
           </div>
           {!list ? <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-5 sm:px-5">
             <div className="flex flex-wrap items-center gap-2"><button aria-label="Previous period" className="crm-button !min-h-8 !p-1.5" onClick={() => calendar.current?.getApi().prev()}><ChevronLeft size={17} aria-hidden /></button><button aria-label="Next period" className="crm-button !min-h-8 !p-1.5" onClick={() => calendar.current?.getApi().next()}><ChevronRight size={17} aria-hidden /></button><h3 className="ml-1 text-base font-semibold tracking-tight text-cui-dark sm:text-lg">{calendarTitle}</h3><button className="crm-button ml-1 !min-h-8 !py-1 text-xs" onClick={() => calendar.current?.getApi().today()}>Today</button></div>
             <div className="flex rounded-xl bg-cui-light p-1" aria-label="Calendar period">{[['dayGridMonth', 'Month'], ['timeGridWeek', 'Week'], ['timeGridDay', 'Day']].map(([value, label]) => <button key={value} aria-pressed={calendarView === value} onClick={() => calendar.current?.getApi().changeView(value)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-cui-primary ${calendarView === value ? 'bg-white text-cui-text shadow-sm' : 'text-cui-muted hover:text-cui-text'}`}>{label}</button>)}</div>
+            {calendarView !== 'dayGridMonth' ? <button type="button" className="crm-button text-xs" aria-pressed={allHours} onClick={() => setAllHours((value) => !value)}>{allHours ? 'Show 4 AM–9 PM' : 'Show all hours'}</button> : null}
           </div> : null}
           <div className="crm-calendar crm-team-calendar px-3 pb-4 sm:px-5">
         {list ? <div className="space-y-3">
@@ -322,12 +363,17 @@ function Scheduler(): JSX.Element {
           </article>)}
           {!loading && !loadError && !visible.length ? <p className="text-sm text-cui-muted">No appointments in this view.</p> : null}
         </div> : <FullCalendar ref={calendar} plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]} timeZone="UTC" initialView="dayGridMonth" height="max(660px, calc(100dvh - 260px))" headerToolbar={false}
-          datesSet={(arg) => { setCalendarView(arg.view.type); setCalendarTitle(arg.view.title); }} events={calendarEvents}
+          slotMinTime={allHours ? '00:00:00' : '04:00:00'} slotMaxTime={allHours ? '24:00:00' : '21:00:00'} scrollTime="04:00:00"
+          datesSet={(arg) => { setCalendarView(arg.view.type); setCalendarTitle(arg.view.title);
+            const next = { start: arg.startStr.slice(0, 10), end: arg.endStr.slice(0, 10) };
+            setRange((current) => current?.start === next.start && current.end === next.end ? current : next); }} events={[...calendarEvents, ...busyEvents]}
           dayMaxEvents={3} fixedWeekCount={false} nowIndicator eventDisplay="block" displayEventTime
           eventTimeFormat={{ hour: 'numeric', minute: '2-digit', meridiem: 'short' }}
           eventContent={(arg) => {
             const event = visible.find((row) => row.id === arg.event.id);
-            return <div className="min-w-0 px-1.5 py-0.5"><div className="flex items-center gap-1 text-[11px]"><span className="truncate font-semibold">{arg.timeText}</span>{event ? <span className="truncate opacity-90">{agents.get(event.user_id)?.name}</span> : null}</div><div className="truncate text-xs font-semibold">{arg.event.title}</div></div>;
+            const busyOwner = typeof arg.event.extendedProps.busyOwner === 'string' ? arg.event.extendedProps.busyOwner : null;
+            const ownerName = event ? agents.get(event.user_id)?.name : busyOwner ? agents.get(busyOwner)?.name : null;
+            return <div className="min-w-0 px-1.5 py-0.5"><div className="flex items-center gap-1 text-[11px]"><span className="truncate font-semibold">{arg.timeText}</span>{ownerName ? <span className="truncate opacity-90">{ownerName}</span> : null}</div><div className="truncate text-xs font-semibold">{arg.event.title}</div></div>;
           }}
           editable={canEdit && !busy} eventDurationEditable={false} selectable={canEdit} dateClick={canEdit ? dateClick : undefined}
           eventClick={(arg) => { const event = events.find((row) => row.id === arg.event.id); if (event) open(event); }} eventDrop={drop} />}

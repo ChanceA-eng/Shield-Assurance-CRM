@@ -10,6 +10,7 @@ const agents = [
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/agency/time-zone', (route) => route.fulfill({ json: { time_zone: 'America/Phoenix' } }));
+  await page.route('**/api/calendar/availability?**', (route) => route.fulfill({ json: { blocks: [], intervals: [], errors: [] } }));
   await page.route('**/api/calendar/team', (route) => route.fulfill({ json: { current_user_id: colleague, agents } }));
   await page.route('**/api/events/*/history', (route) => route.fulfill({ json: [
     { id: 1, actor_name: 'Alex Agent', note: 'Client requested a phone review.', action: 'appointment_edited', created_at: '2030-01-01T18:00:00Z' },
@@ -21,6 +22,46 @@ test.beforeEach(async ({ page }) => {
     { id: '40000000-0000-4000-8000-000000000004', user_id: colleague, subject: 'Renewal call', description: '',
       event_date: '2030-01-16', event_time: '11:00', status: 'scheduled', all_day: false, meeting_type: 'phone' },
   ] }));
+});
+
+test('manages recurring unavailable periods and shows private busy overlays', async ({ page }) => {
+  const saved: unknown[] = [];
+  let blocks: unknown[] = [];
+  await page.route('**/api/calendar/availability**', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      saved.push(body); blocks = [{ id: eventId, ...body }];
+      return route.fulfill({ status: 201, json: { id: eventId } });
+    }
+    if (route.request().method() === 'DELETE') {
+      saved.push(route.request().postDataJSON()); blocks = [];
+      return route.fulfill({ json: { ok: true } });
+    }
+    const from = Date.parse(new URL(route.request().url()).searchParams.get('start')!);
+    return route.fulfill({ json: { blocks, errors: [], intervals: [{ id: 'private-busy', user_id: owner,
+      start: new Date(from + 17 * 3600000).toISOString(), end: new Date(from + 18 * 3600000).toISOString(), source: 'google' }] } });
+  });
+  await page.goto('/browser-tests/calendar-harness.html');
+  await expect(page.locator('.fc-daygrid-event').filter({ hasText: 'Busy' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  await expect(page.locator('.fc-bg-event')).toHaveCount(1);
+  await page.getByRole('checkbox', { name: "Show Alex Agent's calendar" }).uncheck();
+  await expect(page.locator('.fc-bg-event')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Set unavailable' }).click();
+  const dialog = page.getByRole('dialog', { name: 'My unavailable time' });
+  await dialog.getByLabel('Time zone').selectOption('America/New_York');
+  await dialog.getByLabel('Start', { exact: true }).fill('2030-03-04T09:00');
+  await dialog.getByLabel('End', { exact: true }).fill('2030-03-04T10:00');
+  await dialog.getByLabel('Repeat weekly').check();
+  await dialog.getByLabel('Repeat through (optional)').fill('2030-04-30');
+  await dialog.getByRole('button', { name: 'Save unavailable time' }).click();
+  await expect(dialog.getByText('America/New_York / Weekly through 2030-04-30')).toBeVisible();
+  expect(saved[0]).toMatchObject({ start_local: '2030-03-04T09:00', end_local: '2030-03-04T10:00',
+    time_zone: 'America/New_York', weekly: true, repeat_until: '2030-04-30' });
+  page.once('dialog', (confirmation) => confirmation.accept());
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(dialog.getByText('No unavailable periods.')).toBeVisible();
+  expect(saved[1]).toEqual({ id: eventId });
 });
 
 test('filters shared appointments by avatar and agent name, and persists the current agent color', async ({ page }) => {
@@ -44,7 +85,7 @@ test('filters shared appointments by avatar and agent name, and persists the cur
   });
   await page.getByLabel('My calendar color').fill('#112233');
   await page.getByRole('button', { name: 'Save color' }).click();
-  await expect(page.getByRole('status')).toContainText('color was saved');
+  await expect(page.getByRole('status').filter({ hasText: 'color was saved' })).toBeVisible();
   expect(colors).toEqual([{ color: '#112233' }]);
 });
 
@@ -87,6 +128,24 @@ test('keeps the modern calendar and agent sidebar usable on mobile and switches 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Day', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Day', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('keeps the team sidebar visible while scrolling and offers all hours on demand', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto('/browser-tests/calendar-harness.html');
+  const sidebar = page.getByRole('complementary', { name: 'Calendar sidebar' });
+  await expect(sidebar.getByRole('heading', { name: 'Team calendars' })).toBeVisible();
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  await expect(page.locator('.fc-timegrid-slot[data-time="04:00:00"]')).toHaveCount(2);
+  await expect(page.locator('.fc-timegrid-slot[data-time="03:30:00"]')).toHaveCount(0);
+  await expect(page.locator('.fc-timegrid-slot[data-time="21:00:00"]')).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 500));
+  const box = await sidebar.boundingBox();
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect(box?.y).toBeLessThan(80);
+  await page.getByRole('button', { name: 'Show all hours' }).click();
+  await expect(page.locator('.fc-timegrid-slot[data-time="03:30:00"]')).toHaveCount(2);
+  await expect(page.locator('.fc-timegrid-slot[data-time="21:00:00"]')).toHaveCount(2);
 });
 
 test('conversation reschedules and cancellations submit required notes and retain the draft on failure', async ({ page }) => {

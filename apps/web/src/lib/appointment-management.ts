@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { calendarBusy, calendarStateHash, ownCalendarConnection } from './google-calendar';
+import { calendarStateHash } from './google-calendar';
 import { WorkspaceError } from './record-scope';
 import { databaseError } from './workspace-api';
 import { activeAgencyMember } from './agency-membership';
@@ -47,12 +47,6 @@ export async function manageAppointment(
     // The customer cannot change the duration, owner, contact, meeting type,
     // location, or calendar choice encoded in the agency-created appointment.
     await prepareAppointmentChange(db, event.user_id, event.id, changes, false);
-    if (!event.calendar_sync && event.meeting_type !== 'google_meet' && (await ownCalendarConnection(db, event.user_id))?.status === 'connected') {
-      const { start: from, end } = appointmentWindow(candidate);
-      if ((await calendarBusy(db, event.user_id, from, end, event.google_event_id ?? undefined)).length) {
-        throw new WorkspaceError('This time is unavailable. Choose another appointment time.', 409);
-      }
-    }
   }
   const result = await db.rpc('save_calendar_event', {
     p_id: event.id, p_changes: changes, p_create: false, p_user: event.user_id, p_actor: 'Customer appointment management',

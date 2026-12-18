@@ -1,5 +1,14 @@
 # Vercel Deployment Checklist
 
+## Calendar availability
+
+Apply `20261219010000_calendar_unavailability.sql` individually before release.
+Agents can set recurring unavailable periods in their own time zone; teammates
+see only busy intervals. Connected Google primary calendars are checked when
+booking and shown as private busy overlays. Provider failures require retry or
+reconnection; Google changes are not imported as CRM appointments. Google
+free/busy checks cannot be atomic with the CRM booking transaction.
+
 ## Personal dashboard and avatars
 
 Apply `20261217190000_personal_dashboard_tasks.sql`,

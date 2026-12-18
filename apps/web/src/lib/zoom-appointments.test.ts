@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { calendarRequest, calendarBusy, CalendarHttpError } from './google-calendar';
+import { calendarRequest, calendarBusy, CalendarHttpError, ownCalendarConnection } from './google-calendar';
 import { ownZoomConnection, zoomAuthorizedRequest, ZoomHttpError } from './zoom-provider';
 import { syncAppointment, prepareAppointmentChange, publicAppointment, assertAppointmentTaskAccess, type Appointment } from './appointment-lifecycle';
 import { zoomJoinUrl } from './zoom-appointments';
@@ -8,7 +8,7 @@ import { zoomJoinUrl } from './zoom-appointments';
 vi.mock('./agency-membership', () => ({ activeAgencyMember: vi.fn().mockResolvedValue({ active: true }) }));
 vi.mock('./automation-settings', () => ({ getAgencyTimeZone: vi.fn().mockResolvedValue('America/Phoenix') }));
 vi.mock('./zoom-provider', async (original) => ({ ...await original<typeof import('./zoom-provider')>(), ownZoomConnection: vi.fn(), zoomAuthorizedRequest: vi.fn() }));
-vi.mock('./google-calendar', async (original) => ({ ...await original<typeof import('./google-calendar')>(), calendarRequest: vi.fn(), calendarBusy: vi.fn() }));
+vi.mock('./google-calendar', async (original) => ({ ...await original<typeof import('./google-calendar')>(), calendarRequest: vi.fn(), calendarBusy: vi.fn(), ownCalendarConnection: vi.fn() }));
 const actor = '10000000-0000-4000-8000-000000000001', id = '10000000-0000-4000-8000-000000000002';
 let db: SupabaseClient, event: Appointment, remote: Record<string, unknown> | null, ambiguous: boolean, rejected: boolean;
 let calls: Array<{ path: string; method: string; body: Record<string, unknown> | null }>;
@@ -39,6 +39,7 @@ beforeEach(() => {
   } });
   vi.mocked(ownZoomConnection).mockResolvedValue({ user_id: actor, email: 'qa@example.invalid', status: 'connected', last_error: null });
   vi.mocked(calendarBusy).mockResolvedValue([]);
+  vi.mocked(ownCalendarConnection).mockResolvedValue({ user_id: actor, email: 'qa@example.invalid', status: 'connected', last_error: null });
   vi.mocked(zoomAuthorizedRequest).mockResolvedValue(async (path, init) => {
     const method = init?.method ?? 'GET', body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     calls.push({ path, method, body });

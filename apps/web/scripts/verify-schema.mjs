@@ -192,6 +192,7 @@ const checks = [
   supabase.from('events').select('id,title,description,event_time,all_day,status,related_type,related_id,task_id,user_id,meeting_type,duration_minutes,location,calendar_sync,revision,time_zone,google_event_id,google_meet_url,sync_status', { head: true }),
   supabase.from('google_calendar_connections').select('user_id,email,status', { head: true }),
   supabase.from('calendar_member_preferences').select('user_id,color', { head: true }),
+  supabase.from('calendar_unavailability').select('id,user_id,start_local,end_local,time_zone,weekly,repeat_until', { head: true }),
   supabase.from('zoom_connections').select('user_id,email,status', { head: true }),
   supabase.from('zoom_credentials').select('user_id,refresh_secret,access_secret,access_expires_at,refresh_lock,refresh_lease_until', { head: true }),
   supabase.from('zoom_oauth_states').select('state_hash,user_id,browser_hash,expires_at', { head: true }),
@@ -208,6 +209,15 @@ for (const [name, args] of [
 ]) {
   const result = await supabase.rpc(name, args);
   if (result.error?.code !== '42501') throw new Error(`Shared calendar contract failed (${name}). Apply 20261218210000_shared_agency_calendar.sql before release: ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
+}
+
+for (const [name, args] of [
+  ['calendar_team_unavailability', { p_actor: null, p_from: '2030-01-01T00:00:00Z', p_to: '2030-01-02T00:00:00Z' }],
+  ['save_calendar_unavailability', { p_actor: null, p_start: '2030-01-01T09:00:00', p_end: '2030-01-01T10:00:00', p_zone: 'America/Phoenix', p_weekly: false, p_until: null }],
+  ['delete_calendar_unavailability', { p_actor: null, p_id: '00000000-0000-0000-0000-000000000000' }],
+]) {
+  const result = await supabase.rpc(name, args);
+  if (result.error?.code !== '42501') throw new Error(`Calendar availability contract failed (${name}): ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
 }
 
 for (const [name, args] of [

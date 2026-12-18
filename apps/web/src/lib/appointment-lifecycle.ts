@@ -3,11 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { activeAgencyMember } from './agency-membership';
 import { eventDueIso } from './calendar-event';
 import { getAgencyTimeZone } from './automation-settings';
-import { calendarBusy, calendarRequest, CalendarHttpError } from './google-calendar';
+import { calendarBusy, calendarRequest, CalendarHttpError, ownCalendarConnection } from './google-calendar';
 import { WorkspaceError } from './record-scope';
 import { databaseError } from './workspace-api';
 import { isRecord, isUuid } from './workspace-validation';
-import type { AgencyTimeZone } from './agency-time';
+import { agencyInputToIso, addAgencyDays, type AgencyTimeZone } from './agency-time';
 import { ownZoomConnection } from './zoom-provider';
 import { syncZoomMeeting } from './zoom-appointments';
 
@@ -73,9 +73,19 @@ export function appointmentWindow(row: Pick<Appointment, 'event_date' | 'event_t
   return { start, end: new Date(Date.parse(start) + row.duration_minutes * 60000).toISOString() };
 }
 export async function checkAppointmentAvailability(db: SupabaseClient, actor: string, row: Appointment): Promise<void> {
-  if (row.status !== 'scheduled' || (!row.calendar_sync && row.meeting_type !== 'google_meet')) return;
-  if (row.all_day) throw new WorkspaceError('Choose a timed appointment for Calendar or Google Meet.', 400);
-  const window = appointmentWindow(row);
+  if (row.status !== 'scheduled') return;
+  if (row.all_day && (row.calendar_sync || row.meeting_type === 'google_meet')) throw new WorkspaceError('Choose a timed appointment for Calendar or Google Meet.', 400);
+  const window = row.all_day ? {
+    start: agencyInputToIso(`${row.event_date.slice(0, 10)}T00:00`, row.time_zone),
+    end: agencyInputToIso(`${addAgencyDays(row.event_date.slice(0, 10), 1, row.time_zone)}T00:00`, row.time_zone),
+  } : appointmentWindow(row);
+  if (!window.start || !window.end) throw new WorkspaceError('Choose a valid appointment date and local time.', 400);
+  const connection = await ownCalendarConnection(db, actor);
+  if (connection?.status === 'reconnect') throw new WorkspaceError('Reconnect Google Calendar before checking availability.', 409);
+  if (connection?.status !== 'connected') {
+    if (row.calendar_sync || row.meeting_type === 'google_meet') throw new WorkspaceError('Connect Google Calendar before scheduling this appointment.', 409);
+    return;
+  }
   if ((await calendarBusy(db, actor, window.start, window.end, row.google_event_id ?? undefined)).length) {
     throw new WorkspaceError('This time conflicts with Google Calendar. Choose another appointment time.', 409);
   }
@@ -90,7 +100,7 @@ export async function prepareAppointmentChange(db: SupabaseClient, actor: string
   } as Appointment;
   // Availability is checked before persistence, and checked again under a
   // durable per-owner sync lease immediately before remote creation/update.
-  const moving = create || !previous || ['event_date', 'event_time', 'duration_minutes', 'meeting_type', 'calendar_sync', 'all_day'].some((key) => changes[key] !== undefined && changes[key] !== previous[key as keyof Appointment]);
+  const moving = create || !previous || ['event_date', 'event_time', 'duration_minutes', 'meeting_type', 'calendar_sync', 'all_day', 'status'].some((key) => changes[key] !== undefined && changes[key] !== previous[key as keyof Appointment]);
   if (candidate.meeting_type === 'zoom' && candidate.all_day) throw new WorkspaceError('Choose a timed appointment for Zoom.', 400);
   if (moving && candidate.meeting_type === 'zoom' && candidate.status === 'scheduled'
     && (await ownZoomConnection(db, actor))?.status !== 'connected') {
