@@ -1,4 +1,22 @@
 import { expect, test } from '@playwright/test';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+
+async function declarationPdf(): Promise<Buffer> {
+  const document = await PDFDocument.create();
+  const page = document.addPage();
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  const rows = [
+    ['PERSONAL AUTO DECLARATIONS'], ['Named Insured: Alex Rivera'], ['Carrier: Example Mutual'],
+    ['Policy Number: AUTO-123'], ['Effective Date: 01/01/2027'], ['Expiration Date: 07/01/2027'],
+    ['Total Term Premium: $1,200.50'], ['DEDUCTIBLES'], ['Comprehensive: $500'], ['Collision: $1,000'],
+    ['VEHICLE SCHEDULE'], ['YEAR', 'MAKE', 'MODEL', 'VIN'],
+    ['2023', 'Ford', 'Transit', '1FTBW2CM5PKA00001'], ['DRIVER SCHEDULE'], ['Alex Rivera'],
+  ];
+  rows.forEach((row, index) => row.forEach((text, column) => page.drawText(text, {
+    x: [40, 100, 180, 330][column], y: 790 - index * 24, size: 11, font,
+  })));
+  return Buffer.from(await document.save());
+}
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { process: { env: {} } }); });
@@ -178,4 +196,120 @@ test('keeps the script and actions visible on a small screen', async ({ page }) 
   await dialog.getByLabel('Follow-up').scrollIntoViewIfNeeded();
   await expect(dialog.getByRole('heading', { name: 'Live call script' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Save as Lead' })).toBeInViewport();
+});
+
+test('reads a real PDF privately, applies only approved replacements and attaches the original on save', async ({ page }) => {
+  const pdf = await declarationPdf();
+  const writes: Record<string, unknown>[] = [];
+  const external: string[] = [];
+  let uploaded: Buffer | null = null;
+  page.on('request', (request) => { if (new URL(request.url()).origin !== new URL(page.url()).origin) external.push(request.url()); });
+  await page.route('**/api/leads/intake', (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { id: 'document-lead' } });
+  });
+  await page.route('**/private-upload', async (route) => {
+    const body = route.request().postDataBuffer();
+    if (!body) throw new Error('Missing document upload body');
+    const form = await new Response(new Uint8Array(body), { headers: { 'content-type': route.request().headers()['content-type'] } }).formData();
+    const file = form.get('');
+    if (!file || typeof file === 'string') throw new Error('Missing uploaded original file');
+    uploaded = Buffer.from(await file.arrayBuffer());
+    return route.fulfill({ status: 200, json: {} });
+  });
+  await page.route('**/api/leads/document-lead/documents', (route) => {
+    const body = route.request().postDataJSON() as { action: string };
+    return route.fulfill({ status: 201, json: body.action === 'start'
+      ? { upload: { signed_url: `${new URL(page.url()).origin}/private-upload`, storage_path: 'private-original', content_type: 'application/pdf' },
+        file: { file_name: 'Declaration.pdf', content_type: 'application/pdf', file_size: pdf.length } }
+      : { id: 'attached-original' } });
+  });
+  const dialog = page.getByRole('dialog', { name: 'New Lead' });
+  await dialog.getByLabel('First name *').fill('Manual');
+  await dialog.getByLabel('Last name *').fill('Caller');
+  await dialog.getByLabel('Phone *').fill('5205550198');
+  await dialog.getByRole('combobox', { name: 'Current carrier', exact: true }).selectOption('State Farm');
+  await dialog.getByRole('button', { name: 'Attach dec page' }).click();
+  await dialog.getByLabel('Declarations page', { exact: true }).setInputFiles({ name: 'Declaration.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await dialog.getByRole('button', { name: 'Read & suggest fields' }).click();
+  const review = dialog.getByRole('region', { name: 'Declarations page review' });
+  await expect(review.getByRole('checkbox', { name: 'Apply Current carrier: Example Mutual', exact: true })).toBeVisible({ timeout: 60000 });
+  await expect(dialog.getByRole('combobox', { name: 'Current carrier', exact: true })).toHaveValue('State Farm');
+  await expect(dialog.getByLabel('Current policy premium ($)', { exact: true })).toHaveValue('');
+  await expect(review.getByRole('checkbox', { name: /Apply First name:/ })).not.toBeChecked();
+  await review.getByRole('checkbox', { name: 'Apply Current carrier: Example Mutual', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Current policy number: AUTO-123', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Current policy effective date: 2027-01-01', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Current policy expiration: 2027-07-01', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Current policy premium (not annualized): 1200.50', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Current comprehensive deductible: $500', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Add requested coverage: Auto', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Add vehicle: 2023 Ford Transit 1FTBW2CM5PKA00001', exact: true }).check();
+  await review.getByRole('checkbox', { name: 'Apply Add driver: Alex Rivera', exact: true }).check();
+  await expect(review.getByRole('button', { name: 'Apply selected suggestions (9)' })).toBeDisabled();
+  expect(writes).toHaveLength(0);
+  await review.getByRole('checkbox', { name: 'I checked the selected values and replacements against the original document.', exact: true }).check();
+  await review.getByRole('button', { name: 'Apply selected suggestions (9)' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Current carrier', exact: true })).toHaveValue('Example Mutual');
+  await expect(dialog.getByLabel('Current policy premium ($)', { exact: true })).toHaveValue('1200.50');
+  await expect(dialog.getByLabel('First name *')).toHaveValue('Manual');
+  await expect(dialog.getByLabel('Last name *')).toHaveValue('Caller');
+  await dialog.getByRole('button', { name: 'Save as Lead' }).click();
+  await expect.poll(() => uploaded).not.toBeNull();
+  expect(uploaded).toEqual(pdf);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ intake: { contact: { first_name: 'Manual', last_name: 'Caller' }, coverages: ['auto'],
+    current: { carrier: 'Example Mutual', premium: '1200.50', effective: '2027-01-01', expiration: '2027-07-01', policy_number: 'AUTO-123' },
+    vehicles: [{ year: '2023', make: 'Ford', model: 'Transit', vin: '1FTBW2CM5PKA00001' }],
+    drivers: [{ name: 'Alex Rivera', dob: '', license_number: '' }], quote_details: { insurance: { comprehensive: '$500' }, permissions: {} } } });
+  expect(external).toEqual([]);
+});
+
+test('reports unreadable documents and can read a replacement image with real OCR', async ({ page }) => {
+  test.setTimeout(90000);
+  const dialog = page.getByRole('dialog', { name: 'New Lead' });
+  await dialog.getByLabel('First name *').fill('Manual');
+  await dialog.getByRole('button', { name: 'Attach dec page' }).click();
+  const upload = dialog.getByLabel('Declarations page', { exact: true });
+  await upload.setInputFiles({ name: 'Unreadable.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 invalid') });
+  await dialog.getByRole('button', { name: 'Read & suggest fields' }).click();
+  const review = dialog.getByRole('region', { name: 'Declarations page review' });
+  await expect(review.getByRole('alert')).toContainText('enter missing values manually or retry', { timeout: 30000 });
+  await expect(dialog.getByRole('button', { name: 'Save as Lead' })).toBeEnabled();
+  await expect(dialog.getByLabel('First name *')).toHaveValue('Manual');
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 1600; canvas.height = 400;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Missing canvas');
+    context.fillStyle = 'white'; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = 'black'; context.font = '44px Arial';
+    ['DECLARATIONS', 'Carrier: Example Mutual', 'Total Premium: $1500.00'].forEach((line, index) => context.fillText(line, 60, 90 + index * 100));
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await upload.setInputFiles({ name: 'Readable.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') });
+  await dialog.getByRole('button', { name: 'Read & suggest fields' }).click();
+  await expect(review.getByRole('checkbox', { name: 'Apply Current carrier: Example Mutual', exact: true })).toBeVisible({ timeout: 60000 });
+  await expect(review.getByRole('checkbox', { name: /Apply Current policy premium.*1500/ })).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Current carrier', exact: true })).toHaveValue('');
+  await expect(dialog.getByLabel('First name *')).toHaveValue('Manual');
+});
+
+test('blocks saving during reading and cancellation leaves manual entry available', async ({ page }) => {
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/intake-engine/pdf.worker.min.mjs', async (route) => {
+    const response = await route.fetch();
+    await gate;
+    await route.fulfill({ response });
+  });
+  const dialog = page.getByRole('dialog', { name: 'New Lead' });
+  await dialog.getByRole('button', { name: 'Attach dec page' }).click();
+  await dialog.getByLabel('Declarations page', { exact: true }).setInputFiles({ name: 'Declaration.pdf', mimeType: 'application/pdf', buffer: await declarationPdf() });
+  await dialog.getByRole('button', { name: 'Read & suggest fields' }).click();
+  await expect(dialog.getByRole('button', { name: 'Save as Lead' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel reading' }).click();
+  release?.();
+  await expect(dialog.getByText('Reading cancelled. Retry or enter the fields manually.', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Save as Lead' })).toBeEnabled();
+  await expect(dialog.getByRole('combobox', { name: 'Current carrier', exact: true })).toHaveValue('');
 });

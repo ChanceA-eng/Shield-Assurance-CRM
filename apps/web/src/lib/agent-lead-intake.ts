@@ -286,6 +286,10 @@ export interface CurrentInsuranceInput {
   carrier: string;
   expiration: string;
   premium: string;
+  policy_number?: string;
+  effective?: string;
+  coverage_limits?: string;
+  deductibles?: string;
 }
 
 export interface PersonalIntake {
@@ -462,11 +466,17 @@ function contact(value: unknown): ContactInput {
 
 function current(value: unknown): CurrentInsuranceInput {
   const record = obj(value, 'Current insurance');
-  return {
+  const result = {
     carrier: str(record, 'carrier', 'Current carrier', { max: 100 }),
     expiration: isoDate(str(record, 'expiration', 'Current policy expiration'), 'Current policy expiration'),
     premium: wholeNumber(str(record, 'premium', 'Current premium'), 'Current premium'),
+    ...(record.policy_number === undefined ? {} : { policy_number: str(record, 'policy_number', 'Current policy number', { max: 80 }) }),
+    ...(record.effective === undefined ? {} : { effective: isoDate(str(record, 'effective', 'Current policy effective date'), 'Current policy effective date') }),
+    ...(record.coverage_limits === undefined ? {} : { coverage_limits: str(record, 'coverage_limits', 'Current coverage schedule', { max: 12000 }) }),
+    ...(record.deductibles === undefined ? {} : { deductibles: str(record, 'deductibles', 'Current deductible schedule', { max: 12000 }) }),
   };
+  if (result.effective && result.expiration && result.effective > result.expiration) throw new IntakeError('Current policy expiration must not precede its effective date.');
+  return result;
 }
 
 function vehicles(value: unknown, commercial: boolean): VehicleInput[] {
@@ -659,7 +669,10 @@ function vehicleSections(list: VehicleInput[]): IntakeSection[] {
 }
 
 function currentFields(input: CurrentInsuranceInput): Array<[string, string]> {
-  return [['Current carrier', input.carrier], ['Current policy expires', input.expiration], ['Current premium', money(input.premium)]];
+  return [['Current carrier', input.carrier], ['Current policy number', input.policy_number ?? ''],
+    ['Current policy effective date', input.effective ?? ''], ['Current policy expires', input.expiration],
+    ['Current premium', money(input.premium)], ['Current coverage schedule', input.coverage_limits ?? ''],
+    ['Current deductible schedule', input.deductibles ?? '']];
 }
 
 export function intakeSections(intake: AgentIntake): IntakeSection[] {

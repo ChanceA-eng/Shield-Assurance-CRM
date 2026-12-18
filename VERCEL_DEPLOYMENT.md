@@ -31,8 +31,24 @@ lead assignment are checked for every request. Signed upload confirmation binds
 the actor, path, size, name and type; repeated confirmation is idempotent.
 Failed attachments retain the saved record and offer upload-only retry.
 Lead documents remain available in the lead's Quotes tab after account linkage;
-they are not automatically copied, extracted or published to Rashi. Remove
+they are not automatically copied or published to Rashi. Remove
 documents before purging a lead (the foreign key deliberately restricts deletion).
+
+New Lead's attached declarations page can be read before saving using the existing
+same-origin PDF/OCR assets (`prepare-intake-assets.mjs`); no extraction service,
+external AI upload or new migration is needed. Agents select individual suggestions,
+review source text and explicitly approve replacements. Existing assets are retained,
+not duplicated or overwritten. Read/cancel/retry failures leave manual intake and
+original-file attachment available. The file remains private and upload-only retry
+still applies after a saved record.
+
+Recognized fields include current carrier/number/term dates/premium, coverage and
+deductible schedules, named limits/deductibles, and identifiable vehicles, drivers
+and property addresses. Premiums are policy-term amounts, not automatically
+annualized. Current-policy dates never set requested new coverage dates.
+Ambiguous names, address boundaries, schedule columns and missing underwriting
+facts require manual review; absent details are not invented. Import never records
+permission evidence, marketing consent, claims-free history or discounts.
 
 ## Conversation and signature layout
 

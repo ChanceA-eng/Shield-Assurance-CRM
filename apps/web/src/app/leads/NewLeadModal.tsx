@@ -13,6 +13,8 @@ import IntakeAddressField from '../../components/crm/IntakeAddressField';
 import ResearchSearchSelect from '../../components/crm/ResearchSearchSelect';
 import PersonalQuoteFields, { QuoteDetailFields } from '../../components/crm/PersonalQuoteFields';
 import FileDropZone from '../../components/ui/FileDropZone';
+import LeadIntakeDocumentReview from '../../components/crm/LeadIntakeDocumentReview';
+import { validateIntakeFile } from '../../lib/policy-document-intake';
 import { emptyPersonalQuoteDetails, personalQuoteMissing, PROPERTY_QUOTE_FIELDS, VEHICLE_QUOTE_FIELDS } from '../../lib/personal-quote-intake';
 import { uploadAccountDocument, uploadLeadDocument } from '../../lib/account-document-client';
 import { EMPTY_APPLICANT, EMPTY_DRIVER, type ApplicantDetails } from '../../lib/applicant-details';
@@ -22,7 +24,7 @@ import {
   CARRIERS, COMMERCIAL_COVERAGES, COMMERCIAL_VEHICLE_TYPES, CONSTRUCTION_TYPES, CONTACT_METHODS, CONTACT_TITLES,
   ENTITY_TYPES, INDUSTRY_GROUPS, LEAD_SOURCES, OWNERSHIP, PERSONAL_COVERAGES, PRIOR_LIMITS, PROPERTY_USES, ROOF_TYPES,
   UMBRELLA_LIMITS, US_STATES, VEHICLE_USES, formatIntakePhone, phoneDigits,
-  type AgentIntake, type DriverInput, type ExistingRecord, type IntakeKind, type PropertyInput, type VehicleInput,
+  type AgentIntake, type CurrentInsuranceInput, type DriverInput, type ExistingRecord, type IntakeKind, type PropertyInput, type VehicleInput,
 } from '../../lib/agent-lead-intake';
 
 interface NewLeadModalProps {
@@ -117,7 +119,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [details, setDetails] = useState<ApplicantDetails>({ ...EMPTY_APPLICANT, previous_addresses: [] });
   const [business, setBusiness] = useState(EMPTY_BUSINESS);
   const [coverages, setCoverages] = useState<string[]>([]);
-  const [current, setCurrent] = useState({ carrier: '', expiration: '', premium: '' });
+  const [current, setCurrent] = useState<CurrentInsuranceInput>({ carrier: '', expiration: '', premium: '' });
   const [drivers, setDrivers] = useState<DriverInput[]>([]);
   const [vehicles, setVehicles] = useState<VehicleInput[]>([]);
   const [properties, setProperties] = useState<PropertyInput[]>([]);
@@ -126,6 +128,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [quoteDetails, setQuoteDetails] = useState(emptyPersonalQuoteDetails);
   const [showDocument, setShowDocument] = useState(false);
   const [declarationFile, setDeclarationFile] = useState<File | null>(null);
+  const [readingDocument, setReadingDocument] = useState(false);
   const [savedRecord, setSavedRecord] = useState<{ id: string; target: 'lead' | 'account'; warning?: string } | null>(null);
   const [followUpDays, setFollowUpDays] = useState('');
   const [showScript, setShowScript] = useState(false);
@@ -255,7 +258,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const { markSaved, confirmDiscard } = useUnsavedChanges(Boolean(declarationFile) || JSON.stringify({ payload, followUpDays }) !== initialPayload.current);
 
   async function submit(allowDuplicate: boolean, target: 'lead' | 'account' = destination): Promise<void> {
-    if (isSaving) return;
+    if (isSaving || readingDocument) return;
     setDestination(target);
     setIsSaving(true);
     setError(null);
@@ -352,7 +355,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                   ))}
                 </ul>
                 {duplicateBlocked ? (
-                  <button type="button" disabled={isSaving} onClick={() => void submit(true)} className="mt-2 rounded border border-cui-danger px-3 py-1 text-xs font-semibold text-cui-danger hover:bg-white disabled:opacity-60">
+                  <button type="button" disabled={isSaving || readingDocument} onClick={() => void submit(true)} className="mt-2 rounded border border-cui-danger px-3 py-1 text-xs font-semibold text-cui-danger hover:bg-white disabled:opacity-60">
                     Create a separate {destination} anyway
                   </button>
                 ) : null}
@@ -430,20 +433,34 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
             </details>
 
             <Section title="Coverage & current insurance" action={<button type="button" className="text-xs font-semibold text-cui-primary"
-              onClick={() => setShowDocument((open) => !open)}>{showDocument ? 'Hide document' : 'Attach dec page'}</button>}>
+              disabled={readingDocument} onClick={() => setShowDocument((open) => !open)}>{showDocument ? 'Hide document' : 'Attach dec page'}</button>}>
               {showDocument ? <div className="sm:col-span-2">
-                <FileDropZone label="Declarations page" accept=".pdf,.png,.jpg,.jpeg,.webp" resetAfterSelection selectedNames={declarationFile ? [declarationFile.name] : []}
+                <FileDropZone label="Declarations page" accept=".pdf,.png,.jpg,.jpeg,.webp" resetAfterSelection disabled={readingDocument} selectedNames={declarationFile ? [declarationFile.name] : []}
                   hint="Private attachment; uploads when you save. PDF or image, up to 25 MB."
                   onFiles={(files) => {
                     const file = files[0];
-                    if (file && (file.size === 0 || file.size > 25 * 1024 * 1024)) { setError('Choose a non-empty document up to 25 MB.'); return; }
+                    try { if (file) validateIntakeFile(file); }
+                    catch (failure) { setError(failure instanceof Error ? failure.message : 'Choose a supported PDF or image.'); return; }
                     setDeclarationFile(file ?? null); setError(null);
                   }} />
-                {declarationFile ? <button type="button" className="mt-2 text-xs text-cui-danger" onClick={() => setDeclarationFile(null)}>Remove selected document</button> : null}
+                {declarationFile ? <>
+                  <button type="button" disabled={readingDocument} className="mt-2 text-xs text-cui-danger" onClick={() => setDeclarationFile(null)}>Remove selected document</button>
+                  <LeadIntakeDocumentReview file={declarationFile} draft={payload} disabled={isSaving || Boolean(savedRecord)} onProcessingChange={setReadingDocument}
+                    onApply={(next) => {
+                      setContact((previous) => ({ ...previous, ...next.contact }));
+                      setCurrent(next.current); setCoverages(next.coverages); setVehicles(next.vehicles);
+                      if (next.kind === 'personal') {
+                        setPersonal((previous) => ({ ...previous, prior_limits: next.prior_limits }));
+                        setDrivers(next.drivers); setProperties(next.properties);
+                        setQuoteDetails(next.quote_details ?? emptyPersonalQuoteDetails());
+                      }
+                    }} />
+                </> : null}
               </div> : null}
               <p className="text-xs font-semibold text-cui-text sm:col-span-2">Coverage</p>
               <CoveragePicker options={kind === 'personal' ? PERSONAL_COVERAGES : COMMERCIAL_COVERAGES} selected={coverages} onToggle={toggleCoverage} />
-              <SelectField label="Current carrier" value={current.carrier} onChange={(value) => setCurrent((prev) => ({ ...prev, carrier: value }))} options={CARRIERS} />
+              <SelectField label="Current carrier" value={current.carrier} onChange={(value) => setCurrent((prev) => ({ ...prev, carrier: value }))}
+                options={current.carrier && !(CARRIERS as readonly string[]).includes(current.carrier) ? [...CARRIERS, current.carrier] : CARRIERS} />
               <label className={labelCls}>
                 Current policy expires (X-date)
                 <input type="date" className={input} value={current.expiration} onChange={(event) => setCurrent((prev) => ({ ...prev, expiration: event.target.value }))} />
@@ -453,7 +470,18 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                   </span>
                 ) : null}
               </label>
-              <TextField label="Current premium ($/yr)" value={current.premium} onChange={(value) => setCurrent((prev) => ({ ...prev, premium: value }))} />
+              <TextField label="Current policy premium ($)" value={current.premium} onChange={(value) => setCurrent((prev) => ({ ...prev, premium: value }))} />
+              <details className="sm:col-span-2" open={Boolean(current.policy_number || current.effective || current.coverage_limits || current.deductibles) || undefined}>
+                <summary className="cursor-pointer text-xs font-semibold text-cui-primary">Current policy number, dates & schedules (optional)</summary>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <TextField label="Current policy number" value={current.policy_number ?? ''} onChange={(value) => setCurrent((prev) => ({ ...prev, policy_number: value }))} />
+                  <TextField label="Current policy effective date" type="date" value={current.effective ?? ''} onChange={(value) => setCurrent((prev) => ({ ...prev, effective: value }))} />
+                  {(['coverage_limits', 'deductibles'] as const).map((field) => <label key={field} className={labelCls}>
+                    {field === 'coverage_limits' ? 'Current coverage schedule' : 'Current deductible schedule'}
+                    <textarea rows={3} className={input} value={current[field] ?? ''} maxLength={12000} onChange={(event) => setCurrent((prev) => ({ ...prev, [field]: event.target.value }))} />
+                  </label>)}
+                </div>
+              </details>
               {kind === 'personal' && coverages.includes('auto') ? (
                 <SelectField label="Current auto liability limits" value={personal.prior_limits} onChange={(value) => setPersonal((prev) => ({ ...prev, prior_limits: value }))} options={PRIOR_LIMITS} />
               ) : null}
@@ -566,12 +594,12 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
           {error ? <p className="border-t border-rose-200 bg-rose-50 px-5 py-2 text-sm text-rose-700" role="alert">{error}</p> : null}
             <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-cui-border bg-white px-5 py-3">
               <button type="button" disabled={isSaving} onClick={() => { if (confirmDiscard()) onClose(); }} className="crm-button">{savedRecord ? 'Close (record saved)' : 'Cancel'}</button>
-              {onAccountCreated ? <button type="button" disabled={isSaving || Boolean(savedRecord && savedRecord.target !== 'account')}
+              {onAccountCreated ? <button type="button" disabled={isSaving || readingDocument || Boolean(savedRecord && savedRecord.target !== 'account')}
                 onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void submit(false, 'account'); }}
                 className="rounded border border-cui-primary px-4 py-2 text-sm font-semibold text-cui-primary disabled:opacity-60">
                 {isSaving && destination === 'account' ? 'Saving account...' : savedRecord?.target === 'account' ? 'Retry document upload' : 'Save as Account'}
               </button> : null}
-              <button type="button" disabled={isSaving || Boolean(savedRecord && savedRecord.target !== 'lead')}
+              <button type="button" disabled={isSaving || readingDocument || Boolean(savedRecord && savedRecord.target !== 'lead')}
                 onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void submit(false, 'lead'); }}
                 className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white hover:bg-cui-primary/90 disabled:opacity-60">
                 {isSaving && destination === 'lead' ? 'Saving lead...' : savedRecord?.target === 'lead' ? 'Retry document upload' : 'Save as Lead'}
