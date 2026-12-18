@@ -1,15 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-test('admin reviews, exports and records explicit sales credits on mobile', async ({ page }) => {
+test('admin reviews and exports performance on mobile with accessible report information', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  let saved: unknown;
   const member = { user_id: '11111111-1111-4111-8111-111111111111', team_name: 'Agent', email: 'agent@example.invalid', active: true };
   const policy = { id: '22222222-2222-4222-8222-222222222222', insured_name: 'Example insured', carrier: 'Carrier',
     premium: 125, effective_date: '2026-01-01', policy_sales_credits: null };
   await page.route('**/api/reports/agent-performance**', (route) => {
-    const request = route.request();
-    if (request.method() === 'POST') { saved = request.postDataJSON(); return route.fulfill({ json: { credit: { revision: 1 } } }); }
-    if (new URL(request.url()).searchParams.get('section') === 'policies') return route.fulfill({ json: { members: [member], policies: [policy], hasMore: false } });
     return route.fulfill({ json: { filters: { start: '2026-12-01', end: '2026-12-17' }, members: [member], rows: [{
       id: member.user_id, name: 'Agent', active: true, rank: 1, premium: 125, onTime: 2, timed: 4, untimed: 1,
       policies: [{ policy_id: policy.id, seller_user_id: member.user_id, bound_on: '2026-12-01', written_premium: 125, revision: 1,
@@ -30,13 +26,14 @@ test('admin reviews, exports and records explicit sales credits on mobile', asyn
   await expect(page.getByText(/2 on time \/ 4 timed; 1 without timing data/)).toBeVisible();
   await page.getByRole('button', { name: 'Distribution' }).click();
   await expect(page.getByText('Recorded premium distribution')).toBeVisible();
-  await page.getByRole('button', { name: 'Record sales credit' }).click();
-  await page.getByRole('button', { name: /Example insured.*no credit recorded/ }).click();
-  await page.getByLabel('Selling agent').selectOption(member.user_id);
-  await page.getByLabel('Bind date').fill('2026-12-01');
-  await page.getByLabel('Written premium').fill('125.25');
-  await page.getByRole('button', { name: 'Save credit' }).click();
-  await expect.poll(() => saved).toEqual({ policyId: policy.id, sellerId: member.user_id, boundOn: '2026-12-01', premium: 125.25, revision: 0 });
+  await expect(page.getByRole('button', { name: 'Record sales credit' })).toHaveCount(0);
+  const info = page.getByRole('button', { name: 'About agent performance' });
+  await info.focus();
+  await expect(page.getByRole('tooltip')).toContainText('Only credited sales');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await info.hover();
+  await expect(page.getByRole('tooltip')).toContainText('Only credited sales');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

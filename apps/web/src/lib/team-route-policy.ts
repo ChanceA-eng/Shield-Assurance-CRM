@@ -19,6 +19,7 @@ function routes(paths: readonly string[], methods: Methods): void {
 }
 
 routes(['/account'], { GET: handler('personal'), PATCH: handler('personal') });
+routes(['/sales-credit-requests'], { GET: handler('personal'), POST: handler('personal'), PATCH: handler('personal') });
 routes(['/account/signature-settings', '/account/address'], { GET: handler('personal'), PATCH: handler('personal') });
 routes(['/settings/agency-signature'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
 routes(['/settings/agency-information'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
@@ -155,7 +156,7 @@ routes(['/staff-policy-requests'], { GET: handler('records'), POST: handler('rec
 routes(['/record-assets'], { GET: handler('records'), POST: handler('records'), PATCH: handler('records') });
 routes(['/record-contact-preference'], { GET: handler('records'), PUT: handler('records') });
 routes(['/renewals/reviews'], { POST: handler('records'), PATCH: handler('records') });
-routes(['/reports/agent-performance'], { GET: handler('records'), POST: handler('records') });
+routes(['/reports/agent-performance'], { GET: handler('records') });
 routes(['/reports', '/reports/[reportSlug]'], { GET: handler('records') });
 routes(['/sales-sequences'], { GET: permission('campaigns.view', false), POST: permission('automation.manage', false), PATCH: permission('automation.manage', false) });
 routes(['/sales-templates'], { GET: handler('templates'), PATCH: handler('templates'), POST: handler('templates') });

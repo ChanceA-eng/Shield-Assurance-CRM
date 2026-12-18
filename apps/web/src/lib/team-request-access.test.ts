@@ -200,6 +200,16 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest(member, '/api/account', 'GET')).toBe(true);
   });
 
+  it('lets restricted members reach their own sales submissions without opening reports or policies', () => {
+    const member = { mode: 'restricted' as const, grants: {} };
+    expect(canAccessTeamPage(member, '/sales-credits')).toBe(true);
+    expect(permitsTeamRequest(member, '/api/sales-credit-requests', 'GET')).toBe(true);
+    expect(permitsTeamRequest(member, '/api/sales-credit-requests', 'POST')).toBe(true);
+    expect(permitsTeamRequest(member, '/api/sales-credit-requests', 'PATCH')).toBe(true);
+    expect(canAccessTeamPage(member, '/reports')).toBe(false);
+    expect(permitsTeamRequest(member, '/api/policies', 'GET')).toBe(false);
+  });
+
   it('grants training and personal progress without exposing the course editor or other knowledge APIs', () => {
     const member = { mode: 'restricted' as const, grants: { 'knowledge.view': 'agency' } };
     expect(permitsTeamRequest(member, '/learning', 'GET')).toBe(true);

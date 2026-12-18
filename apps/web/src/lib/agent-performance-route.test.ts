@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { GET, POST } from '../app/api/reports/agent-performance/route';
+import { GET } from '../app/api/reports/agent-performance/route';
 import { getApiSession } from './api-auth';
 import { getSupabaseServerClient } from './supabase-server';
 import { getAgencyTimeZone } from './automation-settings';
@@ -15,14 +15,10 @@ const policy = '22222222-2222-4222-8222-222222222222';
 const user = { id: actor, app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' };
 let role: string;
 let calls: URL[];
-let conflict: boolean;
 const req = (search = ''): NextRequest => new NextRequest(`http://localhost/api/reports/agent-performance${search}`);
-const post = (body: object, origin = 'http://localhost'): NextRequest => new NextRequest('http://localhost/api/reports/agent-performance', {
-  method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body),
-});
 
 beforeEach(() => {
-  vi.clearAllMocks(); role = 'owner'; calls = []; conflict = false;
+  vi.clearAllMocks(); role = 'owner'; calls = [];
   vi.mocked(getApiSession).mockResolvedValue({ user, error: null, teamAccess: { mode: 'restricted', grants: { 'reports.view': 'agency', 'tasks.view': 'agency' } } });
   vi.mocked(getAgencyTimeZone).mockResolvedValue('America/Phoenix');
   vi.mocked(getSupabaseServerClient).mockReturnValue(createClient('https://example.supabase.co', 'test-key', {
@@ -37,9 +33,6 @@ beforeEach(() => {
         policies: { id: policy, client_id: null, insured_name: '+Example', carrier: 'Carrier', status: 'issued' },
       }]);
       if (url.pathname.endsWith('/active_workspace_tasks')) return Response.json([{ assignee: 'agent@example.invalid', due_date: '2026-12-02T18:00:00Z', completed_at: '2026-12-02T17:00:00Z' }]);
-      if (url.pathname.endsWith('/save_policy_sales_credit')) return conflict
-        ? Response.json({ code: '40001', message: 'Sales credit changed. Reload and try again.' }, { status: 409 })
-        : Response.json({ policy_id: policy, revision: 1 });
       throw new Error(`Unexpected request: ${url.pathname}`);
     } },
   }));
@@ -77,11 +70,4 @@ describe('agent performance report API', () => {
     expect(await response.json()).toMatchObject({ rows: [] });
   });
 
-  it('rejects cross-origin and invalid writes, and reports concurrent corrections', async () => {
-    const body = { policyId: policy, sellerId: actor, boundOn: '2026-01-02', premium: 125.25, revision: 0 };
-    expect((await POST(post(body, 'https://other.invalid'))).status).toBe(403);
-    expect((await POST(post({ ...body, premium: 1.234 }))).status).toBe(400);
-    conflict = true;
-    expect((await POST(post(body))).status).toBe(409);
-  });
 });

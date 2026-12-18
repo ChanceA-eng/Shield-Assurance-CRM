@@ -186,7 +186,7 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
     return false;
   }
   if (policy.handler === 'personal') {
-    return pathname === '/api/account' || pathname === '/api/account/password' || pathname === '/api/account/email'
+    return pathname === '/api/sales-credit-requests' || pathname === '/api/account' || pathname === '/api/account/password' || pathname === '/api/account/email'
       || pathname === '/api/account/address' || pathname === '/api/account/signature-image' || pathname === '/api/account/signature-document' || pathname === '/api/account/signature-settings'
       || pathname === '/api/gmail' || pathname === '/api/gmail/private'
       || pathname === '/api/gmail/connect' || pathname === '/api/gmail/callback';
