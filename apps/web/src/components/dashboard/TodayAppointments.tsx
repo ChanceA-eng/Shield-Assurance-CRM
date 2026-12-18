@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
-import { Card, CardBody, CardHeader } from '../ui/Card';
 import { addAgencyDays, isAgencyTimeZone, type AgencyTimeZone } from '../../lib/agency-time';
 import { calendarDate } from '../../lib/calendar-event';
 import type { CalendarTeam } from '../../lib/calendar-team';
@@ -26,7 +25,7 @@ function eventTime(event: TodayEvent): string {
   return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
-export default function TodayAppointments(): JSX.Element {
+export default function TodayAppointments({ agent }: { agent: string }): JSX.Element {
   const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [team, setTeam] = useState<CalendarTeam | null>(null);
   const [timeZone, setTimeZone] = useState<AgencyTimeZone | null>(null);
@@ -79,20 +78,21 @@ export default function TodayAppointments(): JSX.Element {
   }, [today, timeZone]);
 
   const agents = new Map(team?.agents.map((agent) => [agent.user_id, agent]) ?? []);
-  const visible = (events ?? []).filter((event) => scope === 'team' || event.user_id === team?.current_user_id)
+  const selectedAgent = agent === 'self' ? team?.current_user_id : agent;
+  const visible = (events ?? []).filter((event) => scope === 'team' || event.user_id === selectedAgent)
     .sort((a, b) => Number(b.all_day) - Number(a.all_day) || (a.event_time ?? '99:99').localeCompare(b.event_time ?? '99:99'));
 
-  return <Card>
-    <CardHeader actions={<>
-      <button type="button" className="text-xs font-semibold text-cui-primary-strong hover:underline" onClick={() => { setNow(Date.now()); setRevision((value) => value + 1); }}>Refresh</button>
-      <Link href="/scheduler" className="text-xs font-semibold text-cui-primary-strong hover:underline">Open calendar</Link>
-    </>}>
-      Today&apos;s Appointments
-    </CardHeader>
-    <CardBody>
+  return <section aria-labelledby="attention-appointments" className="min-w-0">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h3 id="attention-appointments" className="text-sm font-semibold text-cui-dark">Today&apos;s Appointments</h3>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="text-xs font-semibold text-cui-primary-strong hover:underline" onClick={() => { setNow(Date.now()); setRevision((value) => value + 1); }}>Refresh</button>
+        <Link href="/scheduler" className="text-xs font-semibold text-cui-primary-strong hover:underline">Open calendar</Link>
+      </div>
+    </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Appointment view" className="flex gap-2">
-          <button type="button" className={`${scope === 'mine' ? 'crm-button-primary' : 'crm-button'} text-xs`} aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>Mine</button>
+          <button type="button" className={`${scope === 'mine' ? 'crm-button-primary' : 'crm-button'} text-xs`} aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>{agent === 'self' ? 'Mine' : 'Selected agent'}</button>
           <button type="button" className={`${scope === 'team' ? 'crm-button-primary' : 'crm-button'} text-xs`} aria-pressed={scope === 'team'} onClick={() => setScope('team')}>Team</button>
         </div>
         {events && !error ? <span className="text-xs font-semibold text-cui-muted">{visible.length} scheduled</span> : null}
@@ -110,7 +110,7 @@ export default function TodayAppointments(): JSX.Element {
               {scope === 'team' && <span className="mt-1 block text-xs text-cui-muted">{agents.get(event.user_id)?.name ?? 'Unknown agent'}</span>}
             </Link>
           </li>)}
-        </ul> : <p className="text-sm text-cui-muted">No {scope === 'mine' ? 'personal' : 'team'} appointments today.</p>}
-    </CardBody>
-  </Card>;
+        </ul> : <p className="text-sm text-cui-muted">{scope === 'team' ? 'No team appointments today.' : agent === 'self'
+          ? 'No personal appointments today.' : 'No appointments for this agent today.'}</p>}
+  </section>;
 }

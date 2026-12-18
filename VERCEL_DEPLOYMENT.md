@@ -2,8 +2,9 @@
 
 ## Dashboard appointments
 
-The dashboard lists today's scheduled CRM appointments in the agency time zone.
-It defaults to the current agent, with a team view using existing shared-calendar
+The Needs Your Attention dashboard card combines conversations and today's
+scheduled CRM appointments in the agency time zone. Appointments default to
+the current or selected agent, with a team view using existing shared-calendar
 access. Appointment links open the existing calendar. No migration is required.
 
 ## Lead intake

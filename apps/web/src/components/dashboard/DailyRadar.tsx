@@ -7,6 +7,7 @@ import { workspaceFetch } from '../../lib/workspace-fetch';
 import { formatArizonaDateTime } from '../../lib/arizona-time';
 import type { UnreadRadar } from '../../lib/dashboard-unread-radar';
 import PersonalTaskRadar from './PersonalTaskRadar';
+import TodayAppointments from './TodayAppointments';
 
 interface MemberDirectory { isAdmin: boolean; members: Array<{ id: string; name: string }> }
 
@@ -37,9 +38,8 @@ function ReplyRadar({ agent }: { agent: string }): JSX.Element {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [agent, revision]);
-  return <Card>
-    <CardHeader>Needs Your Reply</CardHeader>
-    <CardBody>
+  return <section aria-labelledby="attention-conversations" className="min-w-0">
+      <h3 id="attention-conversations" className="mb-3 text-sm font-semibold text-cui-dark">Conversations</h3>
       {loading ? <p role="status" className="text-sm text-cui-muted">Loading messages…</p>
         : error ? <p role="alert" className="text-sm text-cui-danger">{error}{' '}
           <button type="button" className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button></p>
@@ -50,7 +50,7 @@ function ReplyRadar({ agent }: { agent: string }): JSX.Element {
             <span className="text-cui-muted">Waiting 24h+: {data.waiting.count}{data.uncertain > 0 ? '+' : ''}</span>
             {data.uncertain > 0 && <span className="text-cui-muted">Reply status to verify: {data.uncertain}</span>}
           </div>
-          {data.previews.length ? <ul className="divide-y divide-cui-border">
+          {data.previews.length ? <ul className="max-h-80 divide-y divide-cui-border overflow-y-auto">
             {data.previews.map((item) => <li key={item.key}>
               <Link href={{ pathname: '/communication', query: { conversation: item.key } }} className="block border-l-2 border-cui-primary/50 py-2 pl-3 hover:bg-cui-light">
                 <span className="flex items-center justify-between gap-2 text-sm font-semibold">
@@ -68,8 +68,7 @@ function ReplyRadar({ agent }: { agent: string }): JSX.Element {
           </ul> : <p className="py-3 text-sm text-cui-muted">No unread conversations.</p>}
           <Link href="/communication" className="mt-4 inline-block text-xs font-semibold text-cui-primary-strong hover:underline">Open Communication →</Link>
         </>}
-    </CardBody>
-  </Card>;
+  </section>;
 }
 
 export default function DailyRadar(): JSX.Element {
@@ -98,7 +97,17 @@ export default function DailyRadar(): JSX.Element {
       <button type="button" className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button></p>}
     <div className="grid gap-4 md:grid-cols-2">
       <PersonalTaskRadar key={`tasks:${agent}`} agent={agent} />
-      <ReplyRadar key={`messages:${agent}`} agent={agent} />
+      <Card>
+        <CardHeader>Needs Your Attention</CardHeader>
+        <CardBody className="grid gap-5 xl:grid-cols-2 xl:gap-0">
+          <div className="min-w-0 xl:border-r xl:border-cui-border xl:pr-4">
+            <ReplyRadar key={`messages:${agent}`} agent={agent} />
+          </div>
+          <div className="min-w-0 border-t border-cui-border pt-5 xl:border-t-0 xl:pl-4 xl:pt-0">
+            <TodayAppointments agent={agent} />
+          </div>
+        </CardBody>
+      </Card>
     </div>
   </section>;
 }
