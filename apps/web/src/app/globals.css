@@ -13,6 +13,56 @@ h1, h2, h3 {
   font-family: var(--font-display), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
+.crm-team-calendar .fc {
+  --fc-border-color: theme('colors.cui.border');
+  --fc-today-bg-color: theme('colors.cui.primary / 0.06');
+  --fc-neutral-bg-color: theme('colors.cui.light');
+  --fc-page-bg-color: theme('colors.cui.panel');
+  --fc-small-font-size: 0.75rem;
+}
+
+.crm-team-calendar .fc .fc-scrollgrid {
+  border: 0;
+}
+
+.crm-team-calendar .fc .fc-col-header-cell {
+  border: 0;
+  @apply bg-cui-light/60 py-2 text-[11px] font-semibold uppercase tracking-wider text-cui-muted;
+}
+
+.crm-team-calendar .fc .fc-daygrid-day-number {
+  @apply m-1 flex h-7 w-7 items-center justify-center rounded-full p-0 text-xs font-medium text-cui-text;
+}
+
+.crm-team-calendar .fc .fc-day-today .fc-daygrid-day-number {
+  @apply bg-cui-primary-strong font-semibold text-white;
+}
+
+.crm-team-calendar .fc .fc-daygrid-day-frame {
+  min-height: 115px;
+}
+
+.crm-team-calendar .fc .fc-event {
+  @apply cursor-pointer rounded-lg border-0 shadow-sm;
+}
+
+.crm-team-calendar .fc .fc-daygrid-event {
+  @apply mx-1 mb-1;
+}
+
+.crm-team-calendar .fc .fc-daygrid-more-link {
+  @apply rounded px-2 py-1 text-[11px] font-semibold text-cui-primary-strong;
+}
+
+.crm-team-calendar .fc .fc-timegrid-slot {
+  height: 2.75rem;
+}
+
+.crm-team-calendar .fc .fc-timegrid-axis-cushion,
+.crm-team-calendar .fc .fc-timegrid-slot-label-cushion {
+  @apply text-[11px] text-cui-muted;
+}
+
 @media (max-width: 767px) {
   .crm-calendar .fc .fc-header-toolbar {
     flex-wrap: wrap;

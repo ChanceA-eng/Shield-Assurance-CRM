@@ -201,8 +201,9 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
     const permission = read ? 'calendar.view' : 'calendar.edit';
     if ((pathname === '/api/google-calendar/connect' || pathname === '/api/google-calendar/freebusy'
       || pathname === '/api/zoom/connect') && access.grants['integrations.manage'] === 'agency') return true;
-    if (pathname === '/api/events' || /^\/api\/events\/[^/]+\/(?:sync|confirmation)$/.test(pathname)) {
-      return hasTeamPermission(access, permission, 'self');
+    if (pathname === '/api/events' || pathname === '/api/calendar/team'
+      || /^\/api\/events\/[^/]+\/(?:sync|confirmation|history)$/.test(pathname)) {
+      return true;
     }
     return access.grants[permission] === 'agency';
   }

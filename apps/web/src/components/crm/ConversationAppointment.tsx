@@ -26,6 +26,8 @@ export default function ConversationAppointment({ target, name, disabled = false
   const [title, setTitle] = useState(`Appointment with ${name}`), [time, setTime] = useState(''), [notes, setNotes] = useState('');
   const [meeting, setMeeting] = useState<AppointmentMeeting>(DEFAULT_APPOINTMENT_MEETING);
   const [editing, setEditing] = useState<Appointment | null>(null);
+  const [changeNote, setChangeNote] = useState('');
+  const [cancelling, setCancelling] = useState<Appointment | null>(null);
   const [rows, setRows] = useState<Appointment[]>([]), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const identity = useRef<{ id: string; payload: string; attempted: boolean } | null>(null);
   const [confirmEmail, setConfirmEmail] = useState(true), [pendingConfirmation, setPendingConfirmation] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export default function ConversationAppointment({ target, name, disabled = false
     return () => { active = false; };
   }, [endpoint]);
   const save = async (): Promise<void> => {
+    if (editing && !changeNote.trim()) { setError('Add a note explaining this appointment change.'); return; }
     const iso = agency.timeZone ? agencyInputToIso(time, agency.timeZone) : null;
     const changes = { subject: title.trim(), title: title.trim(), description: notes, event_date: time.slice(0, 10),
       event_time: time.slice(11), all_day: false, related_type: target.type, related_id: target.id,
@@ -56,7 +59,8 @@ export default function ConversationAppointment({ target, name, disabled = false
     try {
       if (editing) {
         await workspaceFetch<Appointment>('/api/events', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...changes, id: editing.id, expected_updated_at: editing.updated_at }) });
+          body: JSON.stringify({ ...changes, id: editing.id, expected_updated_at: editing.updated_at,
+            expected_revision: editing.revision, change_note: changeNote.trim() }) });
         const savedId = editing.id;
         identity.current = null; setEditing(null); setOpen(false); setTime(''); setNotes('');
         setNotice('Appointment rescheduled.');
@@ -93,11 +97,13 @@ export default function ConversationAppointment({ target, name, disabled = false
     }
   };
   const cancel = async (row: Appointment): Promise<void> => {
-    if (!window.confirm(`Cancel "${row.subject}"? Its history will be kept and reminders stopped.${confirmEmail ? ' A cancellation email will be requested.' : ''}`)) return;
+    if (!changeNote.trim()) { setError('Add a note explaining this cancellation.'); return; }
     setBusy(true); setError(''); setNotice('');
     try {
       await workspaceFetch('/api/events', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: row.id, expected_updated_at: row.updated_at, status: 'cancelled' }) });
+        body: JSON.stringify({ id: row.id, expected_updated_at: row.updated_at, expected_revision: row.revision,
+          status: 'cancelled', change_note: changeNote.trim() }) });
+      setCancelling(null); setChangeNote('');
       setNotice('Appointment cancelled.');
       if (confirmEmail) await confirm(row.id);
       setRows(await workspaceFetch<Appointment[]>(endpoint));
@@ -130,11 +136,11 @@ export default function ConversationAppointment({ target, name, disabled = false
           {row.zoom_join_url && row.status !== 'cancelled' ? <a href={row.zoom_join_url} target="_blank" rel="noreferrer" className="text-cui-primary underline">Join Zoom</a> : null}
           <button type="button" disabled={busy || disabled} className="text-cui-primary underline" onClick={() => void confirm(row.id)}>Send confirmation</button>
           <button type="button" disabled={busy || disabled} className="text-cui-primary underline" onClick={() => {
-            setEditing(row); setTitle(row.subject); setTime(`${row.event_date.slice(0, 10)}T${row.event_time?.slice(0, 5) || '09:00'}`);
+            setEditing(row); setCancelling(null); setChangeNote(''); setTitle(row.subject); setTime(`${row.event_date.slice(0, 10)}T${row.event_time?.slice(0, 5) || '09:00'}`);
             setNotes(row.description ?? ''); setMeeting({ meeting_type: row.meeting_type ?? 'phone', duration_minutes: row.duration_minutes ?? 30, location: row.location ?? '' });
             setOpen(true); setConfirmEmail(true); setError('');
           }}>Reschedule</button>
-          <button type="button" disabled={busy || disabled} className="text-cui-danger underline" onClick={() => void cancel(row)}>Cancel appointment</button>
+          <button type="button" disabled={busy || disabled} className="text-cui-danger underline" onClick={() => { setOpen(false); setChangeNote(''); setCancelling(row); }}>Cancel appointment</button>
         </div>
         {row.sync_status === 'failed' || row.sync_status === 'pending' ? <p role="alert" className="w-full text-cui-danger">{row.sync_error || 'Calendar update is pending.'}{' '}
           <button type="button" disabled={busy || disabled} className="font-semibold underline" onClick={() => void retrySync(row.id)}>Retry calendar sync</button>
@@ -142,7 +148,7 @@ export default function ConversationAppointment({ target, name, disabled = false
       </div>)}
       <div className="flex flex-wrap gap-3 text-xs">
         <button type="button" disabled={disabled || busy} className="font-semibold text-cui-primary disabled:opacity-50"
-          onClick={() => { setOpen((value) => !value); setEditing(null); setTitle(`Appointment with ${name}`); setMeeting(DEFAULT_APPOINTMENT_MEETING); }}>{open ? 'Close appointment' : 'Book appointment'}</button>
+          onClick={() => { setOpen((value) => !value); setEditing(null); setCancelling(null); setChangeNote(''); setTitle(`Appointment with ${name}`); setMeeting(DEFAULT_APPOINTMENT_MEETING); }}>{open ? 'Close appointment' : 'Book appointment'}</button>
         <Link href="/scheduler" className="text-cui-primary underline">Open calendar</Link>
         <button type="button" disabled={busy || disabled} className="text-cui-primary underline" onClick={() => {
           setBusy(true);
@@ -153,6 +159,11 @@ export default function ConversationAppointment({ target, name, disabled = false
       </div>
       {!open && rows.length ? <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmEmail}
         onChange={(event) => setConfirmEmail(event.target.checked)} />Email the contact when cancelling.</label> : null}
+      {cancelling ? <form className="space-y-3 rounded-xl border border-cui-border p-3" onSubmit={(event) => { event.preventDefault(); void cancel(cancelling); }}>
+        <p className="text-xs font-semibold">Cancel {cancelling.subject}</p>
+        <label className="block text-xs font-semibold">Change note<textarea required maxLength={2000} disabled={busy || disabled} value={changeNote} onChange={(event) => setChangeNote(event.target.value)} className="crm-input mt-1" /></label>
+        <div className="flex gap-2"><button disabled={busy || disabled || !changeNote.trim()} className="crm-button-danger">Confirm cancellation</button><button type="button" disabled={busy} className="crm-button" onClick={() => setCancelling(null)}>Keep appointment</button></div>
+      </form> : null}
       {open ? <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <fieldset disabled={busy || disabled} className="space-y-3">
           <label className="block text-xs font-semibold">Appointment title<input required maxLength={240} value={title}
@@ -164,8 +175,9 @@ export default function ConversationAppointment({ target, name, disabled = false
           <label className="block text-xs font-semibold">Appointment notes<textarea value={notes} onChange={(event) => setNotes(event.target.value)}
             className="mt-1 w-full rounded border border-cui-border px-3 py-2 text-sm" /></label>
           <AppointmentMeetingFields value={meeting} onChange={setMeeting} />
+          {editing ? <label className="block text-xs font-semibold">Change note<textarea required maxLength={2000} value={changeNote} onChange={(event) => setChangeNote(event.target.value)} className="crm-input mt-1" /></label> : null}
           <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmEmail}
-            onChange={(event) => setConfirmEmail(event.target.checked)} />Send appointment confirmation from my Gmail after saving.</label>
+            onChange={(event) => setConfirmEmail(event.target.checked)} />Email the contact after saving.</label>
           <button disabled={!agency.timeZone || !time || !title.trim()} className="rounded bg-cui-primary px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
             {busy ? 'Saving appointment...' : editing ? 'Save reschedule' : 'Save appointment'}
           </button>

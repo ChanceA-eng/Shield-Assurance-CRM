@@ -42,7 +42,9 @@ describe('calendar route contracts', () => {
     expect(calls[0].url.searchParams.get('offset')).toBe('200');
     expect(calls[0].url.searchParams.get('limit')).toBe('200');
     expect(calls[0].url.searchParams.get('status')).toBe('eq.completed');
-    expect(calls[0].url.searchParams.get('user_id')).toBe(`eq.${id}`);
+    expect(calls[0].url.pathname).toBe('/rest/v1/rpc/team_calendar_events');
+    expect(calls[0].body).toEqual({ p_actor: id });
+    expect(calls[0].url.searchParams.has('user_id')).toBe(false);
     calls = [];
     await GET(request());
     expect(calls[0].url.searchParams.has('event_date')).toBe(false);
@@ -69,10 +71,17 @@ describe('calendar route contracts', () => {
   });
   it('surfaces transactional conflicts and missing schema instead of success', async () => {
     respond = () => json({ code: '23505', message: 'Event changed. Refresh before retrying.' }, 409);
-    expect((await PATCH(request('', 'PATCH', { id, status: 'completed' }))).status).toBe(409);
+    expect((await PATCH(request('', 'PATCH', { id, status: 'completed', expected_revision: 0, change_note: 'Review completed.' }))).status).toBe(409);
     respond = () => json({ code: 'PGRST202', message: 'Could not find function public.save_calendar_event' }, 404);
-    const response = await PATCH(request('', 'PATCH', { id, status: 'completed' }));
+    const response = await PATCH(request('', 'PATCH', { id, status: 'completed', expected_revision: 0, change_note: 'Review completed.' }));
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(await response.json()).toHaveProperty('message');
+  });
+  it('requires a nonblank change note and concurrency token before reading an appointment', async () => {
+    for (const change_note of [undefined, '', '   ', 'x'.repeat(2001)]) {
+      expect((await PATCH(request('', 'PATCH', { id, status: 'cancelled', expected_revision: 0, change_note }))).status).toBe(400);
+    }
+    expect((await PATCH(request('', 'PATCH', { id, status: 'cancelled', change_note: 'Client called.' }))).status).toBe(409);
+    expect(calls).toHaveLength(0);
   });
 });

@@ -1542,6 +1542,29 @@ callback. This Google Cloud setting cannot be corrected by redeploying the CRM.
 
 ## Calendar, Google Meet and appointment lifecycle
 
+### Shared agency calendar
+
+Migration: `20261218210000_shared_agency_calendar.sql`, applied individually in a
+transaction and recorded in the migration ledger. Requires the existing team,
+CSR-assignment, member-avatar, Google Calendar and Zoom appointment migrations.
+
+- Every active, verified member can see full CRM appointments and cover another
+  agent's reschedules and cancellations. Other record permissions stay unchanged.
+- Staff edits require a note and current appointment version. History records
+  the actual editor; availability, Google/Zoom sync and Gmail confirmations keep
+  using the appointment owner's account.
+- The modern calendar shows agent avatars and filters, saved agent colors, and
+  automatically allocated unused defaults. Duplicate color choices are rejected.
+- Due tasks stay separate in a collapsed sidebar section, limited to five rows
+  with an Open Tasks link. The wider calendar is at least 660px tall.
+- Appointment-linked task dates/statuses must be changed from Calendar with a note.
+
+Verification includes focused unit tests, isolated database tests, a hosted
+rollback-only fixture in `supabase/tests/shared_agency_calendar.sql`, and desktop
+and 320px browser tests. Google Meet bookings write to the connected owner's
+Google Calendar. Phone/in-person bookings do not automatically sync; inbound
+Google changes and native attendee invitations are outside this release.
+
 Published at https://shield-assurance-crm.vercel.app, deployment
 `dpl_5YyejuH4QyhA4Ef9PPLCNRBH5FCQ`.
 

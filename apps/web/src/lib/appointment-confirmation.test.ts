@@ -38,7 +38,7 @@ beforeEach(() => {
     fetch: async (input) => {
       const url = new URL(String(input)); urls.push(url);
       if (url.pathname.endsWith('/team_record_dispatch_allowed')) return Response.json(dispatchResponses.shift() ?? true);
-      if (url.pathname.endsWith('/events')) return Response.json(rows);
+      if (url.pathname.endsWith('/events') || url.pathname.endsWith('/team_calendar_events')) return Response.json(rows);
       if (url.pathname.endsWith('/appointment_manage_tokens')) return Response.json({ token_secret: sealGmailSecret('x'.repeat(43), actor), expires_at: '2040-01-01T00:00:00Z' });
       if (url.pathname.endsWith('/agent_email_attempts')) return Response.json(attempt);
       return Response.json(null);
@@ -130,8 +130,9 @@ describe('saved appointment confirmations', () => {
     expect(sendAgentEmail).toHaveBeenCalledWith(expect.anything(), actor, expect.objectContaining({
       to: 'qa@example.invalid', subject: 'Our appointment', body: expect.stringContaining('Quote review'),
     }), expect.objectContaining({ attemptId: id, leadId: lead, salesTemplate: { id: 'appointment_confirmation', revision: 0 } }), expect.any(Function));
-    expect(urls[0]!.searchParams.get('user_id')).toBe(`eq.${actor}`);
-    expect(urls[0]!.searchParams.get('id')).toBe(`eq.${id}`);
+    const ownerRead = urls.find((url) => url.pathname.endsWith('/events'))!;
+    expect(ownerRead.searchParams.get('user_id')).toBe(`eq.${actor}`);
+    expect(ownerRead.searchParams.get('id')).toBe(`eq.${id}`);
   });
   it('does not send to an opted-out or declined recipient', async () => {
     vi.mocked(resolveOutboundEmailRecipient).mockResolvedValue({ ok: false, status: 403, code: 'opted_out', message: 'This address unsubscribed.' });

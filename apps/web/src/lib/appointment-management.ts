@@ -30,10 +30,12 @@ export async function manageAppointment(
   }
   if (event.status !== 'scheduled') throw new WorkspaceError('This appointment is no longer scheduled. Contact your agent to book another.', 409);
   if (!Number.isSafeInteger(body.revision) || body.revision !== event.revision) throw new WorkspaceError('This appointment changed. Refresh its details first.', 409);
-  let changes: Record<string, unknown> = { status: 'cancelled', expected_revision: event.revision };
+  let changes: Record<string, unknown> = { status: 'cancelled', expected_revision: event.revision,
+    change_note: 'Customer requested cancellation through their appointment management link.' };
   if (body.action === 'reschedule') {
     if (typeof body.event_date !== 'string' || typeof body.event_time !== 'string' || event.all_day) throw new WorkspaceError('Choose a new date and time for this timed appointment.', 400);
-    changes = { event_date: body.event_date, event_time: body.event_time, expected_revision: event.revision };
+    changes = { event_date: body.event_date, event_time: body.event_time, expected_revision: event.revision,
+      change_note: 'Customer requested rescheduling through their appointment management link.' };
     const invalid = validateCalendarChange(changes, event.time_zone);
     if (invalid) throw new WorkspaceError(invalid, 400);
     const candidate = { ...event, event_date: body.event_date, event_time: body.event_time };
