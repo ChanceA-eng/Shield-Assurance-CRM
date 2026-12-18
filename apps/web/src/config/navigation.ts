@@ -61,6 +61,7 @@ export const navigationCategories: NavCategory[] = [
         title: 'Policies',
         items: [
           { label: 'All Policies', href: '/policies' },
+          { label: 'Sales credits', href: '/sales-credits' },
           { label: 'Renewals', href: '/renewals' },
           { label: 'Claims', href: '/claims' },
           { label: 'Endorsements', href: '/endorsements' },

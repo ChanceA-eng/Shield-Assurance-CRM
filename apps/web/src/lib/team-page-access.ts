@@ -9,6 +9,7 @@ export interface TeamPageRequirement {
 
 const pageRules: ReadonlyArray<{ test: (pathname: string) => boolean; permissions: readonly TeamPermission[]; scope?: TeamScope; mode?: 'all' | 'any' }> = [
   { test: (path) => path === '/account', permissions: [] },
+  { test: (path) => path === '/sales-credits', permissions: [] },
   { test: (path) => path === '/', permissions: [] },
   { test: (path) => path === '/settings', permissions: ['team.manage'] },
   { test: (path) => path.startsWith('/settings/'), permissions: ['agency.manage'] },

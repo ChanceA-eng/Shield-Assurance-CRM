@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '../../../../lib/api-auth';
 import { requireAgencyReportsAccess } from '../../../../lib/agency-access';
-import { agencyInputToIso, addAgencyDays, agencyDateTimeInput } from '../../../../lib/agency-time';
+import { agencyInputToIso, addAgencyDays } from '../../../../lib/agency-time';
 import { getAgencyTimeZone } from '../../../../lib/automation-settings';
 import { agentPerformance, type PerformanceCredit, type PerformanceMember, type PerformancePolicy, type PerformanceTask } from '../../../../lib/agent-performance';
 import { getReportDateRange, isReportRangeKey } from '../../../../lib/reporting-range';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { hasTeamPermission } from '../../../../lib/team-request-access';
-import { assertSameOriginJson, databaseError, workspaceApiError, workspaceBody } from '../../../../lib/workspace-api';
-import { isRecord, isUuid } from '../../../../lib/workspace-validation';
+import { databaseError, workspaceApiError } from '../../../../lib/workspace-api';
+import { isUuid } from '../../../../lib/workspace-validation';
 import { WorkspaceError } from '../../../../lib/record-scope';
 
 type Db = NonNullable<ReturnType<typeof getSupabaseServerClient>>;
@@ -32,7 +32,6 @@ async function authorize(request: NextRequest): Promise<{ db: Db; actor: string;
     return workspaceApiError(error, 'agent-performance/access');
   }
 }
-
 function csvCell(value: string | number): string {
   let text = String(value);
   if (/^[\t\r\n ]*[=+\-@]/.test(text)) text = `'${text}`;
@@ -49,9 +48,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!isReportRangeKey(range) || !carrier || carrier.length > 200 || (agent !== 'all' && agent !== 'unassigned' && !isUuid(agent))) {
     return NextResponse.json({ message: 'Choose a valid period, carrier, and agent.' }, { status: 400 });
   }
-  if (params.get('section') && params.get('section') !== 'policies') return NextResponse.json({ message: 'Choose a valid report section.' }, { status: 400 });
   if (params.has('format') && !['csv', 'policies-csv'].includes(params.get('format') ?? '')) return NextResponse.json({ message: 'Choose a valid export format.' }, { status: 400 });
-  if (params.has('format') && params.has('section')) return NextResponse.json({ message: 'Choose a valid export format.' }, { status: 400 });
   try {
     const timeZone = await getAgencyTimeZone(auth.db);
     const { start, end } = getReportDateRange(range, new Date(), timeZone);
@@ -63,18 +60,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       if (!memberResult.data) throw new Error('The team directory was unavailable.');
       members.push(...memberResult.data);
       if (memberResult.data.length < 500) break;
-    }
-
-    if (params.get('section') === 'policies') {
-      const page = Number(params.get('page') ?? '0');
-      const search = (params.get('search') ?? '').trim();
-      if (!Number.isSafeInteger(page) || page < 0 || page > 10000 || search.length > 100) throw new WorkspaceError('Choose a valid policy search.', 400);
-      let query = auth.db.from('policies').select('id,client_id,insured_name,carrier,policy_number,status,premium,effective_date,policy_sales_credits(policy_id,seller_user_id,bound_on,written_premium,revision)');
-      if (search) query = query.ilike('insured_name', `%${search.replace(/[%_\\]/g, '\\$&')}%`);
-      const result = await query.order('created_at', { ascending: false }).order('id').range(page * 25, page * 25 + 25);
-      if (result.error) throw databaseError(result.error);
-      if (!result.data) throw new Error('The policy list was unavailable.');
-      return NextResponse.json({ members, policies: result.data.slice(0, 25), hasMore: result.data.length > 25 });
     }
 
     const credits: PerformanceCredit[] = [];
@@ -141,32 +126,5 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ filters: { start, end, range, carrier, agent }, members, rows });
   } catch (error) {
     return workspaceApiError(error, 'agent-performance/report');
-  }
-}
-
-export async function POST(request: NextRequest): Promise<NextResponse> {
-  const auth = await authorize(request);
-  if (auth instanceof NextResponse) return auth;
-  try {
-    assertSameOriginJson(request);
-    const body: unknown = await workspaceBody(request);
-    if (!isRecord(body) || !isUuid(body.policyId) || (body.sellerId !== null && !isUuid(body.sellerId))
-      || typeof body.boundOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.boundOn)
-      || !Number.isInteger(body.revision) || typeof body.revision !== 'number' || body.revision < 0
-      || typeof body.premium !== 'number' || !Number.isFinite(body.premium) || body.premium < 0
-      || body.premium > 9999999999.99 || Math.abs(body.premium * 100 - Math.round(body.premium * 100)) > 0.00001) {
-      throw new WorkspaceError('Enter a valid policy, agent, bind date, and premium.', 400);
-    }
-    const timeZone = await getAgencyTimeZone(auth.db);
-    const today = agencyDateTimeInput(new Date(), timeZone).slice(0, 10);
-    if (!agencyInputToIso(`${body.boundOn}T12:00`, timeZone) || body.boundOn > today) throw new WorkspaceError('Enter a valid bind date that is not in the future.', 400);
-    const result = await auth.db.rpc('save_policy_sales_credit', {
-      p_actor: auth.actor, p_policy: body.policyId, p_seller: body.sellerId, p_bound_on: body.boundOn,
-      p_premium: body.premium, p_revision: body.revision,
-    });
-    if (result.error) throw databaseError(result.error);
-    return NextResponse.json({ credit: result.data });
-  } catch (error) {
-    return workspaceApiError(error, 'agent-performance/save');
   }
 }

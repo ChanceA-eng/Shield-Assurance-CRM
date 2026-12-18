@@ -24,6 +24,7 @@ EzLynx parity is retired as a design goal. The product direction is a CoreUI-sty
 - Wrap standard pages in `src/components/crm/SectionLayout.tsx` (page title header + padded content). It must never render its own sidebar.
 - Use `src/components/ui/Card.tsx` (Card/CardHeader/CardBody) for content panels and `src/components/ui/StatWidget.tsx` for colored KPI widgets.
 - Keep interface copy concise and actionable. Do not add explanatory statements, decorative banners, or descriptions of how the interface works; let clear labels and controls speak for themselves. Keep necessary validation, errors, status, and instructions for actions the user must take.
+- Place optional explanatory details behind an accessible `!` information control that works on hover, keyboard focus, and touch. Keep essential action guidance and errors visible.
 - Secure Intake is a profile popup (`IntakeRequestDialog`), not a sidebar destination. Legacy `/questionnaires` links redirect to the relevant profile with `intake=1`.
 - Dashboards and widgets must be wired to real API data (for example `/api/metrics/home`, `/api/recent`, `/api/tasks`, `/api/renewals`). Never ship hardcoded placeholder metrics or fake activity entries.
 - Charts use `recharts` with the `cui` palette.
