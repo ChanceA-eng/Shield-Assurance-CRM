@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   findExistingMatches,
+  formatIntakePhone,
   prepareLead,
   readIntakeSections,
   validateAgentIntake,
@@ -55,6 +56,12 @@ function valid(value: unknown): AgentIntake {
 }
 
 describe('validateAgentIntake', () => {
+  it('formats partial, pasted and invalid-length phone numbers without losing digits', () => {
+    expect(formatIntakePhone('520')).toBe('(520');
+    expect(formatIntakePhone('5205550199')).toBe('(520) 555-0199');
+    expect(formatIntakePhone('+1 (520) 555-0199')).toBe('(520) 555-0199');
+    expect(formatIntakePhone('52055501999')).toBe('(520) 555-01999');
+  });
   it('preserves grouped and custom occupations, license fields and legacy optional history', () => {
     const additional_details = { ...EMPTY_APPLICANT, occupation: 'Registered Nurses', occupation_code: '29-1141.00',
       employer: 'Synthetic Hospital', employment_status: 'Employed', years_employed: '2', years_at_address: '1', months_at_address: '3',
@@ -125,7 +132,7 @@ describe('validateAgentIntake', () => {
     expect(validateAgentIntake({ ...personal, contact: { ...contact, phone: '555' } })).toBe('Enter a 10-digit phone number.');
     expect(validateAgentIntake({ ...personal, vehicles: [{ ...personal.vehicles[0], vin: 'BAD' }] })).toMatch(/VIN/);
     expect(validateAgentIntake({ ...personal, coverages: ['flood_zone_x'] })).toBe('Choose valid coverages.');
-    expect(validateAgentIntake({ ...personal, coverages: [] })).toMatch(/at least one coverage/);
+    expect(prepareLead(valid({ ...personal, coverages: [] }), 'QA').lead.primary_coverage).toBeNull();
     expect(validateAgentIntake({ ...personal, source: 'billboard' })).toBe('Choose a valid lead source.');
   });
 

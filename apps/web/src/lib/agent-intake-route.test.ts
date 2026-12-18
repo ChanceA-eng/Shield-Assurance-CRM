@@ -18,24 +18,25 @@ const intake = { kind: 'personal', source: 'referral',
   current: { carrier: '', expiration: '', premium: '' }, drivers: [],
   vehicles: [{ year: '2024', make: 'Honda', model: 'Civic', vin: '', use: '', ownership: '', vehicle_type: '' }], properties: [], notes: 'QA requested a vehicle quote.',
 };
-interface Call { table: string; method: string; body: unknown }
-let calls: Call[], failAssets: boolean, failCleanup: boolean, duplicate: boolean;
+interface Call { table: string; method: string; body: unknown; url: string }
+let calls: Call[], failAssets: boolean, failCleanup: boolean, failTask: boolean, duplicate: boolean;
 beforeEach(() => {
-  vi.clearAllMocks(); calls = []; failAssets = false; failCleanup = false; duplicate = false;
+  vi.clearAllMocks(); calls = []; failAssets = false; failCleanup = false; failTask = false; duplicate = false;
   const db = createClient('https://example.supabase.co', 'test-key', { auth: { persistSession: false }, global: {
     fetch: async (input, init) => {
       const table = new URL(String(input)).pathname.split('/').pop()!, method = init?.method ?? 'GET';
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
-      calls.push({ table, method, body });
+      calls.push({ table, method, body, url: String(input) });
       if (method === 'GET') return Response.json(duplicate && table === 'leads' ? [{ id, full_name: 'Existing QA', email: 'qa@example.invalid' }] : []);
       if (table === 'client_assets' && method === 'POST' && failAssets) return Response.json({ code: 'XX000', message: 'Asset save unavailable' }, { status: 500 });
+      if (table === 'tasks' && method === 'POST' && failTask) return Response.json({ code: 'XX000', message: 'Task save unavailable' }, { status: 500 });
       if (method === 'DELETE' && failCleanup) return Response.json({ code: 'XX000', message: 'Cleanup unavailable' }, { status: 500 });
       if (['leads', 'clients'].includes(table) && method === 'POST') return Response.json({ id, full_name: 'QA Intake', status: 'new' });
       return new Response(null, { status: 204 });
     },
   } });
   vi.mocked(getSupabaseServerClient).mockReturnValue(db);
-  vi.mocked(getApiSession).mockResolvedValue({ user: { id }, error: null } as Awaited<ReturnType<typeof getApiSession>>);
+  vi.mocked(getApiSession).mockResolvedValue({ user: { id }, error: null, teamAccess: { mode: 'legacy' } } as Awaited<ReturnType<typeof getApiSession>>);
   vi.mocked(scheduleIntakeTask).mockResolvedValue({ created: true });
   vi.mocked(processLeadStatusChanged).mockResolvedValue(undefined);
 });
@@ -74,6 +75,44 @@ describe('manual intake persistence', () => {
     ]));
     expect(calls.some((call) => call.table === 'save_note_with_reminder')).toBe(true);
     expect(scheduleIntakeTask).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ leadId: id }));
+  });
+  it('saves a quick personal intake without a selected coverage or assets', async () => {
+    const response = await submit({ intake: { ...intake, coverages: [], drivers: [], vehicles: [], notes: '' } });
+    expect(response.status).toBe(201);
+    expect(calls.find((call) => call.table === 'leads' && call.method === 'POST')?.body)
+      .toMatchObject([{ primary_coverage: null }]);
+    expect(calls.some((call) => call.table === 'client_assets' && call.method === 'POST')).toBe(false);
+  });
+  it.each(['lead', 'account'] as const)('creates one explicitly timed follow-up for a new %s', async (destination) => {
+    const now = Date.now();
+    const response = await submit({ destination, follow_up_days: 2 });
+    expect(response.status).toBe(201);
+    const task = calls.find((call) => call.table === 'tasks' && call.method === 'POST')?.body as { due_date: string };
+    expect(task).toMatchObject({ related_type: destination === 'lead' ? 'lead' : 'client', related_id: id,
+      account_id: destination === 'account' ? id : null, status: 'open' });
+    expect(Date.parse(task.due_date) - now).toBeGreaterThanOrEqual(2 * 86400000);
+    expect(Date.parse(task.due_date) - now).toBeLessThan(2 * 86400000 + 5000);
+    expect(scheduleIntakeTask).not.toHaveBeenCalled();
+  });
+  it('rejects invalid follow-up values and rolls back if the requested task fails', async () => {
+    expect((await submit({ follow_up_days: '2' })).status).toBe(400);
+    expect(calls).toEqual([]);
+    failTask = true;
+    expect((await submit({ follow_up_days: 1 })).status).toBe(500);
+    expect(calls.filter((call) => call.method === 'DELETE').map((call) => call.table)).toEqual(['tasks', 'client_assets', 'interactions', 'leads']);
+    const task = calls.find((call) => call.table === 'tasks' && call.method === 'POST')?.body as { id: string };
+    const cleanup = calls.find((call) => call.table === 'tasks' && call.method === 'DELETE');
+    expect(new URL(cleanup!.url).searchParams.get('id')).toBe(`eq.${task.id}`);
+    expect(scheduleIntakeTask).not.toHaveBeenCalled();
+  });
+  it('respects linked-task permissions and allows skipping the intake task', async () => {
+    vi.mocked(getApiSession).mockResolvedValue({ user: { id, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01' }, error: null,
+      teamAccess: { mode: 'restricted', grants: { 'tasks.edit': 'self' } } });
+    expect((await submit({ follow_up_days: 1 })).status).toBe(403);
+    expect(calls).toEqual([]);
+    expect((await submit({ follow_up_days: 0 })).status).toBe(201);
+    expect(calls.some((call) => call.table === 'tasks' && call.method === 'POST')).toBe(false);
+    expect(scheduleIntakeTask).not.toHaveBeenCalled();
   });
   it('checks existing records before inserting a duplicate', async () => {
     duplicate = true;
