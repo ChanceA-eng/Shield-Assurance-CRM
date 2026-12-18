@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import * as Dialog from '@radix-ui/react-dialog';
 import type { IntakeSection } from '../../lib/agent-lead-intake';
+import PersonalAutoReadiness from './PersonalAutoReadiness';
 
 const empty = () => ({ carrier: '', line_of_business: '', premium: '', effective_date: '', expiration_date: '',
   limits: '', deductibles: '', notes: '', status: 'draft' });
@@ -79,9 +80,10 @@ function QuoteHistory({ endpoint, quote }: { endpoint: string; quote: QuoteOptio
   </div>;
 }
 
-export default function QuoteOptionsPanel({ target, refreshToken, accountId, intakeReview }: {
+export default function QuoteOptionsPanel({ target, refreshToken, accountId, intakeReview, active = true, onReviewAssets, onIntakeRequest }: {
   intakeReview?: IntakeSection;
   target: RecordTarget; refreshToken?: string | null; accountId: string | null;
+  active?: boolean; onReviewAssets?: () => void; onIntakeRequest?: () => void;
   contact: { full_name: string | null; email?: string | null; phone?: string | null; address?: string | null; line_of_business?: string | null };
 }): JSX.Element {
   const [items, setItems] = useState<QuoteOption[]>([]);
@@ -177,6 +179,8 @@ export default function QuoteOptionsPanel({ target, refreshToken, accountId, int
       <button type="button" disabled={loading} onClick={() => setDialog('choose')}
         className="crm-button crm-button-primary">Add quote</button>
     </div>
+    <PersonalAutoReadiness target={target} active={active} onReviewAssets={onReviewAssets}
+      onReviewDocuments={accountId ? () => setDialog('upload') : undefined} onIntakeRequest={onIntakeRequest} />
     {error && !dialog ? <p role="alert" className="rounded border border-cui-danger/30 bg-cui-danger/10 p-3 text-sm text-cui-danger">{error}
       <button type="button" onClick={() => void load()} className="ml-2 font-semibold underline">Refresh quotes</button></p> : null}
     <Dialog.Root open={dialog !== null} onOpenChange={(value) => { if (!value) closeDialog(); }}>

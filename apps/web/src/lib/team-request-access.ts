@@ -251,6 +251,8 @@ function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: 
       && ['/api/leads/opportunities/decisions', '/api/leads/opportunities/shared-decisions',
         '/api/leads/opportunities/shared-decisions/batch'].includes(pathname))
     || (pathname === '/api/search' && method === 'GET')
+    || (pathname === '/api/personal-auto-readiness'
+      && (permission === 'policies.view' && method === 'GET' || permission === 'policies.edit' && method === 'POST'))
     || (permission === 'leads.view' && method === 'GET' && /^\/api\/leads\/[^/]+\/research-facts$/.test(pathname))
     || (/^\/api\/leads\/[^/]+\/documents$/.test(pathname)
       && access.mode === 'restricted' && access.grants[permission] === 'assigned'

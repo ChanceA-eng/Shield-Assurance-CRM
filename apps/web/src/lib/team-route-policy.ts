@@ -137,6 +137,7 @@ routes(['/outreach'], { GET: permission('campaigns.view'), PATCH: outreachSettin
 routes(['/placement-documents', '/policy-change-requests/documents'], { GET: permission('documents.view'), POST: permission('documents.edit') });
 routes(['/policies/history', '/policies/identity', '/policies/insured-assets', '/policies/prefill', '/renewals'], { GET: permission('policies.view') });
 routes(['/policy-knowledge'], { GET: permission('knowledge.view'), POST: permission('knowledge.edit'), PATCH: permission('knowledge.edit') });
+routes(['/personal-auto-readiness'], { GET: permission('policies.view'), POST: permission('policies.edit') });
 routes(['/questionnaires/files/[fileId]'], { GET: handler('records') });
 routes(['/questionnaires'], { GET: permission('intake.manage'), POST: permission('intake.manage') });
 routes(['/quote-options'], { GET: permission('policies.view'), POST: permission('policies.edit'), PATCH: permission('policies.edit') });

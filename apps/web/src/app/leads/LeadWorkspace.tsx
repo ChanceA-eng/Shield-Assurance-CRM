@@ -1404,6 +1404,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
         <div className={tab === 'conversation' ? 'flex min-h-0 flex-1 flex-col' : 'shrink-0 flex-1 p-4'}>
           <div hidden={tab !== 'quotes'}>{visitedTabs.has('quotes') ? <div className="space-y-4">
             <QuoteOptionsPanel key={lead.id} target={{ type: 'lead', id: lead.id }} refreshToken={clientId} contact={lead} accountId={clientId}
+              active={tab === 'quotes'} onReviewAssets={() => setTab('assets')} onIntakeRequest={onIntakeRequest ?? (() => setShowIntake(true))}
               intakeReview={agentIntake?.sections.find((section) => section.title.startsWith('Review before quoting'))} />
             <LeadDocuments key={lead.id} leadId={lead.id} />
           </div> : null}</div>

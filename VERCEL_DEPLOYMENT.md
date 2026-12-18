@@ -1,5 +1,14 @@
 # Vercel Deployment Checklist
 
+## Account activity and personal auto review
+
+Account activity combines the authorized account's existing history, messages,
+tasks and other dated records. Personal auto review records a staff decision
+against the reviewed evidence; it does not establish carrier eligibility.
+Apply `20261219065000_personal_auto_readiness.sql` individually before release.
+Deleting a lead or linked account removes its saved review snapshots; lead
+merges retain history and require the merged review to be checked again.
+
 ## Dashboard appointments
 
 The Needs Your Attention dashboard card combines conversations and today's

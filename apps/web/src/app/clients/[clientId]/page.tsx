@@ -44,6 +44,7 @@ import ContactPreferenceControl from '../../../components/crm/ContactPreferenceC
 import IntakeRequestDialog from '../../../components/crm/IntakeRequestDialog';
 import AgentAssignment from '../../../components/crm/AgentAssignment';
 import { useStaffAccess } from '../../../context/StaffWorkspaceContext';
+import { buildClientActivityTimeline } from '../../../lib/client-activity';
 
 interface Client {
   intake_details?: unknown;
@@ -140,6 +141,8 @@ interface EventItem {
 
 interface ClaimItem {
   id: string;
+  claim_number?: string | null;
+  created_at?: string | null;
   type?: string | null;
   status?: string | null;
   description?: string | null;
@@ -148,6 +151,7 @@ interface ClaimItem {
 
 interface EndorsementItem {
   id: string;
+  created_at?: string | null;
   type?: string | null;
   status?: string | null;
   description?: string | null;
@@ -156,6 +160,7 @@ interface EndorsementItem {
 
 interface CertificateItem {
   id: string;
+  created_at?: string | null;
   certificate_holder?: string | null;
   status?: string | null;
   description?: string | null;
@@ -173,6 +178,8 @@ interface ClientAsset {
 
 interface ClientTask {
   id: string;
+  created_at?: string | null;
+  completed_at?: string | null;
   action_href?: string | null;
   subject: string;
   description?: string | null;
@@ -403,6 +410,12 @@ export default function ClientWorkspacePage(): JSX.Element {
   const [files, setFiles] = useState<ClientFile[]>([]);
   const [tags, setTags] = useState<ClientTag[]>([]);
   const [activities, setActivities] = useState<ClientActivity[]>([]);
+  const [activityMessages, setActivityMessages] = useState<CommunicationItem[]>([]);
+  const [activityMessageClientId, setActivityMessageClientId] = useState<string | null>(null);
+  const [activityMessagesMore, setActivityMessagesMore] = useState(false);
+  const [activityMessagesLoading, setActivityMessagesLoading] = useState(false);
+  const [activityMessagesError, setActivityMessagesError] = useState('');
+  const [activityMessagesReload, setActivityMessagesReload] = useState(0);
   const [notes, setNotes] = useState<WorkspaceNote[]>([]);
 
   const [deliveryAudit, setDeliveryAudit] = useState<EmailReceipt[]>([]);
@@ -470,6 +483,31 @@ export default function ClientWorkspacePage(): JSX.Element {
   const communicationDepth = useRef(100);
   const olderMessagesBusy = useRef(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const canReadActivityMessages = access.mode === 'legacy' || access.grants['messages.view'] === 'agency' || access.grants['messages.view'] === 'assigned';
+
+  useEffect(() => {
+    if (!clientId || !canReadActivityMessages || (profileTab !== 'overview' && profileTab !== 'activity')) return;
+    let active = true;
+    setActivityMessagesLoading(true);
+    setActivityMessagesError('');
+    void (async () => {
+      const rows: CommunicationItem[] = [];
+      let offset: number | null = 0;
+      while (offset !== null && rows.length < activityLimit) {
+        const page: { rows: CommunicationItem[]; nextOffset: number | null } = await workspacePage<CommunicationItem>(`/api/communication-log?client_id=${encodeURIComponent(clientId)}&limit=100&offset=${offset}`);
+        rows.push(...page.rows);
+        offset = page.nextOffset;
+      }
+      if (active) { setActivityMessages(rows); setActivityMessageClientId(clientId); setActivityMessagesMore(offset !== null); }
+    })().catch((failure: unknown) => {
+      if (active) {
+        setActivityMessages([]);
+        setActivityMessagesMore(false);
+        setActivityMessagesError(failure instanceof Error ? failure.message : 'Account messages could not be loaded.');
+      }
+    }).finally(() => { if (active) setActivityMessagesLoading(false); });
+    return () => { active = false; };
+  }, [clientId, canReadActivityMessages, profileTab, activityLimit, activityMessagesReload]);
 
   const loadData = async (): Promise<void> => {
     const version = ++loadVersion.current;
@@ -629,6 +667,10 @@ export default function ClientWorkspacePage(): JSX.Element {
     () => clientTasks.filter((task) => normalize(task.status) === 'open'),
     [clientTasks],
   );
+  const activityTimeline = useMemo(() => buildClientActivityTimeline({
+    activities, communications: canReadActivityMessages && activityMessageClientId === clientId ? activityMessages : [], tasks: clientTasks,
+    events, policies, claims, files, endorsements, certificates,
+  }), [activities, activityMessages, activityMessageClientId, clientId, canReadActivityMessages, clientTasks, events, policies, claims, files, endorsements, certificates]);
 
   const commercialSubmissionAssets = useMemo(
     () => assets.filter((item) => normalize(item.asset_type) === 'commercial_intake' || normalize(item.asset_type) === 'commercial_quote'),
@@ -747,6 +789,7 @@ export default function ClientWorkspacePage(): JSX.Element {
       'Sent outbound message',
       composer.subject || composer.body,
     );
+    setActivityMessagesReload((value) => value + 1);
     await loadData();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Sending was not confirmed. Refresh the conversation before trying again.');
@@ -1192,8 +1235,10 @@ export default function ClientWorkspacePage(): JSX.Element {
                   <Card className="lg:col-span-2">
                     <CardHeader actions={<button className="text-xs font-semibold text-cui-primary" onClick={() => setProfileTab('activity')}>Full history</button>}>Recent history</CardHeader>
                     <CardBody>
-                      {!activities.length ? <p className="text-sm text-cui-muted">No recorded activity yet.</p> : null}
-                      {activities.slice(0, 5).map((item) => <p key={item.id} className="border-b border-cui-border/50 py-2 text-sm text-cui-text">{item.title} <span className="text-xs text-cui-muted">{formatArizonaDateTime(item.occurred_at)} AZ</span></p>)}
+                      {activityMessagesLoading ? <p role="status" className="text-sm text-cui-muted">Loading messages...</p> : null}
+                      {activityMessagesError ? <p role="alert" className="text-sm text-cui-danger">{activityMessagesError} <button type="button" className="font-semibold underline" onClick={() => setActivityMessagesReload((value) => value + 1)}>Retry</button></p> : null}
+                      {!activityTimeline.length && !activityMessagesLoading && !activityMessagesError ? <p className="text-sm text-cui-muted">No recorded activity yet.</p> : null}
+                      {activityTimeline.slice(0, 5).map((item) => <p key={item.id} className="border-b border-cui-border/50 py-2 text-sm text-cui-text">{item.title} <span className="text-xs text-cui-muted">{item.dateOnly ? item.occurredAt.slice(0, 10) : formatArizonaDateTime(item.occurredAt)}</span></p>)}
                     </CardBody>
                   </Card>
 
@@ -1263,7 +1308,8 @@ export default function ClientWorkspacePage(): JSX.Element {
               ) : null}
 
               <div hidden={profileTab !== 'quotes'}>
-                {visitedTabs.has('quotes') ? <QuoteOptionsPanel key={clientId} target={{ type: 'client', id: clientId }} contact={client ?? { full_name: '' }} accountId={clientId} /> : null}
+                {visitedTabs.has('quotes') ? <QuoteOptionsPanel key={clientId} target={{ type: 'client', id: clientId }} contact={client ?? { full_name: '' }} accountId={clientId}
+                  active={profileTab === 'quotes'} onReviewAssets={() => setProfileTab('assets')} onIntakeRequest={() => setShowIntake(true)} /> : null}
               </div>
               <div hidden={profileTab !== 'assets'}>
                 {visitedTabs.has('assets') ? <RecordAssetsPanel key={clientId} target={{ type: 'client', id: clientId }} composeToken={assetComposeToken} onChanged={() => void loadData()} /> : null}
@@ -1492,16 +1538,18 @@ export default function ClientWorkspacePage(): JSX.Element {
 
               {profileTab === 'activity' ? (
                 <div className="space-y-2">
-                  {activities.length === 0 ? <p className="text-sm text-cui-muted">No client activity entries yet.</p> : null}
-                  {activities.map((item) => (
+                  {activityMessagesLoading ? <p role="status" className="text-sm text-cui-muted">Loading messages...</p> : null}
+                  {activityMessagesError ? <p role="alert" className="text-sm text-cui-danger">{activityMessagesError} <button type="button" className="font-semibold underline" onClick={() => setActivityMessagesReload((value) => value + 1)}>Retry</button></p> : null}
+                  {activityTimeline.length === 0 && !activityMessagesLoading && !activityMessagesError ? <p className="text-sm text-cui-muted">No client activity entries yet.</p> : null}
+                  {activityTimeline.slice(0, activityLimit).map((item) => (
                     <article key={item.id} className="rounded-lg border border-cui-light bg-cui-panel p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cui-muted">{item.activity_type}</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-cui-muted">{item.category}</p>
                       <p className="text-sm font-semibold text-cui-text">{item.title}</p>
-                      {item.body ? <p className="mt-1 whitespace-pre-line text-sm text-cui-muted">{item.body}</p> : null}
-                      <p className="mt-1 text-xs text-cui-muted">{safeDate(item.occurred_at)}</p>
+                      {item.detail ? <p className="mt-1 whitespace-pre-line text-sm text-cui-muted">{item.detail}</p> : null}
+                      <p className="mt-1 text-xs text-cui-muted">{item.dateOnly ? item.occurredAt.slice(0, 10) : formatArizonaDateTime(item.occurredAt)}</p>
                     </article>
                   ))}
-                  {activities.length >= activityLimit ? (
+                  {activities.length >= activityLimit || activityTimeline.length > activityLimit || (activityMessageClientId === clientId && activityMessagesMore) ? (
                     <button
                       type="button"
                       className="mt-2 rounded-lg bg-cui-primary/10 px-3 py-1.5 text-xs font-semibold text-cui-primary-strong"
