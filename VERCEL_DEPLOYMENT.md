@@ -1,5 +1,11 @@
 # Vercel Deployment Checklist
 
+## Dashboard appointments
+
+The dashboard lists today's scheduled CRM appointments in the agency time zone.
+It defaults to the current agent, with a team view using existing shared-calendar
+access. Appointment links open the existing calendar. No migration is required.
+
 ## Lead intake
 
 Address autocomplete uses the server-only `GOOGLE_PLACES_API_KEY` and requires
