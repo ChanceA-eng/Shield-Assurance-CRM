@@ -304,7 +304,7 @@ for (const viewport of [
       { path: '/policies', name: 'policies', heading: 'Policies', loaded: 'No policies found.' },
       { path: '/leads?view=list', name: 'leads', heading: 'Leads', loaded: 'Leo Example' },
       { path: '/communication', name: 'communication', heading: 'Communication Center', loaded: 'No conversations yet. Send a message from any lead or account and the thread will appear here.' },
-      { path: '/scheduler?view=list', name: 'calendar', heading: 'Calendar & Events', loaded: 'Calendar & appointments' },
+      { path: '/scheduler?view=list', name: 'calendar', heading: 'Calendar & Events', loaded: 'Agency calendar' },
       { path: '/learning', name: 'learning', heading: 'Learning Center', loaded: 'Contractor Liability and Risk Master Course' },
       { path: '/claims', name: 'claims', heading: 'Claims', loaded: 'No claims found for this filter.' },
       { path: '/certificates', name: 'certificates', heading: 'Certificates', loaded: 'No certificates found.' },

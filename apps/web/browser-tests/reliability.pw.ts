@@ -62,15 +62,19 @@ test('calendar deep links open past events and list completion can be reopened',
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('link', { name: 'List view', exact: true }).click();
   await page.getByRole('button', { name: 'Complete', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Complete appointment' }).getByLabel('Change note').fill('Review completed.');
+  await page.getByRole('button', { name: 'Confirm change', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reopen', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Reopen appointment' }).getByLabel('Change note').fill('Follow-up is still needed.');
+  await page.getByRole('button', { name: 'Confirm change', exact: true }).click();
   expect(data.events[0].status).toBe('scheduled');
   expect(data.requests.some((request) => request.includes('scheduled-messages'))).toBe(false);
 });
 
 ownerTest('calendar save failure keeps a named account appointment draft', async ({ page, data }) => {
   await page.goto('/scheduler');
-  await page.getByRole('button', { name: '+ New Event', exact: true }).click();
+  await page.getByRole('button', { name: 'New Event', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New Event', exact: true });
   await dialog.getByLabel('Event title', { exact: true }).fill('Review trucks');
   await dialog.getByLabel('Time (America/Phoenix)', { exact: true }).fill('14:15');

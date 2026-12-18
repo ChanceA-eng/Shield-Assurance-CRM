@@ -18,9 +18,9 @@ ownerTest('agency outreach send window saves and reloads the configured time zon
 test('calendar uses agency-local labels and event times', async ({ page, data }) => {
   data.outreachSettings = { ...data.outreachSettings, timezone: 'America/New_York' };
   await page.goto('/scheduler');
-  await expect(page.getByRole('heading', { name: 'Calendar & appointments', exact: true })).toBeVisible();
-  await expect(page.getByText('All times are America/New_York.')).toBeVisible();
-  await page.getByRole('button', { name: '+ New Event', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Agency calendar', exact: true })).toBeVisible();
+  await expect(page.getByText('America/New_York', { exact: false }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'New Event', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'New Event', exact: true });
   await dialog.getByLabel('Event title').fill('Agency timezone appointment');
   await dialog.getByLabel('Time (America/New_York)').fill('09:15');
@@ -34,18 +34,19 @@ ownerTest('calendar toolbar remains inside its card on narrow screens', async ({
   void settingsOwner;
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto('/scheduler');
-  const calendar = page.locator('.crm-calendar');
-  await expect(calendar.locator('.fc-toolbar-title')).toBeVisible();
-  const bounds = await calendar.evaluate((node) => {
+  const calendar = page.locator('.crm-team-calendar');
+  const card = calendar.locator('..');
+  await expect(card.getByRole('button', { name: 'Today', exact: true })).toBeVisible();
+  const bounds = await card.evaluate((node) => {
     const container = node.getBoundingClientRect();
-    return Array.from(node.querySelectorAll('.fc-header-toolbar button')).map((button) => {
+    return Array.from(node.querySelectorAll('button')).map((button) => {
       const box = button.getBoundingClientRect();
       return { left: box.left - container.left, right: container.right - box.right };
     });
   });
   expect(bounds.length).toBeGreaterThan(0);
   expect(bounds.every((box) => box.left >= 0 && box.right >= 0)).toBe(true);
-  await calendar.getByRole('button', { name: 'week', exact: true }).click();
+  await card.getByRole('button', { name: 'Week', exact: true }).click();
   await expect(calendar.locator('.fc-timeGridWeek-view')).toBeVisible();
   const week = calendar.locator('.fc-view-harness');
   await expect.poll(() => week.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);

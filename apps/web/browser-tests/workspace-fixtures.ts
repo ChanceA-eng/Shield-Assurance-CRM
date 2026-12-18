@@ -231,6 +231,9 @@ export class WorkspaceData {
     if (url.pathname === '/api/gmail/threads') return { json: { enabled: false } };
     if (url.pathname === '/api/gmail') return { json: { default_provider: 'resend', connection: null, review: [] } };
     if (url.pathname === '/api/google-calendar' && method === 'GET') return { json: { connection: null } };
+    if (url.pathname === '/api/calendar/team') return { json: { current_user_id: 'qa-agent',
+      agents: [{ user_id: 'qa-agent', name: 'QA agent', avatar_url: null, color: '#087ca1', active: true }] } };
+    if (/^\/api\/events\/[^/]+\/history$/.test(url.pathname)) return { json: [] };
     if (url.pathname === '/api/zoom' && method === 'GET') return { json: { connection: null, configured: false } };
     if (url.pathname === '/api/vehicles') return { json: { options: url.searchParams.has('make')
       ? [{ id: '1863', name: 'Civic' }] : [{ id: '474', name: 'HONDA' }] } };

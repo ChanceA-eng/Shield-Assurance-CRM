@@ -28,7 +28,7 @@ for (const surface of ['lead', 'account', 'inbox'] as const) {
     await appointmentPanel.getByLabel('Appointment title', { exact: true }).fill(title);
     await appointmentPanel.getByLabel('Appointment date and time', { exact: false }).fill('2030-01-15T10:30');
     await appointmentPanel.getByLabel('Appointment notes', { exact: true }).fill('Discuss the requested quote.');
-    await appointmentPanel.getByRole('checkbox', { name: 'Send appointment confirmation from my Gmail after saving.' }).uncheck();
+    await appointmentPanel.getByRole('checkbox', { name: 'Email the contact after saving.' }).uncheck();
     await appointmentPanel.getByRole('button', { name: 'Save appointment', exact: true }).click();
     await expect(appointmentPanel.getByRole('alert')).toContainText('interrupted');
     await expect(appointmentPanel.getByLabel('Appointment title', { exact: true })).toHaveValue(title);

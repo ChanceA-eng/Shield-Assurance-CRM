@@ -42,19 +42,21 @@ ownerTest('conversation booking includes meeting type and duration, reschedules 
   await popup.getByRole('combobox', { name: 'Meeting type', exact: true }).selectOption('google_meet');
   await popup.getByRole('combobox', { name: 'Duration', exact: true }).selectOption('45');
   await expect(popup.getByRole('link', { name: 'Calendar connection' })).toHaveAttribute('href', '/account?tab=integrations');
-  await popup.getByRole('checkbox', { name: 'Send appointment confirmation from my Gmail after saving.' }).uncheck();
+  await popup.getByRole('checkbox', { name: 'Email the contact after saving.' }).uncheck();
   await popup.getByRole('button', { name: 'Save appointment', exact: true }).click();
   await expect(popup.getByRole('status')).toContainText('saved');
   expect(data.events).toHaveLength(1);
   await popup.getByRole('button', { name: 'Reschedule', exact: true }).click();
   await popup.getByLabel('Appointment date and time', { exact: false }).fill('2030-01-16T11:00');
-  await popup.getByRole('checkbox', { name: 'Send appointment confirmation from my Gmail after saving.' }).uncheck();
+  await popup.getByRole('checkbox', { name: 'Email the contact after saving.' }).uncheck();
+  await popup.getByLabel('Change note').fill('Client requested a different time.');
   await popup.getByRole('button', { name: 'Save reschedule', exact: true }).click();
   await expect(popup.getByRole('status')).toContainText('rescheduled');
   expect(data.events).toHaveLength(1);
   expect(data.events[0]).toMatchObject({ event_date: '2030-01-16', event_time: '11:00', duration_minutes: 45, meeting_type: 'google_meet' });
-  page.once('dialog', (dialog) => dialog.accept());
   await popup.getByRole('button', { name: 'Cancel appointment', exact: true }).click();
+  await popup.getByLabel('Change note').fill('Client requested cancellation.');
+  await popup.getByRole('button', { name: 'Confirm cancellation', exact: true }).click();
   await expect(popup.getByRole('status')).toContainText('cancelled');
   expect(data.events).toHaveLength(1);
   expect(data.events[0]?.status).toBe('cancelled');
@@ -66,8 +68,9 @@ test('calendar retains cancelled appointments and offers no false completion or 
     event_date: '2030-01-15', event_time: '10:30', all_day: false, status: 'scheduled', related_type: 'lead', related_id: leadId, updated_at: data.stamp() });
   await page.goto('/scheduler?view=list');
   await page.getByRole('checkbox', { name: 'Email contacts about cancellations and reschedules' }).uncheck();
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Cancel appointment', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Cancel appointment' }).getByLabel('Change note').fill('Client requested cancellation.');
+  await page.getByRole('button', { name: 'Confirm change', exact: true }).click();
   await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('cancelled');
   await expect(page.getByRole('button', { name: 'Client review', exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Complete', exact: true })).toHaveCount(0);
@@ -211,15 +214,21 @@ test('real appointment lifecycle keeps cancelled history, cancels its task and r
     const created = await context.request.post('/api/events', { data: { id: eventId, subject: 'Disposable lifecycle call', event_date: '2030-03-04', event_time: '10:00',
       all_day: false, related_type: 'client', related_id: accountId, meeting_type: 'phone', duration_minutes: 45 } });
     expect(created.status(), await created.text()).toBeLessThan(300);
-    const rescheduled = await context.request.patch('/api/events', { data: { id: eventId, event_date: '2030-03-05', event_time: '11:30' } });
+    const booked = await created.json() as { revision: number };
+    const rescheduled = await context.request.patch('/api/events', { data: { id: eventId, event_date: '2030-03-05', event_time: '11:30',
+      expected_revision: booked.revision, change_note: 'Disposable QA reschedule.' } });
     expect(rescheduled.status(), await rescheduled.text()).toBe(200);
-    const cancelled = await context.request.patch('/api/events', { data: { id: eventId, status: 'cancelled' } });
+    const moved = await rescheduled.json() as { revision: number };
+    const cancelled = await context.request.patch('/api/events', { data: { id: eventId, status: 'cancelled',
+      expected_revision: moved.revision, change_note: 'Disposable QA cancellation.' } });
     expect(cancelled.status(), await cancelled.text()).toBe(200);
     const event = await admin.from('events').select('status,event_date,event_time,duration_minutes').eq('id', eventId).single();
     expect(event.data).toMatchObject({ status: 'cancelled', event_date: '2030-03-05', event_time: '11:30', duration_minutes: 45 });
     const task = await admin.from('tasks').select('status').eq('event_id', eventId);
     expect(task.data?.map((row) => row.status)).toEqual(['cancelled']);
-    const revived = await context.request.patch('/api/events', { data: { id: eventId, status: 'scheduled' } });
+    const ended = await cancelled.json() as { revision: number };
+    const revived = await context.request.patch('/api/events', { data: { id: eventId, status: 'scheduled',
+      expected_revision: ended.revision, change_note: 'Verify cancelled appointments cannot reopen.' } });
     expect(revived.status()).toBe(409);
     const meet = await context.request.post('/api/events', { data: { id: meetId, subject: 'Disposable Meet', event_date: '2030-03-06', event_time: '10:00',
       all_day: false, related_type: 'client', related_id: accountId, meeting_type: 'google_meet', duration_minutes: 30 } });

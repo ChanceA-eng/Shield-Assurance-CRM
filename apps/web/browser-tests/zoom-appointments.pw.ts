@@ -29,11 +29,13 @@ ownerTest('existing Zoom appointments retain meeting type through reschedule and
   await popup.getByRole('button', { name: 'Reschedule', exact: true }).click();
   await expect(popup.getByRole('combobox', { name: 'Meeting type', exact: true })).toHaveValue('zoom');
   await popup.getByLabel('Appointment date and time', { exact: false }).fill('2030-01-16T11:00');
-  await popup.getByRole('checkbox', { name: 'Send appointment confirmation from my Gmail after saving.' }).uncheck();
+  await popup.getByRole('checkbox', { name: 'Email the contact after saving.' }).uncheck();
+  await popup.getByLabel('Change note').fill('Client requested a different time.');
   await popup.getByRole('button', { name: 'Save reschedule', exact: true }).click();
   await expect(popup.getByRole('status')).toContainText('rescheduled');
-  page.once('dialog', (dialog) => dialog.accept());
   await popup.getByRole('button', { name: 'Cancel appointment', exact: true }).click();
+  await popup.getByLabel('Change note').fill('Client requested cancellation.');
+  await popup.getByRole('button', { name: 'Confirm cancellation', exact: true }).click();
   await expect(popup.getByRole('status')).toContainText('cancelled');
   expect(data.events).toHaveLength(1);
   expect(data.events[0]).toMatchObject({ meeting_type: 'zoom', status: 'cancelled', event_date: '2030-01-16' });
