@@ -56,6 +56,22 @@ Ambiguous names, address boundaries, schedule columns and missing underwriting
 facts require manual review; absent details are not invented. Import never records
 permission evidence, marketing consent, claims-free history or discounts.
 
+Commercial lead capture also offers optional structured ownership, work split,
+fleet/driver, property location, WC state/class payroll and officer, losses,
+secondary contact, endorsement and specialty exposure sections. Answers and
+intake-time review items are saved with the lead/account; additional location
+schedules remain intake answers, not automatically created property assets.
+The existing commercial vehicle assets retain garaging ZIP and GVW in notes.
+An answer does not order an MVR, confirm an endorsement or constitute a carrier
+submission. Coverage-specific drawers retain entries even if coverage is removed.
+
+Loss runs, dec pages and schedules can be added as multiple private attachments
+before saving, alongside the existing separately reviewed declarations page. The
+original names are preserved; attachments are not automatically categorized or
+extracted (except a separately selected declarations page). Uploads continue
+after record creation; retries skip files already confirmed and never resubmit
+the lead/account. A failed file must be retried before closing the intake.
+
 ## Conversation and signature layout
 
 No database migration is required. Account, lead and inbox message composers

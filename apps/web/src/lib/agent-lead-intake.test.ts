@@ -11,6 +11,7 @@ import {
 import { validateAsset } from './workspace-validation';
 import { EMPTY_APPLICANT } from './applicant-details';
 import { emptyPersonalQuoteDetails, personalQuoteMissing } from './personal-quote-intake';
+import { commercialQuoteMissing, emptyCommercialQuoteDetails } from './commercial-quote-intake';
 
 const contact = {
   first_name: ' Maria ', last_name: 'Lopez', phone: '(602) 555-0142', email: 'Maria@Example.com',
@@ -57,6 +58,44 @@ function valid(value: unknown): AgentIntake {
 }
 
 describe('validateAgentIntake', () => {
+  it('retains optional commercial submission details in intake answers, sections and vehicle assets', () => {
+    const commercial_quote_details = { ...emptyCommercialQuoteDetails(),
+      owners: [{ name: 'Example Owner', ownership: '50' }],
+      trade: { residential: '60', commercial: '40', subcontracted: '20', subcontractor_coi: 'Yes', hot_work: 'No' },
+      fleet: { vehicle_count: '3', radius_miles: '75', hired_auto: 'Yes', non_owned_auto: 'No' },
+      drivers: [{ name: 'Example Driver', license_state: 'AZ', license_class: 'A', cdl: 'Yes', mvr: 'Reviewed' }],
+      locations: [{ address: '456 Example Blvd, Mesa, AZ 85201', construction: 'Masonry', square_feet: '5000',
+        year_built: '2000', building_limit: '500000', bpp_limit: '100000', sprinklers: 'Yes' }],
+      wc: { experience_mod: '0.95', out_of_state: 'Yes' },
+      payroll: [{ state: 'AZ', class_code: '5183', payroll: '200000' }],
+      officers: [{ name: 'Example Owner', state: 'AZ', status: 'Included' }],
+      prior: { loss_runs: 'Yes', cancellation: 'No', gl_limits: '1M / 2M' },
+      losses: [{ year: '2025', claim_count: '1', paid: '2500', reserve: '1000' }],
+      endorsements: { additional_insured: 'Yes', waiver: 'Yes', primary_noncontributory: 'No' },
+      contacts: [{ name: 'Example AP', role: 'Accounts payable', email: 'ap@example.com' }],
+      specialty: { mfa: 'Yes', liquor_receipts: '5' },
+    };
+    const intake = valid({ ...commercial, commercial_quote_details,
+      vehicles: [{ ...commercial.vehicles[0], quote_details: { gvw: '18000', garaging_zip: '85201' } }] });
+    const prepared = prepareLead(intake, 'QA');
+    expect(prepared.lead.form_payload.agent_intake.answers).toMatchObject({ commercial_quote_details });
+    expect(prepared.lead.form_payload.agent_intake.sections).toContainEqual(expect.objectContaining({
+      title: 'Business location 1', fields: expect.arrayContaining([{ label: 'Business personal property limit ($)', value: '100000' }]),
+    }));
+    expect(prepared.assets.find((asset) => asset.asset_type === 'vehicle')?.details.notes).toContain('Gross vehicle weight (lbs): 18000');
+    for (const asset of prepared.assets) expect(validateAsset({ ...asset, source: 'client_reported' })).not.toBeTypeOf('string');
+    expect(prepared.lead).not.toHaveProperty('sms_consent');
+  });
+  it('keeps commercial exposure details optional and validates percentages, state codes and garaging ZIPs', () => {
+    const intake = valid({ ...commercial, commercial_quote_details: emptyCommercialQuoteDetails() });
+    if (intake.kind !== 'commercial') throw new Error('Expected commercial intake');
+    expect(commercialQuoteMissing(intake)).toContain('WC payroll by state and class');
+    expect(validateAgentIntake({ ...commercial, commercial_quote_details: { owners: [{ ownership: '75' }, { ownership: '30' }] } })).toMatch(/cannot exceed 100%/);
+    expect(validateAgentIntake({ ...commercial, commercial_quote_details: { trade: { residential: '90', commercial: '20' } } })).toMatch(/cannot exceed 100%/);
+    expect(validateAgentIntake({ ...commercial, commercial_quote_details: { payroll: [{ state: 'XX' }] } })).toMatch(/valid two-letter state/);
+    expect(validateAgentIntake({ ...commercial, vehicles: [{ ...commercial.vehicles[0], quote_details: { garaging_zip: '999' } }] })).toMatch(/valid garaging ZIP/);
+    expect(validateAgentIntake({ ...commercial, commercial_quote_details: { contacts: [{ email: 'not-an-email' }] } })).toMatch(/valid secondary contact email/);
+  });
   it.each(['street', 'city', 'state', 'zip'])('requires %s for new manual intakes without requiring quote details', (key) => {
     expect(validateAgentIntake({ ...personal, contact: { ...contact, [key]: '' } })).toMatch(/required/);
     expect(validateAgentIntake({ ...commercial, contact: { ...commercial.contact, [key]: '' } })).toMatch(/required/);

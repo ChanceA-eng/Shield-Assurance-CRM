@@ -4,6 +4,7 @@ import { applicantSections, driverFields, validateApplicantDetails, validateDriv
 import { WorkspaceError } from './record-scope';
 import { personalQuoteMissing, personalQuoteSections, PROPERTY_QUOTE_FIELDS, quoteAnswerFields, validatePersonalQuoteDetails,
   validateQuoteAnswers, VEHICLE_QUOTE_FIELDS, type PersonalQuoteDetails, type QuoteAnswers } from './personal-quote-intake';
+import { commercialQuoteMissing, commercialQuoteSections, COMMERCIAL_VEHICLE_FIELDS, validateCommercialQuoteDetails, type CommercialQuoteDetails } from './commercial-quote-intake';
 
 export type IntakeKind = 'personal' | 'commercial';
 
@@ -334,6 +335,7 @@ export interface CommercialIntake {
   current: CurrentInsuranceInput;
   industry_answers: Record<string, string>;
   vehicles: VehicleInput[];
+  commercial_quote_details?: CommercialQuoteDetails;
   notes: string;
   additional_details?: ApplicantDetails;
 }
@@ -490,6 +492,11 @@ function vehicles(value: unknown, commercial: boolean): VehicleInput[] {
     if (vin && !(year && Number(year) < 1981 ? /^[A-Z0-9]{5,17}$/ : /^[A-HJ-NPR-Z0-9]{17}$/).test(vin)) {
       throw new IntakeError(`${label}: a modern VIN has 17 letters or digits (no I, O, or Q). Leave it empty if unknown.`);
     }
+    const quoteDetails = record.quote_details === undefined ? undefined : validateQuoteAnswers(record.quote_details,
+      [...VEHICLE_QUOTE_FIELDS, ...(commercial ? COMMERCIAL_VEHICLE_FIELDS : [])]);
+    if (quoteDetails?.garaging_zip && !/^\d{5}(?:-\d{4})?$/.test(quoteDetails.garaging_zip)) {
+      throw new IntakeError(`${label}: enter a valid garaging ZIP.`);
+    }
     const vehicle: VehicleInput = {
       year,
       make: str(record, 'make', `${label} make`, { max: 60 }),
@@ -498,7 +505,7 @@ function vehicles(value: unknown, commercial: boolean): VehicleInput[] {
       use: oneOf(str(record, 'use', `${label} use`), VEHICLE_USES, `${label} use`),
       ownership: oneOf(str(record, 'ownership', `${label} ownership`), OWNERSHIP, `${label} ownership`),
       vehicle_type: oneOf(str(record, 'vehicle_type', `${label} type`), commercial ? COMMERCIAL_VEHICLE_TYPES : [], `${label} type`),
-      ...(record.quote_details === undefined ? {} : { quote_details: validateQuoteAnswers(record.quote_details, VEHICLE_QUOTE_FIELDS) }),
+      ...(quoteDetails === undefined ? {} : { quote_details: quoteDetails }),
     };
     if (!vehicle.year && !vehicle.make && !vehicle.model && !vehicle.vin) throw new IntakeError(`${label}: enter a year, make, model, or VIN, or remove it.`);
     return vehicle;
@@ -615,6 +622,7 @@ function validateCommercial(record: Record<string, unknown>, source: string): Co
     current: current(record.current),
     industry_answers: industryAnswers,
     vehicles: vehicles(record.vehicles, true),
+    ...(record.commercial_quote_details === undefined ? {} : { commercial_quote_details: validateCommercialQuoteDetails(record.commercial_quote_details) }),
     notes: str(record, 'notes', 'Call notes', { max: MAX_NOTES }),
     additional_details: validateApplicantDetails(record.additional_details),
   };
@@ -660,11 +668,11 @@ function vehicleTitle(vehicle: VehicleInput, index: number): string {
   return [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || `Vehicle ${index + 1}`;
 }
 
-function vehicleSections(list: VehicleInput[]): IntakeSection[] {
+function vehicleSections(list: VehicleInput[], commercial = false): IntakeSection[] {
   return list.map((vehicle, index) => ({
     title: `Vehicle ${index + 1}: ${vehicleTitle(vehicle, index)}`,
     fields: [...fields([['Type', vehicle.vehicle_type], ['VIN', vehicle.vin], ['Use', vehicle.use], ['Ownership', vehicle.ownership]]),
-      ...quoteAnswerFields(vehicle.quote_details, VEHICLE_QUOTE_FIELDS)],
+      ...quoteAnswerFields(vehicle.quote_details, [...VEHICLE_QUOTE_FIELDS, ...(commercial ? COMMERCIAL_VEHICLE_FIELDS : [])])],
   }));
 }
 
@@ -737,7 +745,14 @@ export function intakeSections(intake: AgentIntake): IntakeSection[] {
       .filter((question) => intake.industry_answers[question.key])
       .map((question): [string, string] => [question.label, question.type === 'yesno' ? yesNo(intake.industry_answers[question.key]) : intake.industry_answers[question.key]]);
     if (answers.length) sections.push({ title: `${group.label} Questions`, fields: fields(answers) });
-    sections.push(...vehicleSections(intake.vehicles));
+    sections.push(...vehicleSections(intake.vehicles, true));
+    if (intake.commercial_quote_details) {
+      sections.push(...commercialQuoteSections(intake.commercial_quote_details));
+      const missing = commercialQuoteMissing(intake);
+      sections.push({ title: 'Review before quoting (not carrier approval)', fields: missing.length
+        ? missing.map((label) => ({ label, value: 'Not recorded / needs review' }))
+        : [{ label: 'Intake checklist', value: 'Captured. Confirm carrier-specific requirements and authorizations.' }] });
+    }
   }
   if (intake.additional_details) sections.push(...applicantSections(intake.additional_details).map((section) => ({
     ...section, fields: section.fields.filter((field) => intake.kind !== 'personal' || !['Date of birth', 'Marital status', 'Occupation'].includes(field.label)),
@@ -777,7 +792,7 @@ export function prepareLead(intake: AgentIntake, actor: string, now = new Date()
     details: Object.fromEntries(Object.entries({
       year: vehicle.year, make: vehicle.make, model: vehicle.model, vin: vehicle.vin, use: vehicle.use,
       ownership: vehicle.ownership, vehicle_type: vehicle.vehicle_type, address: vehicle.quote_details?.garaging_address || address || '',
-      notes: quoteAnswerFields(vehicle.quote_details, VEHICLE_QUOTE_FIELDS).map((field) => `${field.label}: ${field.value}`).join('\n'),
+      notes: quoteAnswerFields(vehicle.quote_details, [...VEHICLE_QUOTE_FIELDS, ...(intake.kind === 'commercial' ? COMMERCIAL_VEHICLE_FIELDS : [])]).map((field) => `${field.label}: ${field.value}`).join('\n'),
     }).filter(([, value]) => value)) as AssetDetails,
   }));
   let business: string | null = null;

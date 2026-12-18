@@ -313,3 +313,137 @@ test('blocks saving during reading and cancellation leaves manual entry availabl
   await expect(dialog.getByRole('button', { name: 'Save as Lead' })).toBeEnabled();
   await expect(dialog.getByRole('combobox', { name: 'Current carrier', exact: true })).toHaveValue('');
 });
+
+test('captures optional commercial schedules and keeps exposure answers after coverage changes', async ({ page }) => {
+  let submitted: Record<string, unknown> | undefined;
+  await page.route('**/api/leads/intake', (route) => {
+    submitted = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({ status: 201, json: { id: 'commercial-lead' } });
+  });
+  const dialog = page.getByRole('dialog', { name: 'New Lead' });
+  await dialog.getByRole('tab', { name: 'Commercial lines' }).click();
+  await dialog.getByLabel('Business legal name *').fill('Example Contracting LLC');
+  await dialog.getByRole('combobox', { name: 'Industry *', exact: true }).fill('Construction');
+  await dialog.getByRole('option', { name: 'Construction & trades', exact: true }).click();
+  await dialog.getByLabel('Business type *').fill('Plumbing contractor');
+  await dialog.getByLabel('First name *').fill('Example');
+  await dialog.getByLabel('Last name *').fill('Owner');
+  await dialog.getByLabel('Phone *').fill('5205550198');
+  await dialog.getByRole('button', { name: 'Commercial property', exact: true }).click();
+  await dialog.getByText('Ownership & contacts (optional)', { exact: true }).click();
+  await dialog.getByRole('button', { name: '+ Add principal', exact: true }).click();
+  await dialog.getByLabel('Principal 1 Principal / owner name').fill('Example Owner');
+  await dialog.getByLabel('Principal 1 Ownership (%)').fill('100');
+  await dialog.getByText('Work, subcontracting & COI requests (optional)', { exact: true }).click();
+  await dialog.getByLabel('Residential work (%)', { exact: true }).fill('60');
+  await dialog.getByLabel('Commercial work (%)', { exact: true }).fill('40');
+  await dialog.getByLabel('Subcontracted work (%)', { exact: true }).fill('20');
+  await dialog.getByLabel('Subcontractor COIs verified', { exact: true }).selectOption('Yes');
+  await dialog.getByText('Commercial auto & drivers (optional)', { exact: true }).click();
+  await dialog.getByLabel('Vehicle count', { exact: true }).fill('2');
+  await dialog.getByLabel('Operating radius (miles)', { exact: true }).fill('75');
+  await dialog.getByRole('button', { name: '+ Add commercial driver', exact: true }).click();
+  await dialog.getByLabel('Commercial driver 1 Name').fill('Example Driver');
+  await dialog.getByLabel('Commercial driver 1 License state').fill('AZ');
+  await dialog.getByLabel('Commercial driver 1 CDL confirmed').selectOption('Yes');
+  await dialog.getByText('Commercial property locations (optional)', { exact: true }).click();
+  await dialog.getByRole('button', { name: '+ Add location', exact: true }).click();
+  await dialog.getByLabel('Location 1 Location address').fill('456 Example Blvd, Mesa, AZ 85201');
+  await dialog.getByLabel('Location 1 Business personal property limit ($)').fill('100000');
+  await dialog.getByText("Workers' compensation (optional)", { exact: true }).click();
+  await dialog.getByRole('button', { name: '+ Add wc payroll', exact: true }).click();
+  await dialog.getByLabel('WC payroll 1 State').fill('AZ');
+  await dialog.getByLabel('WC payroll 1 Governing class code').fill('5183');
+  await dialog.getByLabel('WC payroll 1 Annual payroll ($)').fill('200000');
+  await dialog.getByText('Prior insurance & losses (optional)', { exact: true }).click();
+  await dialog.getByLabel('Loss runs available', { exact: true }).selectOption('Yes');
+  await dialog.getByRole('button', { name: 'Commercial property', exact: true }).click();
+  await expect(dialog.getByLabel('Location 1 Business personal property limit ($)')).toHaveValue('100000');
+  await dialog.getByRole('button', { name: 'Save as Lead' }).click();
+  await expect.poll(() => submitted).toBeDefined();
+  expect(submitted).toMatchObject({ intake: { kind: 'commercial', industry_answers: { residential_percentage: '60' },
+    commercial_quote_details: { owners: [{ name: 'Example Owner', ownership: '100' }],
+      trade: { residential: '60', commercial: '40', subcontracted: '20', subcontractor_coi: 'Yes' },
+      drivers: [{ name: 'Example Driver', license_state: 'AZ', cdl: 'Yes' }],
+      locations: [{ address: '456 Example Blvd, Mesa, AZ 85201', bpp_limit: '100000' }],
+      payroll: [{ state: 'AZ', class_code: '5183', payroll: '200000' }], prior: { loss_runs: 'Yes' } } } });
+});
+
+test('retries only unconfirmed commercial attachments after saving a lead', async ({ page }) => {
+  let saves = 0, secondConfirmations = 0;
+  const uploaded: string[] = [];
+  const starts: string[] = [];
+  await page.route('**/api/leads/intake', (route) => { saves++; return route.fulfill({ status: 201, json: { id: 'commercial-saved' } }); });
+  await page.route('**/private-commercial-upload?*', (route) => {
+    uploaded.push(new URL(route.request().url()).searchParams.get('name') ?? '');
+    return route.fulfill({ status: 200, json: {} });
+  });
+  await page.route('**/api/leads/commercial-saved/documents', (route) => {
+    const body = route.request().postDataJSON() as { action: string; file_name: string; file_size: number; content_type: string };
+    if (body.action === 'start') {
+      starts.push(body.file_name);
+      return route.fulfill({ status: 201, json: {
+        upload: { signed_url: `http://127.0.0.1:4182/private-commercial-upload?name=${encodeURIComponent(body.file_name)}`,
+          storage_path: body.file_name, content_type: body.content_type },
+        file: { file_name: body.file_name, file_size: body.file_size, content_type: body.content_type },
+      } });
+    }
+    if (body.file_name === 'drivers.csv') secondConfirmations++;
+    return body.file_name === 'drivers.csv' && secondConfirmations === 1
+      ? route.fulfill({ status: 500, json: { message: 'Temporary confirmation failure' } })
+      : route.fulfill({ status: 201, json: { id: body.file_name } });
+  });
+  const dialog = page.getByRole('dialog', { name: 'New Lead' });
+  await dialog.getByRole('tab', { name: 'Commercial lines' }).click();
+  await dialog.getByLabel('Business legal name *').fill('Example LLC');
+  await dialog.getByRole('combobox', { name: 'Industry *', exact: true }).fill('Construction');
+  await dialog.getByRole('option', { name: 'Construction & trades', exact: true }).click();
+  await dialog.getByLabel('Business type *').fill('Plumbing contractor');
+  await dialog.getByLabel('First name *').fill('Test');
+  await dialog.getByLabel('Last name *').fill('Caller');
+  await dialog.getByLabel('Phone *').fill('5205550198');
+  await dialog.getByLabel('Loss runs, dec pages & schedules', { exact: true }).setInputFiles([
+    { name: 'loss-run.pdf', mimeType: 'application/pdf', buffer: Buffer.from('synthetic loss run') },
+    { name: 'drivers.csv', mimeType: 'text/csv', buffer: Buffer.from('name\nExample Driver') },
+  ]);
+  await dialog.getByRole('button', { name: 'Save as Lead' }).click();
+  await expect(dialog.getByRole('alert').filter({ hasText: 'drivers.csv was not attached' })).toBeVisible();
+  await expect(dialog.getByLabel('Business legal name *')).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Retry document upload', exact: true }).click();
+  await expect.poll(() => secondConfirmations).toBe(2);
+  expect(saves).toBe(1);
+  expect(starts).toEqual(['loss-run.pdf', 'drivers.csv']);
+  expect(uploaded).toEqual(['loss-run.pdf', 'drivers.csv']);
+});
+
+test('uploads commercial submission attachments to a directly created account', async ({ page }) => {
+  let destination = '', uploaded = 0, completed = 0;
+  await page.route('**/api/leads/intake', (route) => {
+    destination = (route.request().postDataJSON() as { destination: string }).destination;
+    return route.fulfill({ status: 201, json: { id: 'commercial-account' } });
+  });
+  await page.route('**/account-private-upload', (route) => { uploaded++; return route.fulfill({ status: 200, json: {} }); });
+  await page.route('**/api/clients/commercial-account/files/upload', (route) => route.fulfill({ status: 201, json: {
+    upload: { signed_url: 'http://127.0.0.1:4182/account-private-upload', storage_path: 'private-path', content_type: 'text/csv' },
+    file: { file_name: 'equipment.csv', content_type: 'text/csv', file_size: 12 },
+  } }));
+  await page.route('**/api/clients/commercial-account/files/upload/complete', (route) => {
+    completed++; return route.fulfill({ status: 201, json: { id: 'stored-equipment' } });
+  });
+  const dialog = page.getByRole('dialog', { name: 'New Lead' });
+  await dialog.getByRole('tab', { name: 'Commercial lines' }).click();
+  await dialog.getByLabel('Business legal name *').fill('Example LLC');
+  await dialog.getByRole('combobox', { name: 'Industry *', exact: true }).fill('Construction');
+  await dialog.getByRole('option', { name: 'Construction & trades', exact: true }).click();
+  await dialog.getByLabel('Business type *').fill('Plumbing contractor');
+  await dialog.getByLabel('First name *').fill('Test');
+  await dialog.getByLabel('Last name *').fill('Caller');
+  await dialog.getByLabel('Phone *').fill('5205550198');
+  await dialog.getByLabel('Loss runs, dec pages & schedules', { exact: true }).setInputFiles({
+    name: 'equipment.csv', mimeType: 'text/csv', buffer: Buffer.from('equipment\nQA'),
+  });
+  await dialog.getByRole('button', { name: 'Save as Account' }).click();
+  await expect.poll(() => completed).toBe(1);
+  expect(destination).toBe('account');
+  expect(uploaded).toBe(1);
+});

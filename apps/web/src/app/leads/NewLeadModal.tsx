@@ -14,6 +14,8 @@ import ResearchSearchSelect from '../../components/crm/ResearchSearchSelect';
 import PersonalQuoteFields, { QuoteDetailFields } from '../../components/crm/PersonalQuoteFields';
 import FileDropZone from '../../components/ui/FileDropZone';
 import LeadIntakeDocumentReview from '../../components/crm/LeadIntakeDocumentReview';
+import CommercialQuoteFields from '../../components/crm/CommercialQuoteFields';
+import { commercialQuoteMissing, COMMERCIAL_VEHICLE_FIELDS, emptyCommercialQuoteDetails } from '../../lib/commercial-quote-intake';
 import { validateIntakeFile } from '../../lib/policy-document-intake';
 import { emptyPersonalQuoteDetails, personalQuoteMissing, PROPERTY_QUOTE_FIELDS, VEHICLE_QUOTE_FIELDS } from '../../lib/personal-quote-intake';
 import { uploadAccountDocument, uploadLeadDocument } from '../../lib/account-document-client';
@@ -126,8 +128,11 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
   const [quoteDetails, setQuoteDetails] = useState(emptyPersonalQuoteDetails);
+  const [commercialQuoteDetails, setCommercialQuoteDetails] = useState(emptyCommercialQuoteDetails);
   const [showDocument, setShowDocument] = useState(false);
   const [declarationFile, setDeclarationFile] = useState<File | null>(null);
+  const [submissionFiles, setSubmissionFiles] = useState<Array<{ id: string; file: File }>>([]);
+  const uploadedFiles = useRef(new Set<string>());
   const [readingDocument, setReadingDocument] = useState(false);
   const [savedRecord, setSavedRecord] = useState<{ id: string; target: 'lead' | 'account'; warning?: string } | null>(null);
   const [followUpDays, setFollowUpDays] = useState('');
@@ -251,11 +256,15 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
     const base = { kind, source, contact, coverages, current, vehicles: enteredVehicles, notes, additional_details: details };
     return kind === 'personal'
       ? { ...base, kind: 'personal', ...personal, dob: details.dob, marital_status: details.marital_status, occupation: details.occupation, drivers, properties, quote_details: quoteDetails }
-      : { ...base, kind: 'commercial', business, industry_answers: Object.fromEntries(Object.entries(answers).filter(([, value]) => value)) };
-  }, [answers, business, contact, coverages, current, details, drivers, kind, notes, personal, properties, quoteDetails, source, vehicles]);
-  const missingQuoteDetails = payload.kind === 'personal' ? personalQuoteMissing(payload) : [];
+      : { ...base, kind: 'commercial', business, commercial_quote_details: commercialQuoteDetails,
+        industry_answers: Object.fromEntries(Object.entries({
+          ...answers, ...(group?.questions.some((question) => question.key === 'residential_percentage')
+            ? { residential_percentage: commercialQuoteDetails.trade.residential ?? answers.residential_percentage ?? '' } : {}),
+        }).filter(([, value]) => value)) };
+  }, [answers, business, commercialQuoteDetails, contact, coverages, current, details, drivers, group, kind, notes, personal, properties, quoteDetails, source, vehicles]);
+  const missingQuoteDetails = payload.kind === 'personal' ? personalQuoteMissing(payload) : commercialQuoteMissing(payload);
   const initialPayload = useRef(JSON.stringify({ payload, followUpDays }));
-  const { markSaved, confirmDiscard } = useUnsavedChanges(Boolean(declarationFile) || JSON.stringify({ payload, followUpDays }) !== initialPayload.current);
+  const { markSaved, confirmDiscard } = useUnsavedChanges(Boolean(declarationFile) || submissionFiles.length > 0 || JSON.stringify({ payload, followUpDays }) !== initialPayload.current);
 
   async function submit(allowDuplicate: boolean, target: 'lead' | 'account' = destination): Promise<void> {
     if (isSaving || readingDocument) return;
@@ -284,9 +293,12 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
         saved = { id: body.id, target, warning: body.warning };
         setSavedRecord(saved);
       }
-      if (declarationFile) {
-        const uploaded = saved.target === 'lead' ? await uploadLeadDocument(saved.id, declarationFile) : await uploadAccountDocument(saved.id, declarationFile);
-        if (!uploaded.ok) { setError(`The ${saved.target} is saved. The document was not attached: ${uploaded.message} Retry the upload; do not create another record.`); return; }
+      const files = [...(declarationFile ? [{ id: 'declaration', file: declarationFile }] : []), ...submissionFiles];
+      for (const item of files) {
+        if (uploadedFiles.current.has(item.id)) continue;
+        const uploaded = saved.target === 'lead' ? await uploadLeadDocument(saved.id, item.file) : await uploadAccountDocument(saved.id, item.file);
+        if (!uploaded.ok) { setError(`The ${saved.target} is saved. ${item.file.name} was not attached: ${uploaded.message} Retry the upload; do not create another record.`); return; }
+        uploadedFiles.current.add(item.id);
       }
       markSaved();
       if (saved.target === 'account' && onAccountCreated) onAccountCreated(saved.id);
@@ -492,7 +504,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
 
             {kind === 'commercial' && group && group.questions.length ? (
               <Section title={`${group.label} questions`}>
-                {group.questions.map((question) => question.type === 'yesno' || question.type === 'select' ? (
+                {group.questions.filter((question) => question.key !== 'residential_percentage').map((question) => question.type === 'yesno' || question.type === 'select' ? (
                   <SelectField key={question.key} label={question.label} value={answers[question.key] ?? ''}
                     onChange={(value) => setAnswers((prev) => ({ ...prev, [question.key]: value }))}
                     options={question.type === 'yesno' ? [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] : question.options ?? []} />
@@ -528,7 +540,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                     <details className="sm:col-span-4">
                       <summary className="cursor-pointer text-xs font-semibold text-cui-primary">Mileage, garaging & lienholder (optional)</summary>
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      <QuoteDetailFields fields={VEHICLE_QUOTE_FIELDS} value={vehicle.quote_details ?? {}} prefix={`Vehicle ${index + 1} `}
+                      <QuoteDetailFields fields={[...VEHICLE_QUOTE_FIELDS, ...(kind === 'commercial' ? COMMERCIAL_VEHICLE_FIELDS : [])]} value={vehicle.quote_details ?? {}} prefix={`Vehicle ${index + 1} `}
                         onChange={(quote_details) => updateRow(setVehicles, index, { quote_details })} />
                       </div>
                     </details>
@@ -575,11 +587,34 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
 
             {kind === 'personal' ? <PersonalQuoteFields value={quoteDetails} onChange={setQuoteDetails} auto={coverages.includes('auto')}
               property={coverages.some((coverage) => PROPERTY_COVERAGES.has(coverage))} /> : null}
-            {kind === 'personal' ? <details className="rounded border border-cui-border p-3">
+            {kind === 'commercial' ? <CommercialQuoteFields value={commercialQuoteDetails} onChange={setCommercialQuoteDetails} coverages={coverages}
+              showTrade={Boolean(group?.questions.some((question) => question.key === 'residential_percentage'))} /> : null}
+            <details className="rounded border border-cui-border p-3">
               <summary className="cursor-pointer text-xs font-semibold text-cui-primary">Review before quoting ({missingQuoteDetails.length} items)</summary>
               <p className="mt-2 text-xs text-cui-muted">Not required to save a lead. Confirm carrier-specific requirements and authorizations before submitting a quote.</p>
               <ul className="mt-2 list-inside list-disc text-xs text-cui-text">{missingQuoteDetails.map((item) => <li key={item}>{item}</li>)}</ul>
-            </details> : null}
+            </details>
+            {kind === 'commercial' || submissionFiles.length ? <Section title="Submission attachments">
+              <div className="sm:col-span-2">
+                <FileDropZone label="Loss runs, dec pages & schedules" multiple resetAfterSelection selectedNames={[]}
+                  accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.tif,.tiff,.doc,.docx,.xls,.xlsx,.csv,.txt,.eml,.msg"
+                  hint="Private files upload when saved. Up to 25 MB per file."
+                  onFiles={(files) => {
+                    if (files.some((file) => !file.size || file.size > 25 * 1024 * 1024 || file.name.length > 255)) {
+                      setError('Choose non-empty documents up to 25 MB with names of at most 255 characters.'); return;
+                    }
+                    if (submissionFiles.length + files.length > 30) { setError('Choose at most 30 submission files.'); return; }
+                    setSubmissionFiles((previous) => [...previous, ...files.map((file) => ({ id: crypto.randomUUID(), file }))]); setError(null);
+                  }} />
+                <ul className="mt-2 space-y-1">
+                  {submissionFiles.map((item) => <li key={item.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="break-all">{item.file.name}</span>
+                    <button type="button" className="font-semibold text-cui-danger" onClick={() => setSubmissionFiles((previous) => previous.filter((file) => file.id !== item.id))}
+                      aria-label={`Remove ${item.file.name}`}>Remove</button>
+                  </li>)}
+                </ul>
+              </div>
+            </Section> : null}
             <Section title="Call notes">
               <label className={`${labelCls} sm:col-span-2`}>
                 Saved as a call note on the selected lead or account
