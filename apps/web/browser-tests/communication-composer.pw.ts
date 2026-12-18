@@ -11,6 +11,7 @@ ownerTest('account-derived composer preserves lead tools, account attachments an
   });
   await page.goto(`/leads?lead=${leadId}&tab=conversation`);
   const leadComposer = page.locator('[data-message-composer="email"]');
+  await leadComposer.getByRole('button', { name: 'Expand', exact: true }).click();
   const fieldClass = await leadComposer.getByLabel('Message subject', { exact: true }).getAttribute('class');
   const bodyClass = await leadComposer.getByLabel('Message body', { exact: true }).getAttribute('class');
   const sendClass = await leadComposer.getByRole('button', { name: 'Send', exact: true }).getAttribute('class');
@@ -24,6 +25,7 @@ ownerTest('account-derived composer preserves lead tools, account attachments an
   await page.goto(`/clients/${data.account.id}?tab=communication`);
   const account = page.getByRole('complementary', { name: 'Client conversation' });
   const accountComposer = account.locator('[data-message-composer="email"]');
+  await accountComposer.getByRole('button', { name: 'Expand', exact: true }).click();
   await expect(accountComposer.getByLabel('Message subject', { exact: true })).toHaveAttribute('class', fieldClass!);
   await expect(accountComposer.getByLabel('Message body', { exact: true })).toHaveAttribute('class', bodyClass!);
   await expect(accountComposer.getByRole('button', { name: 'Send Now', exact: true })).toHaveAttribute('class', sendClass!);
@@ -52,6 +54,7 @@ ownerTest('account-derived composer preserves lead tools, account attachments an
   await page.goto('/communication');
   await page.locator('[data-conversation-key]').filter({ hasText: 'Synthetic account' }).click();
   const inbox = page.locator('[data-message-composer="email"]');
+  await inbox.getByRole('button', { name: 'Expand', exact: true }).click();
   await expect(inbox.getByLabel('Message subject', { exact: true })).toHaveAttribute('class', fieldClass!);
   await expect(inbox.getByLabel('Message body', { exact: true })).toHaveAttribute('class', bodyClass!);
   await expect(inbox.getByRole('button', { name: 'Send email', exact: true })).toHaveAttribute('class', sendClass!);

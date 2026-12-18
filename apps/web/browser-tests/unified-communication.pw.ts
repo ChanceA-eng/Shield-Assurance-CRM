@@ -20,6 +20,7 @@ for (const surface of ['lead', 'account', 'inbox'] as const) {
     if (surface === 'lead') await page.getByRole('button', { name: 'Conversation', exact: true }).click();
     const composer = page.locator('[data-message-composer="email"]');
     await expect(composer).toHaveCount(1);
+    await composer.getByRole('button', { name: 'Expand', exact: true }).click();
     await composer.getByRole('textbox', { name: 'Message body', exact: true }).fill('Keep this message while I book a meeting.');
     await composer.getByRole('button', { name: 'Appointments', exact: true }).click();
     const appointmentPanel = page.getByRole('dialog', { name: 'Appointments', exact: true });
@@ -71,6 +72,7 @@ test('personal Gmail whole-plan approval is explicit and timing edits invalidate
   await page.goto(`/leads?lead=${leadId}`);
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
   await drawer.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('button', { name: 'Follow-up sequences', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'Follow-up sequences', exact: true });
   await panel.getByRole('checkbox', { name: 'Send all reviewed steps automatically from my Gmail.' }).check();
@@ -103,6 +105,7 @@ test('Gmail reply selection uses the main send action and never creates a second
   });
   await page.goto(`/communication?conversation=${encodeURIComponent(`lead:${leadId}`)}`);
   const composer = page.locator('[data-message-composer="email"]');
+  await composer.getByRole('button', { name: 'Expand', exact: true }).click();
   await composer.getByRole('textbox', { name: 'Message body', exact: true }).fill('I can help with your requested quote.');
   await composer.getByRole('button', { name: 'Reply to an email', exact: true }).click();
   const replyPanel = page.getByRole('dialog', { name: 'Reply to an email', exact: true });
@@ -131,6 +134,7 @@ test('inbox AI drafting uses the same dossier opt-in and retains the draft on fa
   });
   await page.goto(`/communication?conversation=${encodeURIComponent(`lead:${leadId}`)}`);
   const composer = page.locator('[data-message-composer="email"]');
+  await composer.getByRole('button', { name: 'Expand', exact: true }).click();
   await composer.getByRole('textbox', { name: 'Message body', exact: true }).fill('Draft a respectful coverage follow-up.');
   await composer.getByRole('button', { name: 'Draft with AI', exact: true }).click();
   const draftPanel = page.getByRole('dialog', { name: 'Draft with AI', exact: true });

@@ -26,6 +26,7 @@ test('client thread combines incoming messages and exact delivery/open receipts 
   await page.goto(`/clients/${data.account.id}?tab=communication`);
   const drawer = page.getByRole('complementary', { name: 'Client conversation' });
   const toolbar = drawer.getByLabel('Conversation toolbar');
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await expect(toolbar.getByRole('heading', { name: data.account.full_name, exact: true })).toBeVisible();
   await expect(drawer.getByRole('heading', { name: 'Client Conversation', exact: true })).toHaveCount(0);
   await expect(drawer.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
@@ -230,6 +231,7 @@ test('client thread polls for new messages without realtime or manual refresh', 
   await page.goto(`/clients/${data.account.id}?tab=communication`);
   const drawer = page.getByRole('complementary', { name: 'Client conversation' });
   await expect(drawer.getByRole('status')).toHaveCount(0);
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('textbox', { name: 'Message body' }).fill('Keep my draft while polling.');
   received = true;
   await expect(drawer.getByText('Automatically recovered the new reply.', { exact: true })).toBeVisible({ timeout: 20000 });
@@ -244,6 +246,7 @@ test('client thread surfaces refresh failure and retries without losing the draf
   await page.goto(`/clients/${data.account.id}?tab=communication`);
   const drawer = page.getByRole('complementary', { name: 'Client conversation' });
   await expect(drawer.getByRole('alert')).toContainText('Replies temporarily unavailable.');
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('textbox', { name: 'Message body' }).fill('Keep this draft.');
   fail = false;
   await drawer.getByRole('button', { name: 'Retry', exact: true }).click();

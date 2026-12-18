@@ -31,6 +31,7 @@ ownerTest('lead composer schedules with agency time, retains failed drafts and c
   await page.goto(`/leads?lead=${leadId}`);
   const profile = page.getByRole('complementary', { name: 'Lead profile' });
   await profile.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await profile.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await profile.getByPlaceholder('Subject', { exact: true }).fill('Synthetic subject');
   const body = profile.locator('textarea').filter({ hasNot: page.locator('[hidden]') }).first();
   await body.fill('Synthetic scheduled email');
@@ -72,6 +73,7 @@ test('account composer schedules in agency time and makes unavailable texting ex
   await page.goto(`/clients/${data.account.id}?tab=communication`);
   const drawer = page.getByRole('complementary', { name: 'Client conversation' });
   const composer = drawer.getByRole('region', { name: 'Message composer' });
+  await composer.getByRole('button', { name: 'Expand', exact: true }).click();
   await composer.getByLabel('Message subject').fill('Review');
   await composer.getByLabel('Message body').fill('Synthetic account follow up');
   await composer.getByRole('button', { name: 'Schedule send', exact: true }).click();
@@ -124,6 +126,7 @@ test('inbox schedules unmatched and account emails through its unified composer'
   });
   await page.goto('/communication');
   await page.locator('[data-conversation-key]').filter({ hasText: 'Synthetic unmatched' }).click();
+  await page.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await page.getByPlaceholder('Subject', { exact: true }).fill('Synthetic subject');
   await page.getByPlaceholder('Email Synthetic unmatched…', { exact: true }).fill('Synthetic unmatched draft');
   await page.getByRole('button', { name: 'Schedule send', exact: true }).click();

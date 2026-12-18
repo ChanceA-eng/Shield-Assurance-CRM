@@ -15,7 +15,7 @@ export const composerDraftClass = 'inline-flex items-center justify-center gap-2
 export default function MessageComposer({ subject, body, onSubjectChange, onBodyChange, disabled,
   channel = 'email', subjectLabel = 'Message subject', bodyLabel = 'Message body', bodyPlaceholder = 'Write a message',
   templates, sender, children, actions, footer, tools, reply, draftAction, attachments, summary, draftFeedback, attachmentsSelected = false, schedule,
-  emailProvider, onEmailProviderChange, emailDesign, expanded = false, bodyDocument, onDocumentChange, conversationKey, subjectReadOnly = false, subjectHidden = false, compact = false, includeSignaturePreview = false,
+  emailProvider, onEmailProviderChange, emailDesign, expanded = false, bodyDocument, onDocumentChange, conversationKey, subjectReadOnly = false, subjectHidden = false, compact = false, includeSignaturePreview = false, defaultCollapsed = false,
 }: {
   subject: string; body: string; onSubjectChange: (value: string) => void; onBodyChange: (value: string) => void;
   disabled: boolean; channel?: 'email' | 'sms'; subjectLabel?: string; bodyLabel?: string; bodyPlaceholder?: string;
@@ -33,8 +33,9 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
   subjectHidden?: boolean;
   compact?: boolean;
   includeSignaturePreview?: boolean;
+  defaultCollapsed?: boolean;
 }): JSX.Element {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [formatting, setFormatting] = useState(false);
   const [tagTarget, setTagTarget] = useState<'subject' | 'body'>('body');
   const subjectInput = useRef<HTMLInputElement>(null), bodyInput = useRef<HTMLTextAreaElement>(null);
@@ -75,7 +76,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
         onClick={() => setCollapsed((value) => !value)}
         className="inline-flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs font-semibold text-cui-muted hover:bg-cui-light">
         {collapsed ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-        {collapsed ? 'Expand editor' : 'Minimize editor'}
+        {collapsed ? 'Expand' : 'Minimize'}
       </button>
     </div>
     <div id={editorId} hidden={collapsed} className="space-y-1">
@@ -111,7 +112,7 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
         onFocus={(event) => remember('body', event.currentTarget)} onSelect={(event) => remember('body', event.currentTarget)}
         onBlur={(event) => remember('body', event.currentTarget)}
         onChange={(event) => onBodyChange(event.target.value)}
-        className={`mt-1 ${compact ? 'h-16' : expanded ? 'h-[clamp(7rem,20dvh,14rem)]' : 'h-[clamp(6rem,17dvh,10rem)]'} ${compact ? '' : '[@media(max-height:640px)]:h-20'} resize-none overflow-y-auto leading-6 ${fieldClass}`} />
+        className={`mt-1 ${compact ? 'h-20' : expanded ? 'h-[clamp(8rem,22dvh,15rem)]' : 'h-[clamp(7rem,20dvh,12rem)]'} ${compact ? '' : '[@media(max-height:640px)]:h-24'} resize-none overflow-y-auto leading-6 ${fieldClass}`} />
     </label>}
     {channel === 'email' && includeSignaturePreview ? <p className="text-xs text-cui-muted">Your signature is added when sent. Select Preview to see it.</p> : null}
     {actions || schedule ? <div className="flex items-center gap-2 bg-white" data-composer-send-actions>{actions}{schedule}</div> : null}

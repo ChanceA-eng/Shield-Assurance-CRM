@@ -509,7 +509,7 @@ export default function CommunicationCenterPage(): JSX.Element {
                 {sendError ? <div role="alert" className="rounded border border-cui-danger/40 bg-cui-danger/10 px-3 py-1.5 text-sm text-cui-danger">{sendError}</div> : null}
                 {notice ? <div role="status" className="rounded border border-cui-success/40 bg-cui-success/10 px-3 py-1.5 text-sm text-cui-text">{notice}</div> : null}
                 {!canSendToSelected ? <p className="text-sm text-cui-muted">Sending is not available for your current conversation access.</p> : selected.can_email ? (
-                  <MessageComposer conversationKey={selected.key} subject={subjectDraft} body={bodyDraft} onSubjectChange={setSubjectDraft} onBodyChange={setBodyDraft} includeSignaturePreview
+                  <MessageComposer defaultCollapsed conversationKey={selected.key} subject={subjectDraft} body={bodyDraft} onSubjectChange={setSubjectDraft} onBodyChange={setBodyDraft} includeSignaturePreview
                     bodyDocument={bodyDocument} onDocumentChange={setBodyDocument}
                     emailDesign={salesTemplate?.email_design}
                     disabled={composerBusy} bodyPlaceholder={`Email ${selected.name}…`} sender={<AgentSenderBadge />}

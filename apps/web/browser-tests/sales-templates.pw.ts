@@ -334,6 +334,7 @@ test('conversation inserts reviewed details without sending placeholders', async
   await page.goto(`/leads?lead=${leadId}&tab=conversation`);
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
   const body = drawer.getByPlaceholder(/Email .*or type an instruction/);
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await body.fill('Hello there');
   await body.evaluate((element: HTMLTextAreaElement) => { element.focus(); element.setSelectionRange(6, 11); });
   await drawer.getByRole('button', { name: 'Insert a detail' }).click();
@@ -379,6 +380,7 @@ test('conversation lets an owner design images and branding, save, then apply wi
   });
   await page.goto(`/leads?lead=${leadId}&tab=conversation`);
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('button', { name: 'Sales templates', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Sales templates', exact: true });
   await picker.getByLabel('Choose sales template').selectOption(original.id);
@@ -459,6 +461,7 @@ test('conversation previews the branded template after editing without sending',
   await page.goto(`/leads?lead=${leadId}`);
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
   await drawer.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('button', { name: 'Sales templates', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Sales templates', exact: true });
   await picker.getByLabel('Choose sales template').selectOption('introduction');
@@ -489,6 +492,7 @@ test('lead library previews, verifies facts, retains drafts and applies without 
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
   await drawer.getByRole('button', { name: 'Conversation', exact: true }).click();
   const composer = drawer.getByPlaceholder(/Email .*or type an instruction/);
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await composer.fill('Keep this existing draft.');
   await drawer.getByRole('button', { name: 'Sales templates', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Sales templates', exact: true });
@@ -527,6 +531,7 @@ test('account SMS templates remain drafts and cannot send or schedule', async ({
   await page.goto(`/clients/${data.account.id}?tab=communication`);
   const drawer = page.getByRole('complementary', { name: 'Client conversation' });
   await drawer.getByLabel('Conversation toolbar').getByRole('combobox').selectOption('sms');
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('button', { name: 'Sales templates', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Sales templates', exact: true });
   await picker.getByLabel('Choose sales template').selectOption('introduction');
@@ -557,6 +562,7 @@ test('later sales touches are browsable, grounded and applied without sending', 
   await page.goto(`/leads?lead=${leadId}`);
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
   await drawer.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('button', { name: 'Sales templates', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Sales templates', exact: true });
   const choices = picker.getByLabel('Choose sales template');
@@ -592,6 +598,7 @@ test('optional sales sequences show steps and require explicit reviewed enrollme
   await page.goto(`/leads?lead=${leadId}`);
   const drawer = page.getByRole('complementary', { name: 'Lead profile' });
   await drawer.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await drawer.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   await drawer.getByRole('button', { name: 'Follow-up sequences', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'Follow-up sequences', exact: true });
   await expect(panel.getByRole('button', { name: 'Create review-first sequence', exact: true })).toBeDisabled();
@@ -622,6 +629,7 @@ test('inbox and Gmail share template selection and failed rendering retains the 
   });
   await page.goto('/communication');
   await page.locator('[data-conversation-key]').filter({ hasText: 'Synthetic account' }).click();
+  await page.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
   const inbox = page.getByPlaceholder('Email Synthetic account…', { exact: true });
   await inbox.fill('Keep this inbox draft.');
   await page.getByRole('button', { name: 'Sales templates', exact: true }).click();
@@ -758,6 +766,7 @@ ownerTest('Settings saves persist, admins can manage and a second agent can use 
       }] } }));
       await agentPage.goto('/communication');
       await agentPage.locator('[data-conversation-key]').filter({ hasText: 'Synthetic preview' }).click();
+      await agentPage.locator('[data-message-composer]').getByRole('button', { name: 'Expand', exact: true }).click();
       await agentPage.getByRole('button', { name: 'Sales templates', exact: true }).click();
       const picker = agentPage.getByRole('dialog', { name: 'Sales templates', exact: true });
       await picker.getByLabel('Choose sales template').selectOption(templateId);

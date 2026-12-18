@@ -170,7 +170,7 @@ it('sends a designed signature without inserting a second agency website into it
   const html = mime.split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
   const rendered = Buffer.from(html, 'base64').toString();
   expect(rendered.match(/href="https:\/\/www\.shield-assurance\.com\/?"/g)).toHaveLength(1);
-  expect(rendered).toContain('max-width:400px');
+  expect(rendered).toContain('width:400px;max-width:100%');
   expect(rendered).toContain('width="168"');
 });
 it('keeps personal signature tags when loading a reusable signature template', async () => {

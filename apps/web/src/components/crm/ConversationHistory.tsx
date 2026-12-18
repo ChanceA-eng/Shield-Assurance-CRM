@@ -7,12 +7,16 @@ export default function ConversationHistory({ children, revision, className = ''
 }): JSX.Element {
   const pane = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
+  const paneHeight = useRef(0);
   const anchor = useRef<{ id: string; offset: number } | null>(null);
   const previousLast = useRef<string | null>(null);
   const [newMessages, setNewMessages] = useState(false);
   const capture = (): void => {
     const node = pane.current;
     if (!node) return;
+    // Resizing can emit a scroll event before ResizeObserver restores the bottom.
+    if (atBottom.current && paneHeight.current !== node.clientHeight) node.scrollTop = node.scrollHeight;
+    paneHeight.current = node.clientHeight;
     atBottom.current = node.scrollHeight - node.clientHeight - node.scrollTop < 48;
     const top = node.getBoundingClientRect().top;
     const visible = [...node.querySelectorAll<HTMLElement>('[data-history-id]')].find((item) => item.getBoundingClientRect().bottom > top);
@@ -39,8 +43,10 @@ export default function ConversationHistory({ children, revision, className = ''
     const content = node?.firstElementChild;
     if (!node || !content) return;
     const observer = new ResizeObserver(() => {
+      paneHeight.current = node.clientHeight;
       if (atBottom.current) node.scrollTop = node.scrollHeight;
     });
+    observer.observe(node);
     observer.observe(content);
     return () => observer.disconnect();
   }, []);

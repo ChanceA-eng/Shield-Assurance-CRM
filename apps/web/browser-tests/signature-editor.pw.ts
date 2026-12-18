@@ -79,7 +79,7 @@ test('fills the signature workspace without changing email dimensions or resize 
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   const iframe = page.locator('iframe[title="Email design preview"]');
   await expect(iframe).toBeVisible();
-  await expect(iframe).toHaveAttribute('srcdoc', /max-width:400px/);
+  await expect(iframe).toHaveAttribute('srcdoc', /width:400px;max-width:100%/);
   expect(await iframe.evaluate((element) => {
     if (!(element instanceof HTMLElement)) throw new Error('Expected an HTML preview element.');
     return element.offsetWidth;

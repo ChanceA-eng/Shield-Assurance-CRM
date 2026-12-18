@@ -9,7 +9,7 @@ export interface EmailFormatting {
 }
 
 export function emailSignatureRowsHtml(rows: EmailRow[], bodyHtml: string): string {
-  return `<table role="presentation" width="400" cellpadding="0" cellspacing="0" style="width:100%;max-width:400px"><tr><td>${emailRowsHtml(rows, bodyHtml, 400)}</td></tr></table>`;
+  return `<table role="presentation" width="400" cellpadding="0" cellspacing="0" style="width:400px;max-width:100%"><tr><td>${emailRowsHtml(rows, bodyHtml, 400)}</td></tr></table>`;
 }
 
 export function emailPlainText(body: string, design?: EmailDesign, formatting: EmailFormatting = {}): string {

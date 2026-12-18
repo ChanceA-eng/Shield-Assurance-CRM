@@ -115,6 +115,7 @@ ownerTest('Gmail reply shows own sender, safe imported content and retries with 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/leads?lead=${leadId}`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Expand', exact: true }).click();
   await page.locator('[data-message-composer="email"] select').selectOption('gmail');
   await page.getByRole('button', { name: 'Reply to an email', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Gmail threads' });
@@ -153,6 +154,7 @@ ownerTest('Gmail AI privacy denial remains explicit and never sends or substitut
   await page.route('**/api/communication-log', (route) => { if (route.request().method() === 'POST') sends += 1; return route.fallback(); });
   await page.goto(`/leads?lead=${leadId}`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Expand', exact: true }).click();
   await page.locator('[data-message-composer="email"] select').selectOption('gmail');
   await page.getByRole('button', { name: 'Reply to an email', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Gmail threads' });

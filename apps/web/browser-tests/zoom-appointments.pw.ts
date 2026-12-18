@@ -8,6 +8,7 @@ ownerTest('Google Calendar replaces Zoom in account settings and new bookings', 
   await expect(page.getByRole('button', { name: 'Connect Zoom', exact: true })).toHaveCount(0);
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Expand', exact: true }).click();
   await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Appointments', exact: true }).click();
   const popup = page.getByRole('dialog', { name: 'Appointments', exact: true });
   await popup.getByRole('button', { name: 'Book appointment', exact: true }).click();
@@ -24,6 +25,7 @@ ownerTest('existing Zoom appointments retain meeting type through reschedule and
   data.events.push(existing);
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Expand', exact: true }).click();
   await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Appointments', exact: true }).click();
   const popup = page.getByRole('dialog', { name: 'Appointments', exact: true });
   await popup.getByRole('button', { name: 'Reschedule', exact: true }).click();

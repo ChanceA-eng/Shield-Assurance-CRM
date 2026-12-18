@@ -21,7 +21,7 @@ describe('shared communication presentation', () => {
     expect(composerDraftClass).toContain('border-cui-primary');
     expect(html).toContain('aria-label="Conversation actions"');
     expect(html).toContain('flex-wrap');
-    expect(html).toContain('Minimize editor');
+    expect(html).toContain('>Minimize</button>');
     expect(html).not.toContain('<details');
     expect(html).not.toContain('Write email');
     expect(html).not.toContain('Record-specific options');
@@ -43,7 +43,7 @@ describe('shared communication presentation', () => {
     const message = renderToStaticMarkup(<ConversationMessage outbound channel="email" body={'Hello\n\n-- \nAgent'}
       metadata={{ email_formatting: { signatureRows: rows } }} />);
     expect(message).toContain('View sent signature');
-    expect(message).toContain('max-width:400px');
+    expect(message).toContain('width:400px;max-width:100%');
   });
   it('preserves explicit Gmail reply labels and expansion without inventing features', () => {
     const html = renderToStaticMarkup(<MessageComposer {...props} expanded subjectLabel="Reply subject" bodyLabel="Reply for your review" />);
@@ -51,7 +51,14 @@ describe('shared communication presentation', () => {
     expect(html).toContain('aria-label="Reply for your review"');
     expect(html).toContain('resize-none');
     expect(html).toContain('max-w-4xl');
-    expect(html).toContain('Minimize editor');
+    expect(html).toContain('>Minimize</button>');
+  });
+  it('can start minimized without discarding the draft', () => {
+    const html = renderToStaticMarkup(<MessageComposer {...props} defaultCollapsed />);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('>Expand</button>');
+    expect(html).toContain('hidden=""');
+    expect(html).toContain('Keep my draft');
   });
   it('renders inbound, outbound and scheduled messages with shared chrome and escaped text', () => {
     const inbound = renderToStaticMarkup(<ConversationMessage outbound={false} channel="sms" body="<script>not executable</script>" />);

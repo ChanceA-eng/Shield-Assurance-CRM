@@ -110,7 +110,7 @@ it('keeps a designed signature compact without adding a second website', async (
   const htmlPart = mime.split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
   const html = Buffer.from(htmlPart, 'base64').toString();
   expect(html.match(/href="https:\/\/www\.shield-assurance\.com\/?"/g)).toHaveLength(1);
-  expect(html).toContain('max-width:400px');
+  expect(html).toContain('width:400px;max-width:100%');
 });
 
 it('marks messages from the connected mailbox as outbound', async () => {

@@ -277,10 +277,10 @@ export function parseEmailRows(value: unknown, options?: { allowMissingBody?: bo
 
 export function emailRowsHtml(rows: EmailRow[], bodyHtml: string, containerWidth = 600): string {
   return rows.map((row) => row.signature && containerWidth !== 400
-    ? `<table role="presentation" width="400" cellpadding="0" cellspacing="0" style="width:100%;max-width:400px"><tr><td>${emailRowsHtml([{ ...row, signature: undefined }], bodyHtml, 400)}</td></tr></table>`
+    ? `<table role="presentation" width="400" cellpadding="0" cellspacing="0" style="width:400px;max-width:100%"><tr><td>${emailRowsHtml([{ ...row, signature: undefined }], bodyHtml, 400)}</td></tr></table>`
     : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${row.background};table-layout:fixed"><tr>${
     row.columns.map((column, columnIndex) => `<td valign="${row.valign ?? 'top'}" width="${row.widths?.[columnIndex] ?? 100 / row.columns.length}%" style="word-break:break-word${row.gap && columnIndex < row.columns.length - 1 ? `;padding-right:${row.gap}px` : ''}">${
-      column.map((block) => {
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed">${column.map((block) => {
         let content = '';
         if (block.type === 'body') content = bodyHtml;
         if (block.type === 'text' && block.document) content = emailDocumentHtml(block.document, true);
@@ -307,8 +307,8 @@ export function emailRowsHtml(rows: EmailRow[], bodyHtml: string, containerWidth
         const pull = space < 0 ? `margin-top:${space}px;` : '';
         const place = block.align === 'center' ? 'margin-left:auto;margin-right:auto;' : block.align === 'right' ? 'margin-left:auto;' : '';
         const height = block.height ? Math.max(0, block.height - pt - pb - block.border * 2) : 0;
-        return `${spacer}<table role="presentation" align="${block.align}" width="${width}%" cellpadding="0" cellspacing="0" style="width:${width}%;border-collapse:separate;${place}${pull}background:${block.background};border:${block.border}px solid ${block.color};border-radius:${block.radius}px"><tr><td valign="top"${height ? ` height="${height}"` : ''} style="${height ? `height:${height}px;` : ''}padding:${pt}px ${pr}px ${pb}px ${pl}px;text-align:${block.align};color:${block.color}">${content}</td></tr></table>`;
-      }).join('')
+        return `<tr><td align="${block.align}">${spacer}<table role="presentation" width="${width}%" cellpadding="0" cellspacing="0" style="width:${width}%;border-collapse:separate;${place}${pull}background:${block.background};border:${block.border}px solid ${block.color};border-radius:${block.radius}px"><tr><td valign="top"${height ? ` height="${height}"` : ''} style="${height ? `height:${height}px;` : ''}padding:${pt}px ${pr}px ${pb}px ${pl}px;text-align:${block.align};color:${block.color}">${content}</td></tr></table></td></tr>`;
+      }).join('')}</table>`
     }</td>`).join('')
   }</tr></table>`).join('');
 }

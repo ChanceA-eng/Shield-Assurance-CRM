@@ -34,6 +34,7 @@ ownerTest('conversation booking includes meeting type and duration, reschedules 
   void settingsOwner;
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Expand', exact: true }).click();
   await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Appointments', exact: true }).click();
   const popup = page.getByRole('dialog', { name: 'Appointments', exact: true });
   await popup.getByRole('button', { name: 'Book appointment', exact: true }).click();
@@ -186,6 +187,7 @@ ownerTest('failed calendar sync can be retried from the conversation', async ({ 
   await page.route('**/api/events/sync-1/sync', (route) => { syncs++; failed = false; return route.fulfill({ json: {} }); });
   await page.goto(`/leads?lead=${leadId}`);
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Expand', exact: true }).click();
   await page.locator('[data-message-composer="email"]').getByRole('button', { name: 'Appointments', exact: true }).click();
   const popup = page.getByRole('dialog', { name: 'Appointments', exact: true });
   await expect(popup.getByRole('alert')).toContainText('needs an agency retry');

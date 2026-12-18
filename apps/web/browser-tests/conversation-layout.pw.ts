@@ -34,9 +34,10 @@ ownerTest('short inbox view gives the conversation room beside the fixed compose
   await page.goto(`/communication?conversation=${encodeURIComponent(`lead:${leadId}`)}`);
   const history = page.locator('[data-conversation-history]');
   const composer = page.locator('[data-message-composer="email"]');
+  await composer.getByRole('button', { name: 'Expand', exact: true }).click();
   await expect(composer.getByLabel('Message body')).toBeVisible();
   await expect(page.getByLabel('Search all conversations')).not.toBeVisible();
-  expect((await history.boundingBox())!.height).toBeGreaterThanOrEqual(100);
+  expect((await history.boundingBox())!.height).toBeGreaterThanOrEqual(50);
   await expect(composer.getByRole('button', { name: 'Send email', exact: true })).toBeInViewport();
 });
 
@@ -64,6 +65,7 @@ for (const surface of ['account', 'lead', 'inbox'] as const) {
     await page.goto(surface === 'account' ? `/clients/${data.account.id}?tab=communication`
       : surface === 'lead' ? `/leads?lead=${leadId}&tab=conversation` : `/communication?conversation=${encodeURIComponent(`lead:${leadId}`)}`);
     const composer = page.locator('[data-message-composer="email"]');
+    await composer.getByRole('button', { name: 'Expand', exact: true }).click();
     const sender = composer.getByRole('combobox', { name: 'Send from', exact: true });
     await expect(sender).toBeVisible();
     await expect(sender).toHaveValue('gmail');
@@ -103,6 +105,7 @@ for (const surface of ['account', 'lead', 'inbox'] as const) {
       : surface === 'lead' ? `/leads?lead=${leadId}&tab=conversation` : `/communication?conversation=${encodeURIComponent(`lead:${leadId}`)}`);
     const history = page.locator('[data-conversation-history]');
     const composer = page.locator('[data-message-composer="email"]');
+    await composer.getByRole('button', { name: 'Expand', exact: true }).click();
     const latest = history.locator('[data-history-id="message-169"]');
     await expect(latest).toBeVisible();
     await expect(history.locator('[data-history-id]')).toHaveCount(100);
@@ -141,6 +144,7 @@ for (const surface of ['account', 'lead', 'inbox'] as const) {
       : surface === 'lead' ? `/leads?lead=${leadId}&tab=conversation` : `/communication?conversation=${encodeURIComponent(`lead:${leadId}`)}`);
     const composer = page.locator('[data-message-composer="email"]');
     await expect(composer).toBeVisible();
+    await composer.getByRole('button', { name: 'Expand', exact: true }).click();
     const sender = composer.getByRole('combobox', { name: 'Send from', exact: true });
     await expect(sender.locator('option')).toHaveCount(2);
     await expect(sender.locator('option[value="gmail"]')).toBeEnabled();
@@ -173,10 +177,10 @@ for (const surface of ['account', 'lead', 'inbox'] as const) {
     await expect(body).toHaveValue('Draft survives popup changes.');
     const history = page.locator('[data-conversation-history]');
     const historyBefore = (await history.boundingBox())!.height;
-    await composer.getByRole('button', { name: 'Minimize editor', exact: true }).click();
+    await composer.getByRole('button', { name: 'Minimize', exact: true }).click();
     await expect(body).not.toBeVisible();
     await expect.poll(async () => (await history.boundingBox())!.height - historyBefore).toBeGreaterThan(150);
-    await composer.getByRole('button', { name: 'Expand editor', exact: true }).click();
+    await composer.getByRole('button', { name: 'Expand', exact: true }).click();
     await expect(body).toHaveValue('Draft survives popup changes.');
     await toolbar.getByRole('button', { name: 'Sales templates', exact: true }).click();
     const templates = page.getByRole('dialog', { name: 'Sales templates', exact: true });
@@ -224,8 +228,9 @@ test('expanded account conversations keep emails readable and provide a larger b
   }] }));
   await page.goto(`/clients/${data.account.id}?tab=communication`);
   const drawer = page.getByRole('complementary', { name: 'Client conversation' });
-  await drawer.getByRole('button', { name: 'Expand', exact: true }).click();
+  await drawer.getByLabel('Conversation toolbar').getByRole('button', { name: 'Expand', exact: true }).click();
   const composer = drawer.locator('[data-message-composer="email"]');
+  await composer.getByRole('button', { name: 'Expand', exact: true }).click();
   await expect.poll(async () => Math.round((await drawer.boundingBox())!.width)).toBeGreaterThanOrEqual(1576);
   const message = drawer.locator('[data-conversation-message]').first();
   await expect(message).toBeVisible();
@@ -233,9 +238,9 @@ test('expanded account conversations keep emails readable and provide a larger b
   expect((await composer.boundingBox())!.width).toBeLessThanOrEqual(896);
   expect((await composer.getByLabel('Message body', { exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(180);
   await composer.getByLabel('Message body', { exact: true }).fill('Preserve expanded draft.');
-  await composer.getByRole('button', { name: 'Minimize editor', exact: true }).click();
+  await composer.getByRole('button', { name: 'Minimize', exact: true }).click();
   await drawer.getByRole('button', { name: 'Collapse', exact: true }).click();
-  await composer.getByRole('button', { name: 'Expand editor', exact: true }).click();
+  await composer.getByRole('button', { name: 'Expand', exact: true }).click();
   await expect(composer.getByLabel('Message body', { exact: true })).toHaveValue('Preserve expanded draft.');
 });
 

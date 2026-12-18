@@ -53,7 +53,7 @@ describe('email-safe rich documents and layouts', () => {
     expect(hasSignatureRow(inserted)).toBe(true);
     expect(hasSignatureRow(parseEmailRows(rows()))).toBe(false);
     expect(renderEmailHtml('Hello', { ...DEFAULT_EMAIL_DESIGN, rows: inserted })).toContain('<strong>Jane</strong>');
-    expect(renderEmailHtml('Hello', { ...DEFAULT_EMAIL_DESIGN, rows: inserted })).toContain('max-width:400px');
+    expect(renderEmailHtml('Hello', { ...DEFAULT_EMAIL_DESIGN, rows: inserted })).toContain('width:400px;max-width:100%');
     expect(() => parseEmailRows([{ ...rows()[0]!, signature: false }])).toThrow();
   });
   it('renders rows as tables and carries button destinations into plaintext', () => {

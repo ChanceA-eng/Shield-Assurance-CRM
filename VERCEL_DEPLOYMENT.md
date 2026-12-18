@@ -1,5 +1,17 @@
 # Vercel Deployment Checklist
 
+## Conversation and signature layout
+
+No database migration is required. Account, lead and inbox message composers
+start minimized and preserve drafts when expanded. History remains at the latest
+message through composer resizing unless the reader has scrolled into older messages.
+
+Signature blocks export in separate table rows to prevent narrow images, social
+icons and buttons floating beside each other. Signature output has an explicit
+400px width with responsive narrowing; it does not depend on email-client
+`max-width` support for its desktop size. These changes apply to newly rendered
+previews and newly sent mail, not previously delivered messages.
+
 ## Calendar availability
 
 Apply `20261219010000_calendar_unavailability.sql` individually before release.
