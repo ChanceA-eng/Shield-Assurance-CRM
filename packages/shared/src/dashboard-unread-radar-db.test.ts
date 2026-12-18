@@ -27,7 +27,7 @@ beforeEach(async () => {
     create table public.clients(id uuid primary key,full_name text,agent_user_id uuid,csr_user_id uuid);
     create table public.leads(id uuid primary key,full_name text,account_id uuid,agent_user_id uuid,csr_user_id uuid);
     create table public.communication_log(id uuid primary key,client_id uuid,channel text,direction text,body text,
-      sent_at timestamptz,read_at timestamptz,metadata jsonb);
+      sent_at timestamptz,read_at timestamptz,metadata jsonb,subject text);
     insert into auth.users values ('${admin}',now(),null),('${agent}',now(),null),('${other}',now(),null);
     insert into agency_members values ('${admin}',true,'admin'),('${agent}',true,'agent'),('${other}',true,'agent');
     insert into grants_for_test values
@@ -42,6 +42,7 @@ beforeEach(async () => {
   const permissions = await readFile(new URL('../../../supabase/migrations/20261120050000_assigned_conversation_reads.sql', import.meta.url), 'utf8');
   await db.exec(`${permissions.slice(0, permissions.indexOf('create function public.team_conversation_thread'))} commit;`);
   await db.exec(await readFile(new URL('../../../supabase/migrations/20261217200000_dashboard_unread_radar.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../../../supabase/migrations/20261219020000_dashboard_message_preview.sql', import.meta.url), 'utf8'));
 });
 afterEach(async () => { await db.close(); });
 
@@ -92,6 +93,16 @@ it('returns exact counts independent of the five-preview limit', async () => {
   expect(result.uncertain).toBe(0);
   expect(result.previews).toHaveLength(5);
   expect(result.previews.map((row) => row.conversation_key)).toEqual([...result.previews.map((row) => row.conversation_key)].sort());
+});
+
+it('returns the subject and preserved message lines from the selected inbound message', async () => {
+  await db.query(`insert into communication_log(id,client_id,channel,direction,body,sent_at,read_at,metadata,subject)
+    values ($1,$2,'email','inbound',$3,now(),null,'{}',$4)`, [
+    '00000000-0000-4000-8000-000000000001', client, 'Checking\n\n*Agent Name*', 'Re: Policy review',
+  ]);
+  expect((await radar()).previews[0]).toMatchObject({
+    snippet: 'Checking\n\n*Agent Name*', subject: 'Re: Policy review', channel: 'email',
+  });
 });
 
 it('distinguishes the strict 24-hour boundary, later/failed outbounds and ambiguous ordering', async () => {

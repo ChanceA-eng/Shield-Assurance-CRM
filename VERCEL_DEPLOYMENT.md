@@ -5,7 +5,9 @@
 The Needs Your Attention dashboard card combines conversations and today's
 scheduled CRM appointments in the agency time zone. Appointments default to
 the current or selected agent, with a team view using existing shared-calendar
-access. Appointment links open the existing calendar. No migration is required.
+access. Appointment links open the existing calendar. Apply
+`20261219020000_dashboard_message_preview.sql` individually before release;
+email previews use the selected inbound message's subject when available.
 
 ## Lead intake
 

@@ -25,7 +25,7 @@ function eventTime(event: TodayEvent): string {
   return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
-export default function TodayAppointments({ agent }: { agent: string }): JSX.Element {
+export default function TodayAppointments({ agent, onReady }: { agent: string; onReady: () => void }): JSX.Element {
   const [scope, setScope] = useState<'mine' | 'team'>('mine');
   const [team, setTeam] = useState<CalendarTeam | null>(null);
   const [timeZone, setTimeZone] = useState<AgencyTimeZone | null>(null);
@@ -59,10 +59,10 @@ export default function TodayAppointments({ agent }: { agent: string }): JSX.Ele
       }
       if (active) { setTeam(roster); setTimeZone(agency.time_zone); }
     }).catch((failure: unknown) => {
-      if (active) setError(failure instanceof Error ? failure.message : 'Appointments could not be loaded.');
+      if (active) { setError(failure instanceof Error ? failure.message : 'Appointments could not be loaded.'); onReady(); }
     });
     return () => { active = false; };
-  }, [revision]);
+  }, [revision, onReady]);
 
   useEffect(() => {
     if (!today || !timeZone) return;
@@ -73,9 +73,9 @@ export default function TodayAppointments({ agent }: { agent: string }): JSX.Ele
       .then((rows) => { if (active) setEvents(rows); })
       .catch((failure: unknown) => {
         if (active) setError(failure instanceof Error ? failure.message : 'Appointments could not be loaded.');
-      });
+      }).finally(() => { if (active) onReady(); });
     return () => { active = false; };
-  }, [today, timeZone]);
+  }, [today, timeZone, onReady]);
 
   const agents = new Map(team?.agents.map((agent) => [agent.user_id, agent]) ?? []);
   const selectedAgent = agent === 'self' ? team?.current_user_id : agent;

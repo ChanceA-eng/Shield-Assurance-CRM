@@ -3,6 +3,7 @@ import { parseConversationKey } from './conversations';
 import { WorkspaceError } from './record-scope';
 import { databaseError } from './workspace-api';
 import { isRecord, isUuid } from './workspace-validation';
+import { readableEmail } from './email-text';
 
 export interface UnreadRadarPreview {
   key: string;
@@ -42,7 +43,8 @@ export async function loadDashboardUnreadRadar(
   const seen = new Set<string>();
   const previews = value.previews.map((row: unknown): UnreadRadarPreview => {
     if (!isRecord(row) || typeof row.conversation_key !== 'string' || typeof row.name !== 'string'
-      || typeof row.snippet !== 'string' || (row.sent_at !== null && typeof row.sent_at !== 'string')
+      || typeof row.snippet !== 'string' || typeof row.subject !== 'string' || (row.channel !== 'email' && row.channel !== 'sms')
+      || (row.sent_at !== null && typeof row.sent_at !== 'string')
       || typeof row.unread !== 'boolean'
       || (row.reply_status !== null && row.reply_status !== 'waiting' && row.reply_status !== 'uncertain')
       || (!row.unread && row.reply_status === null)) {
@@ -57,7 +59,8 @@ export async function loadDashboardUnreadRadar(
       key: row.conversation_key,
       href: `/communication?conversation=${encodeURIComponent(row.conversation_key)}`,
       name: row.name,
-      snippet: row.snippet,
+      snippet: ((row.channel === 'email' && row.subject.trim()) || readableEmail(row.snippet).text.split('\n').find((line) => line.trim()) || '')
+        .replace(/\s+/g, ' ').trim().slice(0, 120),
       timestamp: row.sent_at,
       unread: row.unread,
       replyStatus: row.reply_status,

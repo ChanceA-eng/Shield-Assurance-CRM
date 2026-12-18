@@ -18,6 +18,36 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/events?**', (route) => route.fulfill({ json: [] }));
 });
 
+test('reveals dashboard sections together after initial requests settle', async ({ page }) => {
+  let releaseOverview = (): void => {};
+  let releaseMessages = (): void => {};
+  const overviewGate = new Promise<void>((resolve) => { releaseOverview = resolve; });
+  const messageGate = new Promise<void>((resolve) => { releaseMessages = resolve; });
+  await page.route('**/api/dashboard**', async (route) => {
+    const section = new URL(route.request().url()).searchParams.get('section');
+    if (!section) { await overviewGate; return route.fulfill({ json: overview }); }
+    if (section === 'radar-messages') {
+      await messageGate;
+      return route.fulfill({ json: { messages: { unread: 0, waiting: { status: 'known_minimum', count: 0 },
+        uncertain: 0, channels: ['email', 'sms'], previews: [] } } });
+    }
+    return route.fulfill({ json: section === 'tasks' ? { tasks: null }
+      : section === 'renewals' ? { renewals: [] }
+        : section === 'radar-members' ? { isAdmin: false, members: [] } : { tasks: null } });
+  });
+  await page.goto('/browser-tests/dashboard-radar-harness.html');
+  await expect(page.getByRole('status', { name: 'Loading dashboard' })).toBeVisible();
+  await expect(page.getByText('My Focus Today', { exact: true })).toBeHidden();
+  releaseOverview();
+  await expect(page.getByRole('status', { name: 'Loading dashboard' })).toBeVisible();
+  await expect(page.getByText('Active Leads', { exact: true })).toBeHidden();
+  releaseMessages();
+  await expect(page.getByRole('status', { name: 'Loading dashboard' })).toHaveCount(0);
+  await expect(page.getByText('My Focus Today', { exact: true })).toBeVisible();
+  await expect(page.getByText('Active Leads', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-dashboard-charts] svg.recharts-surface').first()).toBeVisible();
+});
+
 test('today appointments default to mine and offer the shared team calendar', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-03-08T08:30:00Z'));
   await page.route('**/api/agency/time-zone', (route) => route.fulfill({ json: { time_zone: 'America/Los_Angeles' } }));
@@ -141,6 +171,7 @@ test('personal radar links to scoped task categories and exact conversations on 
   await page.goto('/browser-tests/dashboard-radar-harness.html');
   await expect(page.getByText('4 of 7 tasks completed today')).toBeVisible();
   await expect(page.getByText('On-time this week: 80%')).toBeVisible();
+  await expect(page.getByText('Includes open, unassigned tasks', { exact: false })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Overdue (3)' })).toBeVisible();
   await expect(page.getByText('Waiting 24h+: 1+')).toBeVisible();
   await expect(page.getByText('Reply status to verify: 1')).toBeVisible();
