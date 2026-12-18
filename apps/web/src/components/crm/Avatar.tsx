@@ -1,4 +1,4 @@
-import type { JSX, ReactNode } from 'react';
+import React, { type JSX, type ReactNode } from 'react';
 import { AVATAR_PRESETS } from '../../lib/avatars';
 
 export interface AvatarValue { kind: 'preset' | 'upload' | null; value: string | null }
@@ -13,15 +13,20 @@ function Person({ skin, top, hairBack, hairFront, extra }: { skin: string; top: 
     <ellipse cx="32" cy="29" rx="12" ry="13.5" fill={skin} />{hairFront}{eyes()}{smile()}{extra}</>;
 }
 
-function Anime({ skin, hair, outfit, eye, style, accessory }: { skin: string; hair: string; outfit: string; eye: string; style: 'long' | 'short' | 'twin' | 'spiky'; accessory?: ReactNode }): JSX.Element {
+function Anime({ skin, hair, outfit, eye, style, accessory }: { skin: string; hair: string; outfit: string; eye: string; style: 'long' | 'short' | 'twin' | 'spiky' | 'pixie' | 'crop'; accessory?: ReactNode }): JSX.Element {
   return <>
     {style === 'twin' ? <><ellipse cx="15" cy="35" rx="7" ry="19" fill={hair} /><ellipse cx="49" cy="35" rx="7" ry="19" fill={hair} /></> : null}
-    <path d={style === 'long' ? 'M15 31Q13 7 32 8T49 31L52 55H12Z' : 'M16 31Q14 8 32 8T48 31L45 42H19Z'} fill={hair} />
+    <path d={style === 'long' ? 'M15 31Q13 7 32 8T49 31L52 55H12Z'
+      : style === 'pixie' || style === 'crop' ? 'M18 29Q17 12 32 12T46 29L44 34H20Z'
+        : 'M16 31Q14 8 32 8T48 31L45 42H19Z'} fill={hair} />
     <path d="M8 64Q11 47 27 46H37Q53 47 56 64Z" fill={outfit} />
     <path d="M25 47L32 55L39 47L36 45H28Z" fill="#fff" />
     <path d="M27 39H37V48L32 51L27 48Z" fill={skin} />
     <path d="M19 26Q19 15 32 15T45 26V32Q44 43 32 46Q20 43 19 32Z" fill={skin} />
-    <path d={style === 'spiky' ? 'M17 27L14 17L22 19L22 10L29 15L35 7L38 15L48 13L45 27L39 21L32 26L30 19L23 27Z' : 'M18 27Q16 10 32 10T46 27L43 25L40 19Q36 24 31 25L32 19Q26 26 18 27Z'} fill={hair} />
+    <path d={style === 'spiky' ? 'M17 27L14 17L22 19L22 10L29 15L35 7L38 15L48 13L45 27L39 21L32 26L30 19L23 27Z'
+      : style === 'pixie' ? 'M18 27Q17 12 32 12Q45 12 46 27L42 25L39 20Q33 24 27 23L23 27Z'
+        : style === 'crop' ? 'M19 26Q19 13 32 13T45 26Q40 22 35 23Q29 20 24 24Z'
+          : 'M18 27Q16 10 32 10T46 27L43 25L40 19Q36 24 31 25L32 19Q26 26 18 27Z'} fill={hair} />
     {[25, 39].map((x) => <g key={x}><ellipse cx={x} cy="32" rx="3.3" ry="4.3" fill="#fff" /><ellipse cx={x} cy="32.5" rx="2.1" ry="3.3" fill={eye} /><circle cx={x - 0.6} cy="31" r="0.9" fill="#fff" /><path d={`M${x - 3.5} 29q3.5-2 7 0`} stroke="#30222d" strokeWidth="1.1" fill="none" /></g>)}
     <path d="M29.5 40Q32 42 34.5 40" fill="none" stroke="#a95758" strokeWidth="1" strokeLinecap="round" />
     <ellipse cx="21" cy="37" rx="2" ry="1" fill="#ed9b9b" opacity=".55" /><ellipse cx="43" cy="37" rx="2" ry="1" fill="#ed9b9b" opacity=".55" />
@@ -31,15 +36,17 @@ function Anime({ skin, hair, outfit, eye, style, accessory }: { skin: string; ha
 
 function AnimeMan({ skin, hair, outfit, eye, style, beard, detail }: {
   skin: string; hair: string; outfit: string; eye: string;
-  style: 'swept' | 'curly' | 'short' | 'wavy'; beard?: 'short' | 'long'; detail?: ReactNode;
+  style: 'swept' | 'curly' | 'short' | 'wavy' | 'fade' | 'buzz'; beard?: 'short' | 'long'; detail?: ReactNode;
 }): JSX.Element {
   return <>
-    <path d="M14 30Q13 9 32 9T50 30L47 42H17Z" fill={hair} />
+    <path d={style === 'fade' || style === 'buzz' ? 'M18 28Q18 12 32 12T46 28L44 32H20Z' : 'M14 30Q13 9 32 9T50 30L47 42H17Z'} fill={hair} />
     <path d="M5 64Q9 48 26 45H38Q55 48 59 64Z" fill={outfit} />
     <path d="M26 39H38V47L32 51L26 47Z" fill={skin} />
     <path d="M18 26Q19 15 32 15T46 26L45 34Q43 43 32 47Q21 43 19 34Z" fill={skin} />
     {beard ? <path d={beard === 'long' ? 'M20 35Q20 42 25 43Q32 47 39 43Q44 41 44 35Q45 50 32 56Q19 50 20 35Z' : 'M20 35Q20 43 32 46Q44 43 44 35Q44 47 32 49Q20 47 20 35Z'} fill={hair} /> : null}
-    <path d={style === 'swept' ? 'M16 26Q15 9 32 10Q44 8 48 24L43 22L39 17Q35 23 29 24L31 17Q25 23 16 26Z'
+    <path d={style === 'buzz' ? 'M19 26Q19 14 32 14T45 26Q39 22 32 22T19 26Z'
+      : style === 'fade' ? 'M19 26Q17 17 22 15Q24 11 28 13Q32 10 36 13Q41 11 43 16Q47 18 45 26Q39 21 32 22Q25 21 19 26Z'
+      : style === 'swept' ? 'M16 26Q15 9 32 10Q44 8 48 24L43 22L39 17Q35 23 29 24L31 17Q25 23 16 26Z'
       : style === 'curly' ? 'M17 25Q13 21 17 18Q15 13 21 13Q23 8 28 11Q32 7 36 11Q41 8 44 13Q50 14 47 19Q51 23 46 26Q42 22 38 20Q33 24 28 21Q23 24 17 25Z'
       : style === 'wavy' ? 'M16 27Q14 10 31 9Q48 8 48 27Q44 24 43 20Q39 24 35 21Q32 26 27 22Q22 26 16 27Z'
       : 'M17 26Q15 10 32 10T47 26L43 22Q38 21 35 18Q28 24 17 26Z'} fill={hair} />
@@ -95,7 +102,7 @@ const ARTS: Record<string, Art> = {
   'preset-38': { bg: '#d7eafa', art: <Anime skin="#e7b28d" hair="#344b74" outfit="#e3a65c" eye="#478da6" style="spiky" accessory={<path d="M20 20Q32 17 44 20" stroke="#e9bd73" strokeWidth="2" fill="none" />} /> },
   'preset-39': { bg: '#e9e1fa', art: <Anime skin="#f6d5bd" hair="#8570bd" outfit="#555d98" eye="#6f70bc" style="long" accessory={<path d="M42 14l1.5 3 3.5.5-2.5 2.5.5 3.5-3-1.6-3 1.6.5-3.5-2.5-2.5 3.5-.5z" fill="#f8df83" />} /> },
   'preset-40': { bg: '#d9f1e7', art: <Anime skin="#b97956" hair="#38334f" outfit="#5c9384" eye="#7aaa87" style="short" accessory={<><circle cx="17" cy="29" r="2.7" fill="#dfb96e" /><circle cx="47" cy="29" r="2.7" fill="#dfb96e" /></>} /> },
-  'preset-41': { bg: '#ffe8d2', art: <Anime skin="#f4c3a5" hair="#e7975f" outfit="#b75867" eye="#a67351" style="short" accessory={<path d="M20 16l-4-7 8 3M44 16l4-7-8 3" fill="#e7975f" stroke="#b86c51" strokeWidth="1.5" />} /> },
+  'preset-41': { bg: '#ffe8d2', art: <Anime skin="#f4c3a5" hair="#e7975f" outfit="#b75867" eye="#a67351" style="pixie" accessory={<path d="M38 18l6 2" fill="none" stroke="#f7e0a4" strokeWidth="2" strokeLinecap="round" />} /> },
   'preset-42': { bg: '#dce6fa', art: <Anime skin="#c9906a" hair="#718dbb" outfit="#344b70" eye="#6488bc" style="long" accessory={<path d="M19 20q13-5 26 0" stroke="#e7e9f8" strokeWidth="2.5" fill="none" />} /> },
   'preset-43': { bg: '#f9dce1', art: <Anime skin="#f3c6a9" hair="#523b4c" outfit="#ad6b82" eye="#aa7869" style="twin" accessory={<><path d="M14 18l4-3 3 3-3 3zM43 18l3-3 4 3-4 3z" fill="#ec98af" /><circle cx="18" cy="18" r="1.3" fill="#fff0b0" /><circle cx="46" cy="18" r="1.3" fill="#fff0b0" /></>} /> },
   'preset-44': { bg: '#e4f1ed', art: <Anime skin="#ecc29f" hair="#5b857c" outfit="#806798" eye="#729c82" style="spiky" accessory={<path d="M41 14l3-3 3 3-3 3z" fill="#f3d16f" />} /> },
@@ -107,7 +114,7 @@ const ARTS: Record<string, Art> = {
   'preset-50': { bg: '#e0eddf', art: <AnimeMan skin="#9e684c" hair="#282a2c" outfit="#d4ae62" eye="#614e3e" style="curly" detail={<path d="M17 56Q32 51 47 56" stroke="#f8e9ba" strokeWidth="2" fill="none" />} /> },
   'preset-51': { bg: '#f4e3d3', art: <AnimeMan skin="#d59773" hair="#583b32" outfit="#628476" eye="#5e7461" style="wavy" beard="short" detail={<path d="M16 19Q32 12 48 19" stroke="#ccb082" strokeWidth="3" fill="none" />} /> },
   'preset-52': { bg: '#e5e0f3', art: <AnimeMan skin="#f0c3a2" hair="#76628e" outfit="#605a82" eye="#8578a6" style="swept" detail={<><circle cx="25" cy="32" r="5" fill="none" stroke="#526072" strokeWidth="1.3" /><circle cx="39" cy="32" r="5" fill="none" stroke="#526072" strokeWidth="1.3" /><path d="M30 32h4" stroke="#526072" strokeWidth="1.3" /></>} /> },
-  'preset-53': { bg: '#d7eae9', art: <AnimeMan skin="#d7a47d" hair="#283f49" outfit="#3b777c" eye="#527b84" style="short" detail={<><path d="M16 24Q14 10 22 10M48 24Q50 10 42 10" stroke="#d8ae68" strokeWidth="2.5" fill="none" /><rect x="14" y="23" width="4" height="8" rx="2" fill="#d8ae68" /><rect x="46" y="23" width="4" height="8" rx="2" fill="#d8ae68" /></>} /> },
+  'preset-53': { bg: '#d7eae9', art: <AnimeMan skin="#d7a47d" hair="#283f49" outfit="#3b777c" eye="#527b84" style="short" detail={<><path d="M16 26Q16 9 32 9T48 26" stroke="#d8ae68" strokeWidth="2.5" fill="none" /><rect x="14" y="23" width="4" height="8" rx="2" fill="#d8ae68" /><rect x="46" y="23" width="4" height="8" rx="2" fill="#d8ae68" /></>} /> },
   'preset-54': { bg: '#f8e5dd', art: <AnimeMan skin="#edc0a3" hair="#aa714c" outfit="#9b6262" eye="#8a715d" style="wavy" detail={<path d="M18 20Q19 12 32 12T46 20" fill="none" stroke="#efc68a" strokeWidth="2" />} /> },
   'preset-55': { bg: '#e1e7f2', art: <AnimeMan skin="#80533f" hair="#242530" outfit="#4c5c82" eye="#685049" style="short" beard="short" detail={<path d="M25 47l7 7 7-7" fill="#e8e7ed" />} /> },
   'preset-56': { bg: '#eef0d7', art: <AnimeMan skin="#e6b694" hair="#576d5d" outfit="#7d8f6c" eye="#729179" style="swept" detail={<><path d="M21 56l5-3 3 3-3 3z" fill="#ead49a" /><path d="M37 53h9" stroke="#ead49a" strokeWidth="2" /></>} /> },
@@ -132,6 +139,20 @@ const ARTS: Record<string, Art> = {
   'preset-75': { bg: '#dcecdf', art: <><path d="M11 24L13 7L26 20M53 24L51 7L38 20" fill="#c67441" /><path d="M14 29Q15 18 32 18T50 29Q49 46 32 53Q15 46 14 29Z" fill="#e69a5e" /><path d="M17 36Q24 39 32 34Q40 39 47 36Q44 48 32 52Q20 48 17 36Z" fill="#fff2df" />{eyes(31, 7, '#3c332c', 2)}<ellipse cx="32" cy="40" rx="3" ry="2" fill="#47342f" /></> },
   'preset-76': { bg: '#e8e4d7', art: <><path d="M14 24L16 8L24 19M50 24L48 8L40 19" fill="#bd946d" /><path d="M16 9l-2-6M48 9l2-6" stroke="#493c32" strokeWidth="2" /><path d="M14 30Q15 18 32 18T50 30L48 43Q43 52 32 53Q21 52 16 43Z" fill="#d8b589" /><path d="M18 37Q24 41 32 36Q40 41 46 37Q44 48 32 51Q20 48 18 37Z" fill="#f7ead5" />{eyes(31, 7, '#796b42', 2)}<path d="M29 39h6l-3 3z" fill="#805d50" /><path d="M16 39l-6-2M48 39l6-2" stroke="#876c59" fill="none" /></> },
   'preset-77': { bg: '#dce7f1', art: <><path d="M16 20Q7 19 10 39Q13 45 19 38M48 20Q57 19 54 39Q51 45 45 38" fill="#87624c" /><ellipse cx="32" cy="34" rx="18" ry="19" fill="#cba47c" /><ellipse cx="32" cy="40" rx="9" ry="7" fill="#f5e5ce" />{eyes(31, 7, '#362c27', 2)}<ellipse cx="32" cy="38" rx="3.5" ry="2.5" fill="#49352d" /><path d="M32 40v3q-3 3-6 0M32 43q3 3 6 0" stroke="#725344" fill="none" /></> },
+  'preset-78': { bg: '#d9e8ef', art: <Person skin="#57372b" top="#426c82" hairFront={<path d="M19 26Q18 15 32 15T45 26Q38 22 32 23Q25 21 19 26Z" fill="#211918" />} /> },
+  'preset-79': { bg: '#f0e2d3', art: <Person skin="#936044" top="#70805b" hairFront={<path d="M19 27Q17 17 22 15Q25 11 29 13Q33 10 37 13Q42 11 44 17Q47 21 45 27Q38 22 32 23Q25 21 19 27Z" fill="#27201e" />} extra={glasses} /> },
+  'preset-80': { bg: '#f4dce6', art: <Person skin="#633f31" top="#a35d7b" hairFront={<path d="M19 26Q18 15 32 14T45 27Q40 22 34 22Q28 24 23 23Z" fill="#241b1b" />} extra={<><circle cx="19" cy="35" r="1.5" fill="#e8c66d" /><circle cx="45" cy="35" r="1.5" fill="#e8c66d" /></>} /> },
+  'preset-81': { bg: '#e3e7f6', art: <Person skin="#d5a581" top="#626b99" hairFront={<path d="M19 27Q17 15 32 14T45 27L41 24L38 19Q32 24 24 23Z" fill="#3c2b28" />} /> },
+  'preset-82': { bg: '#e0eddf', art: <Person skin="#b9825d" top="#477761" hairFront={<path d="M19 27Q17 15 32 14T45 27Q41 22 35 20Q28 25 19 27Z" fill="#262627" />} extra={<path d="M23 39Q32 45 41 39Q39 47 32 47Q25 47 23 39Z" fill="#262627" />} /> },
+  'preset-83': { bg: '#f7e8ce', art: <Person skin="#dfad88" top="#b17952" hairFront={<path d="M19 27Q18 14 32 14T45 27Q39 21 33 21Q26 25 19 27Z" fill="#744f37" />} extra={glasses} /> },
+  'preset-84': { bg: '#e6dff0', art: <Person skin="#80513c" top="#775e91" hairFront={<path d="M19 27Q17 16 23 14Q27 11 32 14Q37 11 41 14Q47 17 45 27Q38 23 32 24Q25 22 19 27Z" fill="#211a1b" />} /> },
+  'preset-85': { bg: '#e0edf3', art: <AnimeMan skin="#5e3b2e" hair="#201a19" outfit="#406986" eye="#63483b" style="fade" /> },
+  'preset-86': { bg: '#e8e4f2', art: <AnimeMan skin="#a56c4e" hair="#292323" outfit="#695e83" eye="#60463c" style="buzz" beard="short" /> },
+  'preset-87': { bg: '#f6dfdf', art: <Anime skin="#704836" hair="#282021" outfit="#a36075" eye="#674b3e" style="crop" accessory={<><circle cx="19" cy="35" r="1.5" fill="#e8c775" /><circle cx="45" cy="35" r="1.5" fill="#e8c775" /></>} /> },
+  'preset-88': { bg: '#e0eee9', art: <Anime skin="#d3a27e" hair="#302b2d" outfit="#518274" eye="#557662" style="pixie" /> },
+  'preset-89': { bg: '#f5ead6', art: <AnimeMan skin="#d5a181" hair="#584132" outfit="#a47c55" eye="#705c45" style="buzz" detail={<path d="M25 47l7 7 7-7" fill="#f5eddf" />} /> },
+  'preset-90': { bg: '#e7e2f5', art: <Anime skin="#a36d50" hair="#352d38" outfit="#746494" eye="#755d74" style="pixie" accessory={<path d="M38 19l5 2" stroke="#eacb7f" strokeWidth="2" strokeLinecap="round" />} /> },
+  'preset-91': { bg: '#e5eee0', art: <AnimeMan skin="#80523d" hair="#241e1c" outfit="#5e8068" eye="#674d40" style="fade" detail={<><circle cx="25" cy="32" r="5" fill="none" stroke="#526072" strokeWidth="1.3" /><circle cx="39" cy="32" r="5" fill="none" stroke="#526072" strokeWidth="1.3" /><path d="M30 32h4" stroke="#526072" strokeWidth="1.3" /></>} /> },
 };
 
 export const AVATAR_LABELS: Record<string, string> = {
@@ -143,7 +164,7 @@ export const AVATAR_LABELS: Record<string, string> = {
   'preset-25': 'Corgi', 'preset-26': 'Piglet', 'preset-27': 'Koala', 'preset-28': 'Hamster', 'preset-29': 'Otter', 'preset-30': 'Red panda',
   'preset-31': 'Sloth', 'preset-32': 'Lamb', 'preset-33': 'Duckling', 'preset-34': 'Calf', 'preset-35': 'Axolotl', 'preset-36': 'Capybara',
   'preset-37': 'Anime pink twin tails', 'preset-38': 'Anime blue-haired adventurer', 'preset-39': 'Anime lavender star',
-  'preset-40': 'Anime short-haired traveler', 'preset-41': 'Anime cat ears', 'preset-42': 'Anime blue-haired dreamer',
+  'preset-40': 'Anime short-haired traveler', 'preset-41': 'Anime pixie with hair clip', 'preset-42': 'Anime blue-haired dreamer',
   'preset-43': 'Anime ribbon twin tails', 'preset-44': 'Anime green-haired hero',
   'preset-45': 'Anime David-inspired shepherd', 'preset-46': 'Anime Joseph-inspired traveler', 'preset-47': 'Anime Moses-inspired elder',
   'preset-48': 'Anime biblical-era fisherman', 'preset-49': 'Anime student', 'preset-50': 'Anime athlete',
@@ -155,6 +176,11 @@ export const AVATAR_LABELS: Record<string, string> = {
   'preset-66': 'Anime short-haired friend', 'preset-67': 'Anime bearded traveler', 'preset-68': 'Anime twin-tailed explorer',
   'preset-69': 'Black man with beard', 'preset-70': 'Black anime man', 'preset-71': 'Black woman with puffs', 'preset-72': 'Black anime woman',
   'preset-73': 'Orange tabby cat', 'preset-74': 'Brown rabbit', 'preset-75': 'Red fox', 'preset-76': 'Lynx', 'preset-77': 'Brown puppy',
+  'preset-78': 'Person with close crop', 'preset-79': 'Person with short curls and glasses', 'preset-80': 'Woman with short crop',
+  'preset-81': 'Woman with pixie cut', 'preset-82': 'Man with short hair and beard', 'preset-83': 'Person with short hair and glasses',
+  'preset-84': 'Person with short natural curls', 'preset-85': 'Anime man with fade', 'preset-86': 'Anime man with buzz cut and beard',
+  'preset-87': 'Anime woman with close crop', 'preset-88': 'Anime woman with pixie cut', 'preset-89': 'Anime man with buzz cut',
+  'preset-90': 'Anime person with pixie cut', 'preset-91': 'Anime man with fade and glasses',
 };
 
 function Preset({ id }: { id: string }): JSX.Element {

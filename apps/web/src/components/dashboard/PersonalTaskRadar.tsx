@@ -35,6 +35,7 @@ export default function PersonalTaskRadar({ agent }: { agent: string }): JSX.Ele
           <button type="button" className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button></p>
         : !summary || !progress ? <p className="text-sm text-cui-muted">Task access unavailable.</p>
         : <>
+          <p className="mb-3 text-xs text-cui-muted">Includes open, unassigned tasks on assigned leads. Assign a task to track its completion here.</p>
           <div className="mb-4 flex items-center gap-3">
             <svg viewBox="0 0 36 36" className="h-11 w-11 shrink-0" role="img" aria-label={`${progress.completedToday} of ${progress.totalToday} tasks completed today`}>
               <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="4" className="text-cui-light" />
