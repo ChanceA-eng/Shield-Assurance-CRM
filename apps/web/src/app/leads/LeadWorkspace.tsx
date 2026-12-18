@@ -2,13 +2,15 @@
 
 import AgentSenderBadge from '../../components/crm/AgentSenderBadge';
 import { useEmailDocument } from '../../hooks/useEmailDocument';
-import IntelligenceDossierPanel from '../../components/crm/IntelligenceDossierPanel';
+import LeadResearchFacts from '../../components/crm/LeadResearchFacts';
+import InfoHint from '../../components/ui/InfoHint';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Landmark, Mail, Phone, Send, Sparkles, X } from 'lucide-react';
 import type { FmcsaCandidate, FmcsaRecord, OshaRecord } from '../../lib/enrichment';
+import { leadHasCommercialContext } from '../../lib/lead-commercial-context';
 import { isActiveLeadStatus, LEAD_STATUS_LABELS, type LeadStatus } from '../../lib/lead-pipeline';
 import { useStaffAccess } from '../../context/StaffWorkspaceContext';
 import OpenLeadAssignment from '../../components/crm/OpenLeadAssignment';
@@ -261,7 +263,7 @@ function EnrichmentSections({ profile }: { profile: Record<string, unknown> }): 
   );
 }
 
-function StructuredProfile({ profile }: { profile: Record<string, unknown> }): JSX.Element | null {
+function StructuredProfile({ profile, commercial }: { profile: Record<string, unknown>; commercial: boolean }): JSX.Element | null {
   const kind = typeof profile.kind === 'string' ? profile.kind : 'generic';
   const extras = (profile.extras ?? {}) as Record<string, unknown>;
 
@@ -349,14 +351,14 @@ function StructuredProfile({ profile }: { profile: Record<string, unknown> }): J
           </ProfileSection>
         ) : null}
 
-        {osha.safety_violations || osha.health_violations ? (
+        {commercial && (osha.safety_violations || osha.health_violations) ? (
           <ProfileSection title="OSHA">
             <Field label="Safety violations" value={osha.safety_violations} />
             <Field label="Health violations" value={osha.health_violations} />
           </ProfileSection>
         ) : null}
 
-        {hasDot ? (
+        {commercial && hasDot ? (
           <ProfileSection title="DOT / Fleet">
             <Field label="Units" value={dot.units} />
             <Field label="Drivers" value={dot.drivers} />
@@ -407,7 +409,7 @@ function StructuredProfile({ profile }: { profile: Record<string, unknown> }): J
           </ProfileSection>
         ) : null}
 
-        <EnrichmentSections profile={profile} />
+        {commercial ? <EnrichmentSections profile={profile} /> : null}
 
         <ExtrasSection extras={extras} />
       </div>
@@ -482,7 +484,7 @@ function StructuredProfile({ profile }: { profile: Record<string, unknown> }): J
 
   return (
     <>
-      <EnrichmentSections profile={profile} />
+      {commercial ? <EnrichmentSections profile={profile} /> : null}
       <ExtrasSection extras={extras} />
     </>
   );
@@ -944,6 +946,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
 
   // Full record (the list omits heavy vendor payloads for speed).
   const [fullPayload, setFullPayload] = useState<Record<string, unknown> | null>(lead.form_payload ?? null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
 
   const loadFullPayload = useCallback(async (): Promise<void> => {
     try {
@@ -952,6 +955,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
       setFullPayload(detail.form_payload ?? null);
       setClientId(detail.account_id ?? null);
       setIntakeIds(detail.intake_event_ids);
+      setProfileLoaded(true);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to load the full lead profile.');
     }
@@ -1306,6 +1310,8 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
     ? Object.entries(fullPayload).filter(([key]) => !['_request', 'profile', 'import', 'repaired_at', 'row', 'merged_from'].includes(key))
     : [];
   const requestContext = fullPayload && isRecord(fullPayload._request) ? fullPayload._request : null;
+  const imported = isRecord(fullPayload?.import) ? fullPayload.import : null;
+  const commercial = profileLoaded && leadHasCommercialContext(lead.line_of_business, fullPayload);
 
   return (
     <Dialog.Root open={isEditing} onOpenChange={setEditing}>
@@ -1506,18 +1512,19 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
                 </p>
               </div>
 
-              {structuredProfile ? <StructuredProfile profile={structuredProfile} /> : null}
-              <IntelligenceDossierPanel key={lead.id} target={{ type: 'lead', id: lead.id }} />
-              {isRecord(fullPayload?.import) ? (
-                <ProfileSection title="Imported evidence">
-                  <Field label="Source file" value={fullPayload.import.file_name} />
-                  <Field label="Captured" value={typeof fullPayload.import.observed_at === 'string' ? prettyDateTime(fullPayload.import.observed_at) : 'Legacy import; capture date unknown'} />
-                  <p className="text-xs text-cui-muted">Vendor-reported information. Capture time is not the source reporting date; verify policy timing and entity matches before outreach.</p>
-                </ProfileSection>
-              ) : null}
+              {structuredProfile ? <StructuredProfile profile={structuredProfile} commercial={commercial} /> : null}
+              <LeadResearchFacts key={`research:${lead.id}`} leadId={lead.id} />
+              {imported ? <div className="flex items-center justify-between gap-3 rounded border border-cui-border/60 bg-cui-light px-3 py-2">
+                <span className="text-sm font-semibold">Imported evidence</span>
+                <InfoHint label="About imported evidence">
+                  <span className="block">Vendor-reported information; verify before relying on it.</span>
+                  {imported?.file_name ? <span className="mt-1 block break-all">Source: {String(imported.file_name)}</span> : null}
+                  {typeof imported?.observed_at === 'string' ? <span className="mt-1 block">Captured: {prettyDateTime(imported.observed_at)}</span> : null}
+                </InfoHint>
+              </div> : null}
 
               {/* Public-records enrichment */}
-              <div className="rounded border border-cui-border/60">
+              {commercial ? <div className="rounded border border-cui-border/60">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cui-border/40 bg-cui-light px-3 py-2">
                   <p className="flex items-center gap-1.5 text-sm font-semibold text-cui-muted">
                     <Landmark className="h-3.5 w-3.5" />
@@ -1572,7 +1579,7 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
                     inspection history. Results are saved to the profile and used by Call Prep and drafting.
                   </p>
                 ) : null}
-              </div>
+              </div> : null}
 
               {websitePayload ? <WebsiteSubmission payload={websitePayload} /> : null}
 
