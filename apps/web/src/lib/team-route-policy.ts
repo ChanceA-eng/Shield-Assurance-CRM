@@ -100,7 +100,7 @@ routes(['/leads'], { GET: permission('leads.view'), POST: external('Website inta
 routes(['/leads/create'], { POST: external('Website intake or authenticated lead creation'), OPTIONS: external('Website intake CORS') });
 routes(['/leads/archive', '/leads/merge'], { POST: permission('leads.delete') });
 routes(['/leads/attention'], { GET: permission('leads.view'), PATCH: permission('leads.edit') });
-routes(['/leads/duplicates', '/leads/stats', '/leads/opportunities', '/leads/planning-estimates', '/leads/[id]'], { GET: permission('leads.view') });
+routes(['/leads/duplicates', '/leads/stats', '/leads/opportunities', '/leads/planning-estimates', '/leads/[id]', '/leads/[id]/research-facts'], { GET: permission('leads.view') });
 routes(['/leads/opportunities/decisions', '/leads/opportunities/shared-decisions', '/leads/opportunities/shared-decisions/batch'], { POST: permission('leads.edit') });
 routes(['/leads/[id]/collaboration'], { GET: handler('records'), POST: handler('records') });
 routes(['/leads/intake'], { GET: permission('leads.view'), POST: permission('leads.edit') });
