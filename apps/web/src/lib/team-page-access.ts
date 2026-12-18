@@ -21,7 +21,7 @@ const pageRules: ReadonlyArray<{ test: (pathname: string) => boolean; permission
     permissions: ['policies.view', 'accounts.view'], scope: 'assigned', mode: 'all' },
   { test: (path) => path === '/tasks' || path.startsWith('/tasks/'), permissions: ['tasks.view'], scope: 'self' },
   { test: (path) => path === '/workday', permissions: ['tasks.view'], scope: 'agency' },
-  { test: (path) => path.startsWith('/scheduler'), permissions: ['calendar.view'], scope: 'self' },
+  { test: (path) => path === '/scheduler', permissions: [] },
   { test: (path) => path.startsWith('/communication/social'), permissions: ['social.view'], scope: 'agency' },
   { test: (path) => path === '/templates', permissions: ['content.view'], scope: 'agency' },
   { test: (path) => path === '/communication', permissions: ['messages.view'], scope: 'assigned' },

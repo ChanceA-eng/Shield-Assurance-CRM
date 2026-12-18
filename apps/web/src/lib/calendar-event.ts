@@ -9,8 +9,9 @@ export function eventDueIso(date: string, time: string | null, allDay: boolean, 
 }
 
 export function validateCalendarChange(body: Record<string, unknown>, timeZone: AgencyTimeZone = DEFAULT_AGENCY_TIME_ZONE): string | null {
-  const allowed = ['id', 'subject', 'title', 'description', 'event_date', 'event_time', 'all_day', 'status', 'related_type', 'related_id', 'client_id', 'expected_updated_at', 'meeting_type', 'duration_minutes', 'location', 'calendar_sync', 'expected_revision'];
+  const allowed = ['id', 'subject', 'title', 'description', 'event_date', 'event_time', 'all_day', 'status', 'related_type', 'related_id', 'client_id', 'expected_updated_at', 'meeting_type', 'duration_minutes', 'location', 'calendar_sync', 'expected_revision', 'change_note'];
   if (Object.keys(body).some((key) => !allowed.includes(key))) return 'Unknown event field.';
+  if (body.change_note !== undefined && (typeof body.change_note !== 'string' || !body.change_note.trim() || body.change_note.trim().length > 2000)) return 'Add a note explaining this appointment change (up to 2,000 characters).';
   for (const field of ['subject', 'title', 'description', 'event_date', 'event_time', 'related_type', 'related_id', 'client_id', 'expected_updated_at']) {
     if (body[field] !== undefined && body[field] !== null && typeof body[field] !== 'string') return `Invalid ${field}.`;
   }

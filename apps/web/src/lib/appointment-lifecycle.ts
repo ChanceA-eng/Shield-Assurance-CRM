@@ -44,6 +44,14 @@ export async function ownedAppointment(db: SupabaseClient, actor: string, id: st
   if (!result.data) throw new WorkspaceError('Appointment not found or owned by another agent.', 404);
   return safeAppointment(result.data);
 }
+export async function sharedAppointment(db: SupabaseClient, actor: string, id: string): Promise<Appointment> {
+  if (!isUuid(id)) throw new WorkspaceError('Choose a valid appointment.', 400);
+  await activeAgencyMember(db, actor);
+  const result = await db.rpc('team_calendar_events', { p_actor: actor }).select('*').eq('id', id).maybeSingle<Appointment>();
+  if (result.error) throw databaseError(result.error);
+  if (!result.data) throw new WorkspaceError('Appointment not found.', 404);
+  return safeAppointment(result.data);
+}
 export async function assertAppointmentTaskAccess(
   db: SupabaseClient, actor: string,
   task: { event_id?: string | null; related_type?: string | null; related_id?: string | null },
@@ -55,9 +63,8 @@ export async function assertAppointmentTaskAccess(
   if (event.status === 'cancelled' && changes.status !== undefined && changes.status !== 'cancelled') {
     throw new WorkspaceError('Cancelled appointments remain in history. Create a new appointment from Calendar.', 409);
   }
-  if ((event.google_event_id || event.calendar_sync || event.meeting_type === 'google_meet' || event.meeting_type === 'zoom' || event.zoom_meeting_id || event.zoom_create_attempted_at)
-    && (changes.due_date !== undefined || changes.status !== undefined)) {
-    throw new WorkspaceError('Change this appointment from Calendar so its meeting and calendar stay synchronized.', 409);
+  if (changes.due_date !== undefined || changes.status !== undefined) {
+    throw new WorkspaceError('Change this appointment from Calendar and add a change note.', 409);
   }
 }
 export function appointmentWindow(row: Pick<Appointment, 'event_date' | 'event_time' | 'all_day' | 'duration_minutes' | 'time_zone'>): { start: string; end: string } {

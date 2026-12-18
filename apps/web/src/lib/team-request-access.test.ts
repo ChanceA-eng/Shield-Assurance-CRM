@@ -235,15 +235,19 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest(assigned, '/api/leads/example', 'GET')).toBe(false);
   });
 
-  it('opens only scoped event handlers to personal calendar permissions', () => {
-    const member = { mode: 'restricted' as const, grants: { 'calendar.view': 'self', 'calendar.edit': 'self' } };
+  it('opens shared appointments to members without granting provider or team administration', () => {
+    const member = { mode: 'restricted' as const, grants: {} };
     expect(canAccessTeamPage(member, '/scheduler')).toBe(true);
     expect(permitsTeamRequest(member, '/api/events', 'GET')).toBe(true);
     expect(permitsTeamRequest(member, '/api/events', 'POST')).toBe(true);
     expect(permitsTeamRequest(member, '/api/events/123/sync', 'POST')).toBe(true);
     expect(permitsTeamRequest(member, '/api/events/123/confirmation', 'POST')).toBe(true);
+    expect(permitsTeamRequest(member, '/api/events/123/history', 'GET')).toBe(true);
+    expect(permitsTeamRequest(member, '/api/calendar/team', 'GET')).toBe(true);
+    expect(permitsTeamRequest(member, '/api/calendar/team', 'PATCH')).toBe(true);
+    expect(permitsTeamRequest(member, '/api/agency', 'GET', 'team=true')).toBe(false);
     expect(permitsTeamRequest(member, '/api/google-calendar/freebusy', 'GET')).toBe(false);
-    expect(permitsTeamRequest({ mode: 'restricted', grants: { 'calendar.view': 'self' } }, '/api/events', 'POST')).toBe(false);
+    expect(permitsTeamRequest({ mode: 'restricted', grants: { 'calendar.view': 'self' } }, '/api/events', 'POST')).toBe(true);
   });
 
   it('opens the dashboard to all members without exposing legacy aggregate APIs', () => {

@@ -93,7 +93,8 @@ it('retains the booked fixed duration and persists reschedule even if its own Gm
   expect(result.notification.status).toBe('failed');
   const save = calls.find((call) => call.url.pathname.endsWith('/save_calendar_event'))?.body;
   expect(save?.p_user).toBe(actor);
-  expect(save?.p_changes).toEqual({ event_date: '2030-01-16', event_time: '11:00', expected_revision: 0 });
+  expect(save?.p_changes).toEqual({ event_date: '2030-01-16', event_time: '11:00', expected_revision: 0,
+    change_note: 'Customer requested rescheduling through their appointment management link.' });
 });
 it('makes repeated customer cancellation a no-op without another send', async () => {
   const first = await manageAppointment(db, event, { action: 'cancel', revision: 0 });

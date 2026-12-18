@@ -76,9 +76,9 @@ it('does not present an account total before the directory has loaded', () => {
 });
 
 it.each([
-  { workspace: 'account' as const, grants: { 'calendar.view': 'agency' }, edit: false, tasks: false, send: false },
-  { workspace: 'account' as const, grants: { 'calendar.view': 'agency', 'calendar.edit': 'agency', 'tasks.view': 'self' }, edit: true, tasks: true, send: false },
-  { workspace: 'account' as const, grants: { 'calendar.view': 'self', 'calendar.edit': 'self' }, edit: true, tasks: false, send: false },
+  { workspace: 'account' as const, grants: {}, edit: true, tasks: false, send: true },
+  { workspace: 'account' as const, grants: { 'calendar.view': 'agency', 'calendar.edit': 'agency', 'tasks.view': 'self' }, edit: true, tasks: true, send: true },
+  { workspace: 'account' as const, grants: { 'calendar.view': 'self', 'calendar.edit': 'self' }, edit: true, tasks: false, send: true },
   { workspace: 'full' as const, grants: {}, edit: true, tasks: true, send: true },
 ])('renders calendar controls according to access', ({ workspace, grants, edit, tasks, send }) => {
   const html = renderToStaticMarkup(
@@ -86,7 +86,7 @@ it.each([
       <NotificationProvider enabled={false}><SchedulerPage /></NotificationProvider>
     </StaffWorkspaceProvider>,
   );
-  expect(html.includes('+ New Event')).toBe(edit);
+  expect(html.includes('New Event')).toBe(edit);
   expect(html.includes('Tasks due today or overdue')).toBe(tasks);
   expect(html.includes('Email contacts about cancellations and reschedules')).toBe(send);
 });

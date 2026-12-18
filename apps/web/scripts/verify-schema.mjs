@@ -191,6 +191,7 @@ const checks = [
   supabase.rpc('preview_automation_job', { p_job: 'custom-workflows' }),
   supabase.from('events').select('id,title,description,event_time,all_day,status,related_type,related_id,task_id,user_id,meeting_type,duration_minutes,location,calendar_sync,revision,time_zone,google_event_id,google_meet_url,sync_status', { head: true }),
   supabase.from('google_calendar_connections').select('user_id,email,status', { head: true }),
+  supabase.from('calendar_member_preferences').select('user_id,color', { head: true }),
   supabase.from('zoom_connections').select('user_id,email,status', { head: true }),
   supabase.from('zoom_credentials').select('user_id,refresh_secret,access_secret,access_expires_at,refresh_lock,refresh_lease_until', { head: true }),
   supabase.from('zoom_oauth_states').select('state_hash,user_id,browser_hash,expires_at', { head: true }),
@@ -199,6 +200,15 @@ const checks = [
   supabase.rpc('get_actionable_leads_count'),
   supabase.rpc('get_actionable_clients_count'),
 ];
+
+for (const [name, args] of [
+  ['calendar_team', { p_actor: '00000000-0000-0000-0000-000000000000' }],
+  ['set_calendar_color', { p_actor: '00000000-0000-0000-0000-000000000000', p_color: '#087ca1' }],
+  ['calendar_change_history', { p_actor: '00000000-0000-0000-0000-000000000000', p_event: '00000000-0000-0000-0000-000000000000' }],
+]) {
+  const result = await supabase.rpc(name, args);
+  if (result.error?.code !== '42501') throw new Error(`Shared calendar contract failed (${name}). Apply 20261218210000_shared_agency_calendar.sql before release: ${result.error?.message ?? 'Unauthorized actor accepted.'}`);
+}
 
 for (const [name, args] of [
   ['get_business_research', { p_actor: '00000000-0000-0000-0000-000000000000', p_business: '00000000-0000-0000-0000-000000000000' }],
