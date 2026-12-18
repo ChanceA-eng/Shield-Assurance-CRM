@@ -46,6 +46,20 @@ icons and buttons floating beside each other. Signature output has an explicit
 `max-width` support for its desktop size. These changes apply to newly rendered
 previews and newly sent mail, not previously delivered messages.
 
+## Lead Profile findings
+
+No database migration is required. Lead Overview retains its original side panel,
+tabs and existing workflows, without the Business intelligence workspace.
+Saved, sourced research facts are displayed in profile-style panels; sources
+and imported evidence are available through `!` controls. Opening a lead reads
+retained results without starting or refreshing research.
+
+The synthetic review harness is `apps/web/browser-tests/lead-profile-harness.html`,
+served by `lead-profile-vite.config.mjs` on `127.0.0.1:4187`. It uses sample data,
+rejects writes and external research, and retains the original profile dimensions.
+Run `corepack pnpm exec playwright test lead-profile.pw.ts --workers=1` from
+`apps/web`, with `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4187`, while it is running.
+
 ## Calendar availability
 
 Apply `20261219010000_calendar_unavailability.sql` individually before release.
