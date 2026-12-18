@@ -27,6 +27,7 @@ for (const [table, columns] of [
 }
 
 const checks = [
+  supabase.from('lead_documents').select('id,lead_id,storage_path,file_size,uploaded_by', { head: true }),
   supabase.from('agency_members').select('team_name,role_title,direct_grants,setup_state,access_version,is_test_account').limit(0),
   supabase.rpc('team_profile_manager', { p_actor: null }),
   supabase.from('team_profile_presets').select('id').limit(0),

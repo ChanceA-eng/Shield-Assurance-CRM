@@ -66,35 +66,36 @@ export function putToSignedUrl(url: string, file: Blob, fileName: string, conten
   });
 }
 
-const pendingConfirmations = new WeakMap<File, { clientId: string; ticket: UploadTicketResponse }>();
+const pendingConfirmations = new WeakMap<File, { base: string; ticket: UploadTicketResponse }>();
 
-export async function uploadAccountDocument(
-  clientId: string,
+async function uploadRecordDocument<T extends { id: string }>(
+  base: string,
   file: File,
   options: { notes?: string; onProgress?: (fraction: number) => void; reviewedFields?: ReviewedIntakeFields } = {},
-): Promise<ClientResult<{ document: AccountDocumentView }>> {
-  const base = `/api/clients/${encodeURIComponent(clientId)}/files`;
+  lead = false,
+): Promise<ClientResult<{ document: T }>> {
   try {
     const pending = pendingConfirmations.get(file);
-    let ticket = pending?.clientId === clientId ? pending.ticket : undefined;
+    let ticket = pending?.base === base ? pending.ticket : undefined;
     if (!ticket) {
-      const ticketResponse = await fetch(`${base}/upload`, {
+      const ticketResponse = await fetch(lead ? base : `${base}/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file_name: file.name, content_type: file.type, file_size: file.size }),
+        body: JSON.stringify({ ...(lead ? { action: 'start' } : {}), file_name: file.name, content_type: file.type, file_size: file.size }),
       });
       if (!ticketResponse.ok) return { ok: false, message: await errorMessage(ticketResponse, 'Upload could not start') };
       ticket = (await ticketResponse.json()) as UploadTicketResponse;
 
       const put = await putToSignedUrl(ticket.upload.signed_url, file, ticket.file.file_name, ticket.upload.content_type, options.onProgress);
       if (!put.ok) return put;
-      pendingConfirmations.set(file, { clientId, ticket });
+      pendingConfirmations.set(file, { base, ticket });
     }
 
-    const completeResponse = await fetch(`${base}/upload/complete`, {
+    const completeResponse = await fetch(lead ? base : `${base}/upload/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        ...(lead ? { action: 'complete' } : {}),
         storage_path: ticket.upload.storage_path,
         confirmation: ticket.upload.confirmation,
         file_name: ticket.file.file_name,
@@ -108,13 +109,24 @@ export async function uploadAccountDocument(
       if (completeResponse.status === 409 || completeResponse.status === 403) pendingConfirmations.delete(file);
       return { ok: false, message: await errorMessage(completeResponse, 'The upload could not be confirmed') };
     }
-    const document = (await completeResponse.json()) as AccountDocumentView;
+    const document = (await completeResponse.json()) as T;
     pendingConfirmations.delete(file);
     return { ok: true, document };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? `Upload failed: ${error.message}` : 'Upload failed.' };
   }
 }
+
+export const uploadAccountDocument = (
+  clientId: string, file: File, options: { notes?: string; onProgress?: (fraction: number) => void; reviewedFields?: ReviewedIntakeFields } = {},
+): Promise<ClientResult<{ document: AccountDocumentView }>> =>
+  uploadRecordDocument<AccountDocumentView>(`/api/clients/${encodeURIComponent(clientId)}/files`, file, options);
+
+export interface LeadDocumentView {
+  id: string; file_name: string; file_size: number; uploaded_at: string; download_url: string;
+}
+export const uploadLeadDocument = (leadId: string, file: File): Promise<ClientResult<{ document: LeadDocumentView }>> =>
+  uploadRecordDocument<LeadDocumentView>(`/api/leads/${encodeURIComponent(leadId)}/documents`, file, {}, true);
 
 export async function saveReviewedIntakeDocuments(
   clientId: string, documents: LocalIntakeDocument[], fields: ReviewedIntakeFields, uploaded: Map<string, string>,

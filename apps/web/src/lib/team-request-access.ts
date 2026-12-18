@@ -251,6 +251,10 @@ function assignedRouteIsScoped(access: RequestAccess, pathname: string, method: 
       && ['/api/leads/opportunities/decisions', '/api/leads/opportunities/shared-decisions',
         '/api/leads/opportunities/shared-decisions/batch'].includes(pathname))
     || (pathname === '/api/search' && method === 'GET')
+    || (/^\/api\/leads\/[^/]+\/documents$/.test(pathname)
+      && access.mode === 'restricted' && access.grants[permission] === 'assigned'
+      && (permission === 'documents.view' && method === 'GET' || permission === 'documents.edit' && method === 'POST'
+        || permission === 'documents.delete' && method === 'DELETE'))
     || (/^\/api\/leads\/[^/]+\/tags$/.test(pathname)
       && (permission === 'leads.view' && method === 'GET' || permission === 'leads.edit' && ['POST', 'DELETE'].includes(method)))
     || (permission === 'messages.view' && method === 'GET'

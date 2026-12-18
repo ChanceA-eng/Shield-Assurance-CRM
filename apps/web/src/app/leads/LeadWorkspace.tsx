@@ -14,6 +14,7 @@ import { useStaffAccess } from '../../context/StaffWorkspaceContext';
 import OpenLeadAssignment from '../../components/crm/OpenLeadAssignment';
 import RecordAssetsPanel from '../../components/crm/RecordAssetsPanel';
 import QuoteOptionsPanel from '../../components/crm/QuoteOptionsPanel';
+import LeadDocuments from '../../components/crm/LeadDocuments';
 import RecordWorkPanel from '../../components/crm/RecordWorkPanel';
 import LeadAccountLink from '../../components/crm/LeadAccountLink';
 import { INTAKE_QUEUE_CHANGED } from '../../components/layout/NewLeadBanner';
@@ -1395,7 +1396,11 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
 
         {/* Body */}
         <div className={tab === 'conversation' ? 'flex min-h-0 flex-1 flex-col' : 'shrink-0 flex-1 p-4'}>
-          <div hidden={tab !== 'quotes'}>{visitedTabs.has('quotes') ? <QuoteOptionsPanel key={lead.id} target={{ type: 'lead', id: lead.id }} refreshToken={clientId} contact={lead} accountId={clientId} /> : null}</div>
+          <div hidden={tab !== 'quotes'}>{visitedTabs.has('quotes') ? <div className="space-y-4">
+            <QuoteOptionsPanel key={lead.id} target={{ type: 'lead', id: lead.id }} refreshToken={clientId} contact={lead} accountId={clientId}
+              intakeReview={agentIntake?.sections.find((section) => section.title.startsWith('Review before quoting'))} />
+            <LeadDocuments key={lead.id} leadId={lead.id} />
+          </div> : null}</div>
           {tab === 'overview' ? (
             <div className="space-y-4">
               <div className="grid gap-2 text-sm md:grid-cols-2">

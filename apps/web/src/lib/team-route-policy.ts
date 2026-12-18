@@ -105,6 +105,7 @@ routes(['/leads/opportunities/decisions', '/leads/opportunities/shared-decisions
 routes(['/leads/[id]/collaboration'], { GET: handler('records'), POST: handler('records') });
 routes(['/leads/intake'], { GET: permission('leads.view'), POST: permission('leads.edit') });
 routes(['/leads/intake/address'], { POST: permission('leads.edit') });
+routes(['/leads/[id]/documents'], { GET: permission('documents.view'), POST: permission('documents.edit'), DELETE: permission('documents.delete') });
 routes(['/leads/upload'], { POST: permission('leads.import', false) });
 routes(['/leads/[id]/conversation'], { GET: permission('messages.view') });
 routes(['/leads/[id]/draft-outreach'], { POST: permission('messages.send') });

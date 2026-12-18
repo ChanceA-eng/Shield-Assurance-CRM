@@ -413,6 +413,7 @@ export class WorkspaceData {
       return { status: 201, json: asset };
     }
     if (url.pathname === '/api/record-activity') return { json: [] };
+    if (/^\/api\/leads\/[^/]+\/documents$/.test(url.pathname) && method === 'GET') return { json: [] };
     if (url.pathname === '/api/quote-options' && method === 'GET') return { json: [] };
     if (/^\/api\/clients\/[^/]+\/quote-intake$/.test(url.pathname) && method === 'GET') {
       return { json: url.searchParams.get('health') === '1' ? { available: true } : [] };

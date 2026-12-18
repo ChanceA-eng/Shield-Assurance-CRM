@@ -10,6 +10,7 @@ import {
 } from './agent-lead-intake';
 import { validateAsset } from './workspace-validation';
 import { EMPTY_APPLICANT } from './applicant-details';
+import { emptyPersonalQuoteDetails, personalQuoteMissing } from './personal-quote-intake';
 
 const contact = {
   first_name: ' Maria ', last_name: 'Lopez', phone: '(602) 555-0142', email: 'Maria@Example.com',
@@ -56,6 +57,47 @@ function valid(value: unknown): AgentIntake {
 }
 
 describe('validateAgentIntake', () => {
+  it.each(['street', 'city', 'state', 'zip'])('requires %s for new manual intakes without requiring quote details', (key) => {
+    expect(validateAgentIntake({ ...personal, contact: { ...contact, [key]: '' } })).toMatch(/required/);
+    expect(validateAgentIntake({ ...commercial, contact: { ...commercial.contact, [key]: '' } })).toMatch(/required/);
+  });
+  it('preserves optional quote details in answers, summaries and relevant assets', () => {
+    const quote_details = { ...emptyPersonalQuoteDetails(), household_reviewed: 'Yes',
+      household: [{ name: 'Other Applicant', dob: '1990-01-01', role: 'Co-applicant', driver_status: 'Not licensed' }],
+      claims_status: 'Yes', claims: [{ date: '2025-01-01', description: 'Unpaid wind claim', amount: '0', status: 'Closed - unpaid' }],
+      insurance: { mailing_address: '456 Mailing Road', lapse: 'No', um_uim: '100/300', comprehensive: '$500' },
+      permissions: { sms: 'Yes', mvr: 'No', evidence: 'Signed form QA-1' } };
+    const intake = valid({ ...personal, quote_details,
+      vehicles: [{ ...personal.vehicles[0], quote_details: { annual_mileage: '12000', garaging_address: '789 Garage Road', lienholder: 'Example Lender' } }],
+      properties: [{ ...personal.properties[0], quote_details: { roof_year: '2020', square_feet: '1800', trampoline: 'No', mortgagee: 'Example Mortgage' } }],
+    });
+    const prepared = prepareLead(intake, 'QA');
+    expect(prepared.lead.form_payload.agent_intake.answers).toMatchObject({ quote_details });
+    expect(prepared.assets.find((asset) => asset.asset_type === 'vehicle')?.details).toMatchObject({ address: '789 Garage Road', notes: expect.stringContaining('Annual mileage: 12000') });
+    expect(prepared.assets.find((asset) => asset.asset_type === 'property')?.details.notes).toContain('Roof replacement year: 2020');
+    expect(prepared.lead.form_payload.agent_intake.sections).toContainEqual(expect.objectContaining({ title: 'Agent-recorded permission evidence' }));
+    for (const asset of prepared.assets) expect(validateAsset({ ...asset, source: 'client_reported' })).not.toBeTypeOf('string');
+    expect(prepared.lead).not.toHaveProperty('sms_consent');
+  });
+  it('rejects invalid quote facts and affirmative permission claims without evidence', () => {
+    expect(validateAgentIntake({ ...personal, quote_details: { permissions: { sms: 'Yes' } } })).toMatch(/evidence/);
+    expect(validateAgentIntake({ ...personal, quote_details: { claims_status: 'No', claims: [{ description: 'Wind' }] } })).toMatch(/history answer/);
+    expect(validateAgentIntake({ ...personal, quote_details: { claims: [{ date: '2025-02-30' }] } })).toMatch(/valid/);
+    expect(validateAgentIntake({ ...personal, quote_details: { household: Array.from({ length: 31 }, () => ({})) } })).toMatch(/30/);
+    expect(validateAgentIntake({ ...personal, vehicles: [{ ...personal.vehicles[0], quote_details: { annual_mileage: '-1' } }] })).toMatch(/non-negative/);
+    expect(validateAgentIntake({ ...personal, properties: [{ ...personal.properties[0], quote_details: { roof_year: '2999' } }] })).toMatch(/future/);
+  });
+  it('treats unknown and explicit No differently and identifies incomplete affirmative histories', () => {
+    const intake = valid({ ...personal, quote_details: emptyPersonalQuoteDetails() });
+    if (intake.kind !== 'personal') throw new Error('Expected personal intake.');
+    expect(personalQuoteMissing(intake)).toContain('Claims history (last 5 years)');
+    intake.quote_details = { ...emptyPersonalQuoteDetails(), claims_status: 'No', violations_status: 'Yes' };
+    const missing = personalQuoteMissing(intake);
+    expect(missing).not.toContain('Claims history (last 5 years)');
+    expect(missing).toContain('Accident / violation details');
+    expect(missing).toContain('Vehicle 1: annual mileage');
+    expect(missing).toContain('Driver 1: license number');
+  });
   it('formats partial, pasted and invalid-length phone numbers without losing digits', () => {
     expect(formatIntakePhone('520')).toBe('(520');
     expect(formatIntakePhone('5205550199')).toBe('(520) 555-0199');

@@ -11,6 +11,7 @@ import type { IntakeField } from '../../lib/policy-document-intake';
 import Link from 'next/link';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import * as Dialog from '@radix-ui/react-dialog';
+import type { IntakeSection } from '../../lib/agent-lead-intake';
 
 const empty = () => ({ carrier: '', line_of_business: '', premium: '', effective_date: '', expiration_date: '',
   limits: '', deductibles: '', notes: '', status: 'draft' });
@@ -78,7 +79,8 @@ function QuoteHistory({ endpoint, quote }: { endpoint: string; quote: QuoteOptio
   </div>;
 }
 
-export default function QuoteOptionsPanel({ target, refreshToken, accountId }: {
+export default function QuoteOptionsPanel({ target, refreshToken, accountId, intakeReview }: {
+  intakeReview?: IntakeSection;
   target: RecordTarget; refreshToken?: string | null; accountId: string | null;
   contact: { full_name: string | null; email?: string | null; phone?: string | null; address?: string | null; line_of_business?: string | null };
 }): JSX.Element {
@@ -165,6 +167,11 @@ export default function QuoteOptionsPanel({ target, refreshToken, accountId }: {
     saveId.current = null; sourceFile.current = null; setOpen(true); setDialog('form'); setError('');
   };
   return <section aria-label="Quote options" className="space-y-3">
+    {intakeReview ? <details className="rounded border border-cui-border p-3">
+      <summary className="cursor-pointer text-xs font-semibold text-cui-primary">Review intake before quoting</summary>
+      <p className="mt-2 text-xs text-cui-muted">At intake capture. Confirm any later updates and carrier-specific requirements.</p>
+      <ul className="mt-2 list-inside list-disc text-xs">{intakeReview.fields.map((field) => <li key={field.label}>{field.label}: {field.value}</li>)}</ul>
+    </details> : null}
     <div className="flex items-center justify-between gap-3">
       <h3 className="font-semibold text-cui-text">Quotes</h3>
       <button type="button" disabled={loading} onClick={() => setDialog('choose')}

@@ -5,8 +5,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 interface Address { street: string; city: string; state: string; zip: string }
 interface Suggestion { id: string; label: string }
 
-export default function IntakeAddressField({ label, value, onChange, onSelect }: {
-  label: string; value: string; onChange: (value: string) => void; onSelect: (address: Address) => void;
+export default function IntakeAddressField({ label, value, onChange, onSelect, required }: {
+  label: string; value: string; onChange: (value: string) => void; onSelect: (address: Address) => void; required?: boolean;
 }): JSX.Element {
   const id = useId();
   const token = useRef<string>('');
@@ -53,10 +53,10 @@ export default function IntakeAddressField({ label, value, onChange, onSelect }:
     }
   }
   return <div className="relative sm:col-span-2">
-    <label htmlFor={id} className="block text-xs font-semibold text-cui-muted">{label}</label>
+    <label htmlFor={id} className="block text-xs font-semibold text-cui-muted">{label}{required ? ' *' : ''}</label>
     <input id={id} role="combobox" aria-autocomplete="list" aria-expanded={open && suggestions.length > 0}
       aria-controls={`${id}-list`} aria-activedescendant={open && suggestions[active] ? `${id}-${active}` : undefined}
-      autoComplete="off" className="crm-input mt-1" value={value}
+      autoComplete="off" className="crm-input mt-1" value={value} required={required}
       onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
       onChange={(event) => { sequence.current += 1; setQuery(event.target.value); onChange(event.target.value); setOpen(true); }}
       onKeyDown={(event) => {

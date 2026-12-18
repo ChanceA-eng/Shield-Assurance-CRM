@@ -9,7 +9,30 @@ Finder. Suggestions are not stored; the agent selects the address for the
 intake and may enter or correct it manually. A lookup failure never prevents
 manual entry. Lead follow-ups default to the agency's existing automation;
 an explicitly selected timing creates one linked task instead, subject to
-task-edit access. No migration is required.
+task-edit access.
+
+Apply `20261218110000_lead_documents.sql` individually in a transaction before
+deploying the quote-ready intake update. New manual intakes require street,
+city, state and ZIP; historical leads are unchanged. Personal quote details
+remain optional and are saved as structured intake answers, readable sections
+and relevant asset notes. The review checklist is an intake-time snapshot,
+not carrier eligibility or an ACORD/rater certification. Confirm later changes
+and carrier requirements before quoting.
+
+Permission evidence is agent-attested, captured with the intake author/time,
+and requires an evidence reference for affirmative answers. It does not change
+marketing consent, bypass opt-outs, order reports, or establish legal sufficiency.
+Unknown answers remain distinct from No.
+
+Declarations pages attach privately after the lead/account is saved. Lead-only
+documents use the existing private `account-documents` bucket under `leads/`
+and the service-only `lead_documents` table. Read/edit/delete permissions and
+lead assignment are checked for every request. Signed upload confirmation binds
+the actor, path, size, name and type; repeated confirmation is idempotent.
+Failed attachments retain the saved record and offer upload-only retry.
+Lead documents remain available in the lead's Quotes tab after account linkage;
+they are not automatically copied, extracted or published to Rashi. Remove
+documents before purging a lead (the foreign key deliberately restricts deletion).
 
 ## Conversation and signature layout
 

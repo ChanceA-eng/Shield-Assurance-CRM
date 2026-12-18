@@ -13,7 +13,7 @@ ownerTest('real manual intake, linked account, vehicle and quote survive reload 
   const quoteId = randomUUID();
   try {
     const intake = { kind: 'personal', source: 'referral',
-      contact: { first_name: 'Disposable', last_name: 'Intake QA', phone: '(520) 555-0199', email, preferred_contact: '', street: '', city: '', state: 'AZ', zip: '' },
+      contact: { first_name: 'Disposable', last_name: 'Intake QA', phone: '(520) 555-0199', email, preferred_contact: '', street: '123 Example St', city: 'Tucson', state: 'AZ', zip: '85701' },
       dob: '', marital_status: '', occupation: '', prior_limits: '', umbrella_limit: '', coverages: ['auto'],
       current: { carrier: '', expiration: '', premium: '' }, drivers: [],
       vehicles: [{ year: '2024', make: 'HONDA', model: 'Civic', vin: '', use: '', ownership: '', vehicle_type: '' }], properties: [], notes: 'Disposable persistence verification.',

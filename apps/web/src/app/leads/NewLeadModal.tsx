@@ -11,6 +11,10 @@ import ApplicantDetailsFields from '../../components/crm/ApplicantDetailsFields'
 import DriverIntakeFields from '../../components/crm/DriverIntakeFields';
 import IntakeAddressField from '../../components/crm/IntakeAddressField';
 import ResearchSearchSelect from '../../components/crm/ResearchSearchSelect';
+import PersonalQuoteFields, { QuoteDetailFields } from '../../components/crm/PersonalQuoteFields';
+import FileDropZone from '../../components/ui/FileDropZone';
+import { emptyPersonalQuoteDetails, personalQuoteMissing, PROPERTY_QUOTE_FIELDS, VEHICLE_QUOTE_FIELDS } from '../../lib/personal-quote-intake';
+import { uploadAccountDocument, uploadLeadDocument } from '../../lib/account-document-client';
 import { EMPTY_APPLICANT, EMPTY_DRIVER, type ApplicantDetails } from '../../lib/applicant-details';
 import { preventImplicitIntakeSubmit } from '../../lib/intake-keyboard';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
@@ -18,7 +22,7 @@ import {
   CARRIERS, COMMERCIAL_COVERAGES, COMMERCIAL_VEHICLE_TYPES, CONSTRUCTION_TYPES, CONTACT_METHODS, CONTACT_TITLES,
   ENTITY_TYPES, INDUSTRY_GROUPS, LEAD_SOURCES, OWNERSHIP, PERSONAL_COVERAGES, PRIOR_LIMITS, PROPERTY_USES, ROOF_TYPES,
   UMBRELLA_LIMITS, US_STATES, VEHICLE_USES, formatIntakePhone, phoneDigits,
-  type DriverInput, type ExistingRecord, type IntakeKind, type PropertyInput, type VehicleInput,
+  type AgentIntake, type DriverInput, type ExistingRecord, type IntakeKind, type PropertyInput, type VehicleInput,
 } from '../../lib/agent-lead-intake';
 
 interface NewLeadModalProps {
@@ -119,6 +123,10 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [properties, setProperties] = useState<PropertyInput[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
+  const [quoteDetails, setQuoteDetails] = useState(emptyPersonalQuoteDetails);
+  const [showDocument, setShowDocument] = useState(false);
+  const [declarationFile, setDeclarationFile] = useState<File | null>(null);
+  const [savedRecord, setSavedRecord] = useState<{ id: string; target: 'lead' | 'account'; warning?: string } | null>(null);
   const [followUpDays, setFollowUpDays] = useState('');
   const [showScript, setShowScript] = useState(false);
   const [matches, setMatches] = useState<ExistingRecord[]>([]);
@@ -234,15 +242,17 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
     setter((prev) => prev.map((row, position) => (position === index ? { ...row, ...patch } : row)));
   }
 
-  const payload = useMemo(() => {
-    const enteredVehicles = vehicles.filter((vehicle) => Object.values(vehicle).some((value) => value.trim()));
+  const payload = useMemo<AgentIntake>(() => {
+    const enteredVehicles = vehicles.filter((vehicle) => Object.values(vehicle).some((value) =>
+      typeof value === 'string' ? Boolean(value.trim()) : Object.values(value ?? {}).some((answer) => typeof answer === 'string' && answer.trim())));
     const base = { kind, source, contact, coverages, current, vehicles: enteredVehicles, notes, additional_details: details };
     return kind === 'personal'
-      ? { ...base, ...personal, dob: details.dob, marital_status: details.marital_status, occupation: details.occupation, drivers, properties }
-      : { ...base, business, industry_answers: Object.fromEntries(Object.entries(answers).filter(([, value]) => value)) };
-  }, [answers, business, contact, coverages, current, details, drivers, kind, notes, personal, properties, source, vehicles]);
+      ? { ...base, kind: 'personal', ...personal, dob: details.dob, marital_status: details.marital_status, occupation: details.occupation, drivers, properties, quote_details: quoteDetails }
+      : { ...base, kind: 'commercial', business, industry_answers: Object.fromEntries(Object.entries(answers).filter(([, value]) => value)) };
+  }, [answers, business, contact, coverages, current, details, drivers, kind, notes, personal, properties, quoteDetails, source, vehicles]);
+  const missingQuoteDetails = payload.kind === 'personal' ? personalQuoteMissing(payload) : [];
   const initialPayload = useRef(JSON.stringify({ payload, followUpDays }));
-  const { markSaved, confirmDiscard } = useUnsavedChanges(JSON.stringify({ payload, followUpDays }) !== initialPayload.current);
+  const { markSaved, confirmDiscard } = useUnsavedChanges(Boolean(declarationFile) || JSON.stringify({ payload, followUpDays }) !== initialPayload.current);
 
   async function submit(allowDuplicate: boolean, target: 'lead' | 'account' = destination): Promise<void> {
     if (isSaving) return;
@@ -250,27 +260,36 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
     setIsSaving(true);
     setError(null);
     try {
-      const res = await fetch('/api/leads/intake', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intake: payload, allow_duplicate: allowDuplicate, destination: target, follow_up_days: followUpDays ? Number(followUpDays) : null }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string; warning?: string; matches?: ExistingRecord[] };
-      if (res.status === 409 && body.matches) {
-        setMatches(body.matches);
-        setDuplicateBlocked(true);
-        formScroll.current?.scrollTo({ top: 0 });
-        return;
+      let saved = savedRecord;
+      if (!saved) {
+        const res = await fetch('/api/leads/intake', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ intake: payload, allow_duplicate: allowDuplicate, destination: target, follow_up_days: followUpDays ? Number(followUpDays) : null }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string; warning?: string; matches?: ExistingRecord[] };
+        if (res.status === 409 && body.matches) {
+          setMatches(body.matches);
+          setDuplicateBlocked(true);
+          formScroll.current?.scrollTo({ top: 0 });
+          return;
+        }
+        if (!res.ok || !body.id) {
+          setError(body.message ?? `The ${target} could not be created.`);
+          return;
+        }
+        saved = { id: body.id, target, warning: body.warning };
+        setSavedRecord(saved);
       }
-      if (!res.ok || !body.id) {
-        setError(body.message ?? `The ${target} could not be created.`);
-        return;
+      if (declarationFile) {
+        const uploaded = saved.target === 'lead' ? await uploadLeadDocument(saved.id, declarationFile) : await uploadAccountDocument(saved.id, declarationFile);
+        if (!uploaded.ok) { setError(`The ${saved.target} is saved. The document was not attached: ${uploaded.message} Retry the upload; do not create another record.`); return; }
       }
       markSaved();
-      if (target === 'account' && onAccountCreated) onAccountCreated(body.id);
-      else onCreated(body.id, body.warning);
-    } catch {
-      setError(`The ${target} could not be created. Check your connection and try again.`);
+      if (saved.target === 'account' && onAccountCreated) onAccountCreated(saved.id);
+      else onCreated(saved.id, saved.warning);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : `The ${target} could not be saved. Check your connection and try again.`);
     } finally {
       setIsSaving(false);
     }
@@ -291,7 +310,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded border border-cui-border p-0.5" role="tablist" aria-label="Line of business">
               {(['personal', 'commercial'] as const).map((value) => (
-                <button key={value} type="button" role="tab" aria-selected={kind === value} onClick={() => chooseKind(value)}
+                <button key={value} type="button" role="tab" disabled={isSaving || Boolean(savedRecord)} aria-selected={kind === value} onClick={() => chooseKind(value)}
                   className={`rounded px-3 py-1.5 text-sm font-semibold ${kind === value ? 'bg-cui-primary text-white' : 'text-cui-muted hover:text-cui-text'}`}>
                   {value === 'personal' ? 'Personal lines' : 'Commercial lines'}
                 </button>
@@ -313,6 +332,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
             </aside>
           ) : null}
           <div ref={formScroll} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+          <fieldset disabled={isSaving || Boolean(savedRecord)} className="min-w-0 space-y-4">
             {lookupError ? <p role="alert" className="text-sm text-cui-danger">{lookupError}</p> : null}
             {matches.length ? (
               <div className={`rounded border px-3 py-2 text-sm ${duplicateBlocked ? 'border-cui-danger/50 bg-rose-50' : 'border-amber-300 bg-amber-50'}`} role="status">
@@ -393,17 +413,15 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               <TextField label="Email" type="email" value={contact.email} onChange={(value) => setContactField('email', value)} />
               <SelectField label="Preferred contact" value={contact.preferred_contact} onChange={(value) => setContactField('preferred_contact', value)} options={CONTACT_METHODS} />
               <SelectField label="Lead source" value={source} onChange={setSource} options={LEAD_SOURCES} required />
-              <details className="sm:col-span-2"><summary className="cursor-pointer text-xs font-semibold text-cui-primary">Address (optional)</summary>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
                   <IntakeAddressField label={kind === 'commercial' ? 'Business street address' : 'Home street address'} value={contact.street}
-                    onChange={(value) => setContactField('street', value)} onSelect={(address) => setContact((prev) => ({ ...prev, ...address }))} />
-                  <TextField label="City" value={contact.city} onChange={(value) => setContactField('city', value)} />
+                    required onChange={(value) => setContactField('street', value)} onSelect={(address) => setContact((prev) => ({ ...prev, ...address }))} />
+                  <TextField label="City" value={contact.city} onChange={(value) => setContactField('city', value)} required />
                   <div className="grid grid-cols-2 gap-3">
-                    <SelectField label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={US_STATES} />
-                    <TextField label="ZIP" value={contact.zip} onChange={(value) => setContactField('zip', value.replace(/[^\d-]/g, '').slice(0, 10))} />
+                    <SelectField label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={US_STATES} required />
+                    <TextField label="ZIP" value={contact.zip} onChange={(value) => setContactField('zip', value.replace(/[^\d-]/g, '').slice(0, 10))} required />
                   </div>
                 </div>
-              </details>
             </Section>
 
             <details className="rounded border border-cui-border/70">
@@ -411,7 +429,18 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               <div className="p-3"><ApplicantDetailsFields value={details} onChange={setDetails} disabled={isSaving} personal={kind === 'personal'} searchable /></div>
             </details>
 
-            <Section title="Coverage & current insurance">
+            <Section title="Coverage & current insurance" action={<button type="button" className="text-xs font-semibold text-cui-primary"
+              onClick={() => setShowDocument((open) => !open)}>{showDocument ? 'Hide document' : 'Attach dec page'}</button>}>
+              {showDocument ? <div className="sm:col-span-2">
+                <FileDropZone label="Declarations page" accept=".pdf,.png,.jpg,.jpeg,.webp" resetAfterSelection selectedNames={declarationFile ? [declarationFile.name] : []}
+                  hint="Private attachment; uploads when you save. PDF or image, up to 25 MB."
+                  onFiles={(files) => {
+                    const file = files[0];
+                    if (file && (file.size === 0 || file.size > 25 * 1024 * 1024)) { setError('Choose a non-empty document up to 25 MB.'); return; }
+                    setDeclarationFile(file ?? null); setError(null);
+                  }} />
+                {declarationFile ? <button type="button" className="mt-2 text-xs text-cui-danger" onClick={() => setDeclarationFile(null)}>Remove selected document</button> : null}
+              </div> : null}
               <p className="text-xs font-semibold text-cui-text sm:col-span-2">Coverage</p>
               <CoveragePicker options={kind === 'personal' ? PERSONAL_COVERAGES : COMMERCIAL_COVERAGES} selected={coverages} onToggle={toggleCoverage} />
               <SelectField label="Current carrier" value={current.carrier} onChange={(value) => setCurrent((prev) => ({ ...prev, carrier: value }))} options={CARRIERS} />
@@ -456,7 +485,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               <Section title={`Vehicles (${vehicles.length})`} action={
                 <button type="button" onClick={() => setVehicles((prev) => [...prev, { ...EMPTY_VEHICLE }])} className="text-xs font-semibold text-cui-primary hover:underline">+ Add vehicle</button>
               }>
-                <p className="text-xs text-cui-muted sm:col-span-2">Garaged at the {kind === 'commercial' ? 'business' : 'home'} address unless you change it on the asset later. Leave VIN empty if unknown.</p>
+                <p className="text-xs text-cui-muted sm:col-span-2">Leave VIN empty if unknown. Garaging defaults to the contact address.</p>
                 {vehicles.map((vehicle, index) => (
                   <div key={index} className="grid gap-2 rounded border border-cui-border/50 p-2 sm:col-span-2 sm:grid-cols-4">
                     <VehicleDetailsFields value={vehicle} disabled={isSaving} onChange={(details) => updateRow(setVehicles, index, {
@@ -468,6 +497,13 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                       <SelectField label="Use" value={vehicle.use} onChange={(value) => updateRow(setVehicles, index, { use: value })} options={VEHICLE_USES} />
                     )}
                     <SelectField label="Ownership" value={vehicle.ownership} onChange={(value) => updateRow(setVehicles, index, { ownership: value })} options={OWNERSHIP} />
+                    <details className="sm:col-span-4">
+                      <summary className="cursor-pointer text-xs font-semibold text-cui-primary">Mileage, garaging & lienholder (optional)</summary>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <QuoteDetailFields fields={VEHICLE_QUOTE_FIELDS} value={vehicle.quote_details ?? {}} prefix={`Vehicle ${index + 1} `}
+                        onChange={(quote_details) => updateRow(setVehicles, index, { quote_details })} />
+                      </div>
+                    </details>
                     <div className="flex items-end">
                       <RemoveButton label={`Remove vehicle ${index + 1}`} onClick={() => setVehicles((prev) => prev.filter((_, position) => position !== index))} />
                     </div>
@@ -497,11 +533,25 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                     <SelectField label="Construction" value={property.construction} onChange={(value) => updateRow(setProperties, index, { construction: value })} options={CONSTRUCTION_TYPES} />
                     <SelectField label="Pool" value={property.has_pool} onChange={(value) => updateRow(setProperties, index, { has_pool: value })} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
                     <TextField label="Dog breed (if any)" value={property.dog_breed} onChange={(value) => updateRow(setProperties, index, { dog_breed: value })} />
+                    <details className="sm:col-span-4">
+                      <summary className="cursor-pointer text-xs font-semibold text-cui-primary">Updates, hazards & mortgagee (optional)</summary>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <QuoteDetailFields fields={PROPERTY_QUOTE_FIELDS} value={property.quote_details ?? {}} prefix={`Property ${index + 1} `}
+                        onChange={(quote_details) => updateRow(setProperties, index, { quote_details })} />
+                      </div>
+                    </details>
                   </div>
                 ))}
               </Section>
             ) : null}
 
+            {kind === 'personal' ? <PersonalQuoteFields value={quoteDetails} onChange={setQuoteDetails} auto={coverages.includes('auto')}
+              property={coverages.some((coverage) => PROPERTY_COVERAGES.has(coverage))} /> : null}
+            {kind === 'personal' ? <details className="rounded border border-cui-border p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-cui-primary">Review before quoting ({missingQuoteDetails.length} items)</summary>
+              <p className="mt-2 text-xs text-cui-muted">Not required to save a lead. Confirm carrier-specific requirements and authorizations before submitting a quote.</p>
+              <ul className="mt-2 list-inside list-disc text-xs text-cui-text">{missingQuoteDetails.map((item) => <li key={item}>{item}</li>)}</ul>
+            </details> : null}
             <Section title="Call notes">
               <label className={`${labelCls} sm:col-span-2`}>
                 Saved as a call note on the selected lead or account
@@ -510,20 +560,21 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               <SelectField label="Follow-up" value={followUpDays} onChange={setFollowUpDays} placeholder="Agency default (leads only)"
                 options={[{ value: '0', label: 'No intake task' }, { value: '1', label: 'In 1 day' }, { value: '2', label: 'In 2 days' }, { value: '7', label: 'In 1 week' }]} />
             </Section>
+          </fieldset>
           </div>
           </div>
           {error ? <p className="border-t border-rose-200 bg-rose-50 px-5 py-2 text-sm text-rose-700" role="alert">{error}</p> : null}
             <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-cui-border bg-white px-5 py-3">
-              <button type="button" disabled={isSaving} onClick={() => { if (confirmDiscard()) onClose(); }} className="crm-button">Cancel</button>
-              {onAccountCreated ? <button type="button" disabled={isSaving}
+              <button type="button" disabled={isSaving} onClick={() => { if (confirmDiscard()) onClose(); }} className="crm-button">{savedRecord ? 'Close (record saved)' : 'Cancel'}</button>
+              {onAccountCreated ? <button type="button" disabled={isSaving || Boolean(savedRecord && savedRecord.target !== 'account')}
                 onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void submit(false, 'account'); }}
                 className="rounded border border-cui-primary px-4 py-2 text-sm font-semibold text-cui-primary disabled:opacity-60">
-                {isSaving && destination === 'account' ? 'Saving account...' : 'Save as Account'}
+                {isSaving && destination === 'account' ? 'Saving account...' : savedRecord?.target === 'account' ? 'Retry document upload' : 'Save as Account'}
               </button> : null}
-              <button type="button" disabled={isSaving}
+              <button type="button" disabled={isSaving || Boolean(savedRecord && savedRecord.target !== 'lead')}
                 onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void submit(false, 'lead'); }}
                 className="rounded bg-cui-primary px-4 py-2 text-sm font-semibold text-white hover:bg-cui-primary/90 disabled:opacity-60">
-                {isSaving && destination === 'lead' ? 'Saving lead...' : 'Save as Lead'}
+                {isSaving && destination === 'lead' ? 'Saving lead...' : savedRecord?.target === 'lead' ? 'Retry document upload' : 'Save as Lead'}
               </button>
             </div>
         </form>

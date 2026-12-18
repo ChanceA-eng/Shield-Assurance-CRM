@@ -540,6 +540,9 @@ ownerTest('new lead intake warns about existing records, prefills drivers, and o
   await dialog.getByLabel('First name *', { exact: true }).fill('Maria');
   await dialog.getByLabel('Last name *', { exact: true }).fill('Lopez');
   await dialog.getByLabel('Phone *', { exact: true }).fill('(602) 555-0142');
+  await dialog.getByRole('combobox', { name: 'Home street address' }).fill('123 Example St');
+  await dialog.getByLabel('City *', { exact: true }).fill('Tucson');
+  await dialog.getByLabel('ZIP *', { exact: true }).fill('85701');
   await dialog.getByLabel('Email', { exact: true }).fill(data.lead.email);
   await expect(dialog.getByText('Possible existing record', { exact: false })).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Open', exact: true })).toHaveAttribute('href', `/leads?lead=${leadId}`);
@@ -567,6 +570,9 @@ ownerTest('VIN Enter only decodes, unfinished intake survives, and explicit lead
   await dialog.getByLabel('First name *', { exact: true }).fill('Safe');
   await dialog.getByLabel('Last name *', { exact: true }).fill('Intake');
   await dialog.getByLabel('Phone *', { exact: true }).fill('5205550199');
+  await dialog.getByRole('combobox', { name: 'Home street address' }).fill('123 Example St');
+  await dialog.getByLabel('City *', { exact: true }).fill('Tucson');
+  await dialog.getByLabel('ZIP *', { exact: true }).fill('85701');
   await dialog.getByRole('button', { name: 'Auto', exact: true }).click();
   await dialog.getByLabel('VIN', { exact: true }).fill('1HGCM82633A004352');
   await dialog.getByLabel('VIN', { exact: true }).press('Enter');
@@ -624,6 +630,9 @@ ownerTest('explicit account destination retains manual occupation and opens the 
   await dialog.getByLabel('First name *', { exact: true }).fill('Account');
   await dialog.getByLabel('Last name *', { exact: true }).fill('Intake');
   await dialog.getByLabel('Phone *', { exact: true }).fill('5205550198');
+  await dialog.getByRole('combobox', { name: 'Home street address' }).fill('123 Example St');
+  await dialog.getByLabel('City *', { exact: true }).fill('Tucson');
+  await dialog.getByLabel('ZIP *', { exact: true }).fill('85701');
   await dialog.getByRole('button', { name: 'Life', exact: true }).click();
   await dialog.getByText('Additional applicant information (optional)', { exact: true }).click();
   await dialog.getByRole('combobox', { name: 'Industry', exact: true }).fill('Other');

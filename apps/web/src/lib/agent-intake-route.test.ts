@@ -13,7 +13,7 @@ vi.mock('./intake-task', () => ({ scheduleIntakeTask: vi.fn() }));
 vi.mock('./automation', () => ({ processLeadStatusChanged: vi.fn() }));
 const id = '10000000-0000-4000-8000-000000000001';
 const intake = { kind: 'personal', source: 'referral',
-  contact: { first_name: 'QA', last_name: 'Intake', phone: '(520) 555-0100', email: 'qa@example.invalid', preferred_contact: '', street: '', city: '', state: 'AZ', zip: '' },
+  contact: { first_name: 'QA', last_name: 'Intake', phone: '(520) 555-0100', email: 'qa@example.invalid', preferred_contact: '', street: '123 Example St', city: 'Tucson', state: 'AZ', zip: '85701' },
   dob: '', marital_status: '', occupation: '', prior_limits: '', umbrella_limit: '', coverages: ['auto'],
   current: { carrier: '', expiration: '', premium: '' }, drivers: [],
   vehicles: [{ year: '2024', make: 'Honda', model: 'Civic', vin: '', use: '', ownership: '', vehicle_type: '' }], properties: [], notes: 'QA requested a vehicle quote.',

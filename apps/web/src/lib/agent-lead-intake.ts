@@ -2,6 +2,8 @@ import type { AssetDetails, AssetKind } from '@crm/shared';
 import { isRecord } from './workspace-validation';
 import { applicantSections, driverFields, validateApplicantDetails, validateDriverAddress, validateLicenseDetails, type ApplicantDetails, type IntakeDriver } from './applicant-details';
 import { WorkspaceError } from './record-scope';
+import { personalQuoteMissing, personalQuoteSections, PROPERTY_QUOTE_FIELDS, quoteAnswerFields, validatePersonalQuoteDetails,
+  validateQuoteAnswers, VEHICLE_QUOTE_FIELDS, type PersonalQuoteDetails, type QuoteAnswers } from './personal-quote-intake';
 
 export type IntakeKind = 'personal' | 'commercial';
 
@@ -265,8 +267,8 @@ export const INDUSTRY_GROUPS: Record<string, IndustryGroup> = {
 };
 
 export interface DriverInput extends IntakeDriver {}
-export interface VehicleInput { year: string; make: string; model: string; vin: string; use: string; ownership: string; vehicle_type: string }
-export interface PropertyInput { address: string; use: string; year_built: string; roof: string; construction: string; has_pool: string; dog_breed: string }
+export interface VehicleInput { year: string; make: string; model: string; vin: string; use: string; ownership: string; vehicle_type: string; quote_details?: QuoteAnswers }
+export interface PropertyInput { address: string; use: string; year_built: string; roof: string; construction: string; has_pool: string; dog_breed: string; quote_details?: QuoteAnswers }
 
 export interface ContactInput {
   first_name: string;
@@ -302,6 +304,7 @@ export interface PersonalIntake {
   properties: PropertyInput[];
   notes: string;
   additional_details?: ApplicantDetails;
+  quote_details?: PersonalQuoteDetails;
 }
 
 export interface CommercialIntake {
@@ -442,7 +445,7 @@ function contact(value: unknown): ContactInput {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new IntakeError('Enter a valid email address.');
   const phone = str(record, 'phone', 'Phone', { required: true, max: 40 });
   if (phoneDigits(phone).length !== 10) throw new IntakeError('Enter a 10-digit phone number.');
-  const zip = str(record, 'zip', 'ZIP code', { max: 10 });
+  const zip = str(record, 'zip', 'ZIP code', { required: true, max: 10 });
   if (zip && !/^\d{5}(-\d{4})?$/.test(zip)) throw new IntakeError('Enter a valid ZIP code.');
   return {
     first_name: str(record, 'first_name', 'First name', { required: true, max: 100 }),
@@ -450,9 +453,9 @@ function contact(value: unknown): ContactInput {
     phone,
     email,
     preferred_contact: oneOf(str(record, 'preferred_contact', 'Preferred contact'), CONTACT_METHODS.map((option) => option.value), 'Preferred contact'),
-    street: str(record, 'street', 'Street address', { max: 200 }),
-    city: str(record, 'city', 'City', { max: 100 }),
-    state: oneOf(str(record, 'state', 'State').toUpperCase(), US_STATES, 'State'),
+    street: str(record, 'street', 'Street address', { required: true, max: 200 }),
+    city: str(record, 'city', 'City', { required: true, max: 100 }),
+    state: oneOf(str(record, 'state', 'State', { required: true }).toUpperCase(), US_STATES, 'State'),
     zip,
   };
 }
@@ -485,6 +488,7 @@ function vehicles(value: unknown, commercial: boolean): VehicleInput[] {
       use: oneOf(str(record, 'use', `${label} use`), VEHICLE_USES, `${label} use`),
       ownership: oneOf(str(record, 'ownership', `${label} ownership`), OWNERSHIP, `${label} ownership`),
       vehicle_type: oneOf(str(record, 'vehicle_type', `${label} type`), commercial ? COMMERCIAL_VEHICLE_TYPES : [], `${label} type`),
+      ...(record.quote_details === undefined ? {} : { quote_details: validateQuoteAnswers(record.quote_details, VEHICLE_QUOTE_FIELDS) }),
     };
     if (!vehicle.year && !vehicle.make && !vehicle.model && !vehicle.vin) throw new IntakeError(`${label}: enter a year, make, model, or VIN, or remove it.`);
     return vehicle;
@@ -526,6 +530,7 @@ function validatePersonal(record: Record<string, unknown>, source: string): Pers
       construction: oneOf(str(property, 'construction', `${label} construction`), CONSTRUCTION_TYPES, `${label} construction`),
       has_pool: oneOf(str(property, 'has_pool', `${label} pool`), ['yes', 'no'], `${label} pool`),
       dog_breed: str(property, 'dog_breed', `${label} dog breed`, { max: 100 }),
+      ...(property.quote_details === undefined ? {} : { quote_details: validateQuoteAnswers(property.quote_details, PROPERTY_QUOTE_FIELDS) }),
     };
     return value;
   });
@@ -545,6 +550,7 @@ function validatePersonal(record: Record<string, unknown>, source: string): Pers
     properties,
     notes: str(record, 'notes', 'Call notes', { max: MAX_NOTES }),
     additional_details: additionalDetails,
+    ...(record.quote_details === undefined ? {} : { quote_details: validatePersonalQuoteDetails(record.quote_details) }),
   };
 }
 
@@ -647,7 +653,8 @@ function vehicleTitle(vehicle: VehicleInput, index: number): string {
 function vehicleSections(list: VehicleInput[]): IntakeSection[] {
   return list.map((vehicle, index) => ({
     title: `Vehicle ${index + 1}: ${vehicleTitle(vehicle, index)}`,
-    fields: fields([['Type', vehicle.vehicle_type], ['VIN', vehicle.vin], ['Use', vehicle.use], ['Ownership', vehicle.ownership]]),
+    fields: [...fields([['Type', vehicle.vehicle_type], ['VIN', vehicle.vin], ['Use', vehicle.use], ['Ownership', vehicle.ownership]]),
+      ...quoteAnswerFields(vehicle.quote_details, VEHICLE_QUOTE_FIELDS)],
   }));
 }
 
@@ -686,11 +693,16 @@ export function intakeSections(intake: AgentIntake): IntakeSection[] {
     sections.push(...vehicleSections(intake.vehicles));
     intake.properties.forEach((property, index) => sections.push({
       title: `Property ${index + 1}: ${property.address}`,
-      fields: fields([
+      fields: [...fields([
         ['Use', property.use], ['Year built', property.year_built], ['Roof', property.roof], ['Construction', property.construction],
         ['Pool', yesNo(property.has_pool)], ['Dog breed', property.dog_breed],
-      ]),
+      ]), ...quoteAnswerFields(property.quote_details, PROPERTY_QUOTE_FIELDS)],
     }));
+    if (intake.quote_details) sections.push(...personalQuoteSections(intake.quote_details));
+    const missing = personalQuoteMissing(intake);
+    sections.push({ title: 'Review before quoting (not carrier approval)', fields: missing.length
+      ? missing.map((label) => ({ label, value: 'Not recorded / needs review' }))
+      : [{ label: 'Intake checklist', value: 'Captured. Confirm carrier-specific requirements and authorizations.' }] });
   } else {
     const group = INDUSTRY_GROUPS[intake.business.industry_group];
     sections.push({
@@ -751,7 +763,8 @@ export function prepareLead(intake: AgentIntake, actor: string, now = new Date()
     asset_type: 'vehicle',
     details: Object.fromEntries(Object.entries({
       year: vehicle.year, make: vehicle.make, model: vehicle.model, vin: vehicle.vin, use: vehicle.use,
-      ownership: vehicle.ownership, vehicle_type: vehicle.vehicle_type, address: address ?? '',
+      ownership: vehicle.ownership, vehicle_type: vehicle.vehicle_type, address: vehicle.quote_details?.garaging_address || address || '',
+      notes: quoteAnswerFields(vehicle.quote_details, VEHICLE_QUOTE_FIELDS).map((field) => `${field.label}: ${field.value}`).join('\n'),
     }).filter(([, value]) => value)) as AssetDetails,
   }));
   let business: string | null = null;
@@ -763,7 +776,8 @@ export function prepareLead(intake: AgentIntake, actor: string, now = new Date()
   if (intake.kind === 'personal') {
     assets.push(...prepareDriverAssets(intake.drivers));
     for (const property of intake.properties) {
-      const notes = [property.year_built && `Year built: ${property.year_built}`, property.has_pool && `Pool: ${yesNo(property.has_pool)}`, property.dog_breed && `Dog breed: ${property.dog_breed}`]
+      const notes = [property.year_built && `Year built: ${property.year_built}`, property.has_pool && `Pool: ${yesNo(property.has_pool)}`, property.dog_breed && `Dog breed: ${property.dog_breed}`,
+        ...quoteAnswerFields(property.quote_details, PROPERTY_QUOTE_FIELDS).map((field) => `${field.label}: ${field.value}`)]
         .filter(Boolean).join('\n');
       assets.push({
         title: property.address,

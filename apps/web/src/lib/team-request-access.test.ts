@@ -6,6 +6,16 @@ import { activeNavigationHref, navigationCategories } from '../config/navigation
 import { readStaffTeamAccess } from './staff-workspace';
 
 describe('restricted team request authorization', () => {
+  it('admits only the corresponding document operation for record-scoped lead documents', () => {
+    const route = '/api/leads/11111111-1111-4111-8111-111111111111/documents';
+    const viewer = { mode: 'restricted' as const, grants: { 'documents.view': 'assigned' } };
+    const editor = { mode: 'restricted' as const, grants: { 'documents.edit': 'assigned' } };
+    expect(permitsTeamRequest(viewer, route, 'GET')).toBe(true);
+    expect(permitsTeamRequest(viewer, route, 'POST')).toBe(false);
+    expect(permitsTeamRequest(editor, route, 'POST')).toBe(true);
+    expect(permitsTeamRequest(editor, route, 'DELETE')).toBe(false);
+    expect(permitsTeamRequest({ mode: 'restricted', grants: { 'documents.view': 'self' } }, route, 'GET')).toBe(false);
+  });
   it('scopes lead collaboration and check-in task handlers to their grants', () => {
     const collaborator = { mode: 'restricted' as const, grants: { 'leads.view': 'assigned', 'leads.open_assign': 'agency' } };
     const viewer = { mode: 'restricted' as const, grants: { 'leads.view': 'assigned' } };
