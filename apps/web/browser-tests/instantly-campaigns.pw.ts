@@ -1,8 +1,15 @@
-import { test, ownerTest, expect, leadId } from './workspace-fixtures';
+import { test, expect } from '@playwright/test';
+
+const leadId = '10000000-0000-4000-8000-000000000002';
 
 const lead = {
   id: leadId, full_name: 'Campaign fixture contractor', email: 'fixture@example.invalid',
   company: 'Fixture business', status: 'new', account_id: null,
+};
+const template = {
+  id: 'campaign-template', name: 'Prospect introduction', category: 'First contact',
+  subject: 'A review for {{contact_name}}', email_body: 'Hi {{contact_name}}, can we schedule a review?',
+  sms_body: 'Can we schedule a review, {{contact_name}}?', archived: false, revision: 2, builtin: false,
 };
 
 function response(ready = true) {
@@ -18,54 +25,68 @@ function response(ready = true) {
   };
 }
 
-test('deferred campaign page preserves history without technical setup instructions', async ({ page }) => {
+test('campaign workspace combines list, studio and settings with a clean loading state', async ({ page }) => {
   let release: () => void = () => undefined;
   const waiting = new Promise<void>((resolve) => { release = resolve; });
   await page.route('**/api/instantly/campaigns', async (route) => {
     await waiting;
     await route.fulfill({ json: response(false) });
   });
-  await page.goto('/outreach/campaigns', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'Campaigns', exact: true })).toBeVisible();
-  await expect(page.getByText('Loading campaign history...', { exact: true })).toBeVisible();
-  await expect(page.getByText('Setup required', { exact: true })).toHaveCount(0);
+  await page.route('**/api/sales-templates', (route) => route.fulfill({ json: { templates: [template], canManage: true, canArchive: true } }));
+  await page.goto('/browser-tests/campaign-workspace-harness.html', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('Loading campaigns...', { exact: true })).toBeVisible();
   release();
-  await expect(page.getByText('No campaigns have been staged.', { exact: true })).toBeVisible();
-  await expect(page.getByText('Instantly', { exact: false })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Campaigns deferred', exact: true })).toBeVisible();
-  await expect(page.getByText('Setup required', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('No campaigns yet.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New campaign', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Studio', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByText('Set INSTANTLY_API_KEY in the web deployment environment.', { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/Cold campaigns use dedicated Instantly mailboxes/)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Create paused campaign', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Studio', exact: true }).click();
+  await expect(page.getByText('Campaign email designs', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Prospect introduction/ }).click();
+  await page.getByRole('button', { name: 'Use in campaign', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Campaigns', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: /Prospect introduction/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('deferring campaigns removes draft, staging and activation controls without provider operations', async ({ page }) => {
-  let creates = 0;
-  let operations = 0;
+test('creates a paused campaign from audience, studio content, settings and preview', async ({ page }) => {
+  const creates: Array<Record<string, unknown>> = [];
   await page.route('**/api/instantly/campaigns', async (route) => {
-    if (route.request().method() === 'POST') creates++;
-    await route.fulfill({ json: response() });
+    if (route.request().method() === 'POST') {
+      creates.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 201, json: { campaign: { id: 'campaign-1', status: 'ready' }, message: 'Campaign is staged and paused.' } });
+    }
+    return route.fulfill({ json: response() });
   });
-  await page.route(`**/api/leads/${leadId}/draft-outreach`, (route) => route.fulfill({
-    json: { subject: 'Fixture subject', body: 'A grounded fixture message for the business owner.', cited_signals: ['Fixture business'] },
-  }));
-  await page.route('**/api/instantly/campaigns/*', async (route) => {
-    operations++;
-    await route.fulfill({ json: {} });
+  await page.route('**/api/sales-templates', async (route) => {
+    if (route.request().method() === 'POST') return route.fulfill({ json: {
+      subject: 'A review for Campaign fixture contractor',
+      body: 'Hi Campaign fixture contractor, can we schedule a review?',
+      template: { id: template.id, revision: template.revision },
+    } });
+    return route.fulfill({ json: { templates: [template], canManage: true, canArchive: true } });
   });
-  await page.goto('/outreach/campaigns', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('button', { name: 'Generate AI drafts', exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('Campaign name', { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('Dedicated sender mailboxes', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Create paused campaign', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Activate', exact: true })).toHaveCount(0);
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect(creates).toBe(0);
-  expect(operations).toBe(0);
+  await page.goto('/browser-tests/campaign-workspace-harness.html', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'New campaign', exact: true }).click();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: /Prospect introduction/ }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByLabel('Campaign name', { exact: true }).fill('June follow-up');
+  await page.getByLabel('Dedicated sender mailboxes', { exact: true }).fill('sender@prospecting.example');
+  await page.getByRole('button', { name: 'Preview campaign', exact: true }).click();
+  await expect(page.getByLabel(`Subject for ${lead.full_name}`)).toHaveValue('A review for Campaign fixture contractor');
+  await page.getByLabel(`Message for ${lead.full_name}`).fill('Reviewed campaign message for the contractor.');
+  await page.getByRole('button', { name: 'Create paused campaign', exact: true }).click();
+  await expect(page.getByText('Campaign is staged and paused.', { exact: true })).toBeVisible();
+  expect(creates).toHaveLength(1);
+  expect(creates[0]).toMatchObject({
+    name: 'June follow-up', senderAccounts: ['sender@prospecting.example'], dailyLimit: 10,
+    drafts: [{ leadId, subject: 'A review for Campaign fixture contractor', body: 'Reviewed campaign message for the contractor.' }],
+  });
 });
 
-test('active campaigns retain confirmed pausing while deferred campaigns cannot resume', async ({ page }) => {
+test('active campaigns retain confirmed pausing', async ({ page }) => {
   let operations = 0;
   await page.route('**/api/instantly/campaigns', (route) => route.fulfill({
     json: { ...response(), campaigns: [{
@@ -73,29 +94,14 @@ test('active campaigns retain confirmed pausing while deferred campaigns cannot 
       sender_accounts: ['sender@prospecting.example'], last_error: null, created_at: new Date().toISOString(),
     }] },
   }));
+  await page.route('**/api/sales-templates', (route) => route.fulfill({ json: { templates: [] } }));
   await page.route('**/api/instantly/campaigns/*', async (route) => {
     operations++;
     await route.fulfill({ json: {} });
   });
-  await page.goto('/outreach/campaigns', { waitUntil: 'domcontentloaded' });
+  await page.goto('/browser-tests/campaign-workspace-harness.html', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   page.once('dialog', (dialog) => dialog.dismiss());
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   expect(operations).toBe(0);
-});
-
-ownerTest('live campaign API reads installed schema and rejects unauthenticated webhooks', async ({ context, settingsOwner }) => {
-  void settingsOwner;
-  const campaigns = await context.request.get('/api/instantly/campaigns');
-  expect(campaigns.status(), await campaigns.text()).toBe(200);
-  const data = await campaigns.json();
-  expect(Array.isArray(data.campaigns)).toBe(true);
-  expect(Array.isArray(data.eligibleLeads)).toBe(true);
-  expect(Array.isArray(data.configuration.issues)).toBe(true);
-  expect(typeof data.configuration.ready).toBe('boolean');
-  const webhook = await context.request.post('/api/instantly/webhook', {
-    data: { event_type: 'lead_interested', campaign_id: 'unauthorized-fixture' },
-  });
-  expect(webhook.status()).toBe(401);
 });

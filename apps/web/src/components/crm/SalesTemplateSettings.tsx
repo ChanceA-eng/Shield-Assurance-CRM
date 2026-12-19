@@ -11,7 +11,9 @@ import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 
 const control = 'crm-input mt-1';
 type TagTarget = 'subject' | 'email_body' | 'sms_body';
-export default function SalesTemplateSettings({ showChooser = false }: { showChooser?: boolean }): JSX.Element {
+export default function SalesTemplateSettings({ showChooser = false, onUse }: {
+  showChooser?: boolean; onUse?: (template: SalesTemplate) => void;
+}): JSX.Element {
   const [rows, setRows] = useState<SalesTemplate[]>([]);
   const [selected, setSelected] = useState<SalesTemplate | null>(null);
   const [canManage, setCanManage] = useState(false), [busy, setBusy] = useState(false);
@@ -39,19 +41,19 @@ export default function SalesTemplateSettings({ showChooser = false }: { showCho
     setSelected(template); setBaseline(JSON.stringify(template)); setError(''); setNotice('');
     setChannel('email'); setSending(false); setTagTarget('email_body'); selections.current = {};
   };
-  const save = async (): Promise<boolean> => {
-    if (!selected || busy || uploading || !canManage) return false;
+  const save = async (): Promise<SalesTemplate | null> => {
+    if (!selected || busy || uploading || !canManage) return null;
     const errors = salesTemplateErrors(selected);
-    if (errors.length) { setError(errors.join(' ')); return false; }
+    if (errors.length) { setError(errors.join(' ')); return null; }
     setBusy(true); setError(''); setNotice('');
     try {
       const saved = await workspaceFetch<SalesTemplate>('/api/sales-templates', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(selected) });
       setSelected(saved); setBaseline(JSON.stringify(saved)); await load(); setNotice(`Saved in CRM - version ${saved.revision}.`);
-      return true;
+      return saved;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Template could not be saved.');
-      return false;
+      return null;
     } finally { setBusy(false); }
   };
   const rememberSelection = (target: TagTarget, element: HTMLInputElement | HTMLTextAreaElement): void => {
@@ -85,7 +87,7 @@ export default function SalesTemplateSettings({ showChooser = false }: { showCho
     <button type="button" className="crm-tab px-2" aria-pressed={channel === 'email'} onClick={() => { setChannel('email'); setTagTarget('email_body'); }}>Email</button>
     <button type="button" className="crm-tab px-2" aria-pressed={channel === 'sms'} onClick={() => { setChannel('sms'); setTagTarget('sms_body'); }}>Text</button>
   </div>;
-  return <Card><CardHeader>Template library</CardHeader><CardBody>
+  return <Card><CardHeader>{onUse ? 'Campaign email designs' : 'Template library'}</CardHeader><CardBody>
     <div className="space-y-3">
       {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
       {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}
@@ -142,7 +144,9 @@ export default function SalesTemplateSettings({ showChooser = false }: { showCho
               event.currentTarget.closest('details')?.removeAttribute('open');
             }}>Duplicate</button></div></details> : null}
             {channel === 'email' && !sending ? <button type="button" className="crm-button" disabled={busy || uploading}
-              onClick={() => { void (dirty ? save() : Promise.resolve(true)).then((ok) => { if (ok) setSending(true); }); }}>Send</button> : null}
+              onClick={() => { void (dirty ? save() : Promise.resolve(selected)).then((ok) => { if (ok) setSending(true); }); }}>Send</button> : null}
+            {onUse && !sending ? <button type="button" className="crm-button" disabled={busy || uploading}
+              onClick={() => { void (dirty ? save() : Promise.resolve(selected)).then((saved) => { if (saved) onUse(saved); }); }}>Use in campaign</button> : null}
             {canManage && !sending ? <button type="submit" form="sales-template-editor" aria-label="Save template" disabled={busy || uploading} className="crm-button crm-button-primary">{busy ? 'Saving...' : 'Save'}</button> : null}
             <button type="button" className="crm-button" disabled={busy || uploading || sendBusy} onClick={() => choose(null)} aria-label="Close template editor" title="Close template editor"><X size={16} /></button>
           </div>

@@ -1,6 +1,5 @@
-import SectionLayout from '../../components/crm/SectionLayout';
-import ContentStudio from '../../components/crm/ContentStudio';
+import { redirect } from 'next/navigation';
 
 export default function TemplatesPage(): JSX.Element {
-  return <SectionLayout title="Content Studio"><ContentStudio /></SectionLayout>;
+  redirect('/outreach/campaigns?tab=studio');
 }

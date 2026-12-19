@@ -8,7 +8,7 @@ import AgencyOutreachSettings from './AgencyOutreachSettings';
 import ContentStudio from './ContentStudio';
 import PolicyCheckinSettings from './PolicyCheckinSettings';
 
-const sections = [['rules', 'Rules'], ['sequences', 'Sequences'], ['templates', 'Content Studio'], ['sender', 'Agency & Signature']] as const;
+const sections = [['rules', 'Rules'], ['sequences', 'Campaign defaults'], ['templates', 'Campaign Studio'], ['sender', 'Agency & Signature']] as const;
 export type AutomationSection = typeof sections[number][0];
 
 export default function AutomationWorkspace({ section: requestedSection, active = true }: { section: AutomationSection; active?: boolean }): JSX.Element {
