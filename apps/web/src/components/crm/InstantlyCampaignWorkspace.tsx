@@ -1,8 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Eye, LayoutTemplate, Mail, Pause, Plus, RefreshCw, Settings, Users } from 'lucide-react';
+import { ArrowLeft, Eye, LayoutTemplate, Mail, Pause, Plus, Settings, Users } from 'lucide-react';
 import type { SalesTemplate } from '@crm/shared';
 import SectionLayout from './SectionLayout';
 import ContentStudio from './ContentStudio';
@@ -11,6 +10,7 @@ import EmailDesignPreview from './EmailDesignPreview';
 import InfoHint from '../ui/InfoHint';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { workspaceFetch } from '../../lib/workspace-fetch';
+import OutreachDeliveryWorkspace from './OutreachDeliveryWorkspace';
 
 interface Campaign {
   id: string;
@@ -47,7 +47,7 @@ interface CampaignDraft {
   citedSignals: string[];
 }
 
-type WorkspaceTab = 'campaigns' | 'studio' | 'settings';
+type WorkspaceTab = 'campaigns' | 'studio' | 'delivery' | 'settings';
 type BuilderStep = 'audience' | 'content' | 'settings' | 'preview';
 
 const builderSteps: Array<{ id: BuilderStep; label: string; icon: typeof Users }> = [
@@ -117,7 +117,7 @@ export default function InstantlyCampaignWorkspace(): JSX.Element {
   useEffect(() => {
     void refresh();
     const requested = new URLSearchParams(window.location.search).get('tab');
-    if (requested === 'studio' || requested === 'settings') setTab(requested);
+    if (requested === 'studio' || requested === 'delivery' || requested === 'settings') setTab(requested);
   }, [refresh]);
 
   const leads = useMemo(() => (data?.eligibleLeads ?? []).filter((lead) =>
@@ -255,7 +255,7 @@ export default function InstantlyCampaignWorkspace(): JSX.Element {
         <div className="crm-tabs" role="tablist" aria-label="Campaign workspace">
           <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'campaigns'} onClick={() => setTab('campaigns')}>Campaigns</button>
           <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'studio'} onClick={() => setTab('studio')}>Studio</button>
-          <Link className="crm-tab" href="/outreach">Delivery</Link>
+          <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'delivery'} onClick={() => setTab('delivery')}>Delivery</button>
           <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>Settings</button>
         </div>
         {tab === 'campaigns' && !creating ? <button type="button" className="crm-button-primary" onClick={openBuilder} disabled={loading}>
@@ -267,12 +267,10 @@ export default function InstantlyCampaignWorkspace(): JSX.Element {
       {notice ? <p role="status" className="rounded border border-cui-success/40 bg-cui-success/10 p-3 text-sm text-cui-text">{notice}</p> : null}
 
       {tab === 'studio' ? <ContentStudio showChooser onUse={useTemplate} /> : null}
+      {tab === 'delivery' ? <OutreachDeliveryWorkspace /> : null}
       {tab === 'settings' ? <AgencyOutreachSettings section="sending" /> : null}
       {tab === 'campaigns' && !creating ? <>
         <Card>
-          <CardHeader actions={<button type="button" className="crm-button" onClick={() => void refresh()} disabled={loading || busy}>
-            <RefreshCw size={15} aria-hidden="true" /> Refresh
-          </button>}>Campaigns</CardHeader>
           <CardBody className="p-0">
             {loading ? <p role="status" className="p-5 text-sm text-cui-muted">Loading campaigns...</p> : null}
             {!loading && !data?.campaigns.length ? <p className="p-5 text-sm text-cui-muted">No campaigns yet.</p> : null}

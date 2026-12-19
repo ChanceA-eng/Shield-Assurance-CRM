@@ -33,12 +33,22 @@ test('campaign workspace combines list, studio and settings with a clean loading
     await route.fulfill({ json: response(false) });
   });
   await page.route('**/api/sales-templates', (route) => route.fulfill({ json: { templates: [template], canManage: true, canArchive: true } }));
+  await page.route('**/api/outreach?**', (route) => route.fulfill({ json: {
+    settings: { approval_mode: true, daily_send_cap: 10, send_window_start: 8, send_window_end: 17,
+      opt_out_footer: '', sender_profile: {} },
+    agent_outreach_enabled: false, sent_today: 0, pending: [], enrollments: [], recent: [], opt_outs: 0,
+  } }));
   await page.goto('/browser-tests/campaign-workspace-harness.html', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('Loading campaigns...', { exact: true })).toBeVisible();
   release();
   await expect(page.getByText('No campaigns yet.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New campaign', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Campaigns', exact: true, level: 2 })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Studio', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Delivery', exact: true }).click();
+  await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/campaign-workspace-harness\.html$/);
+  await page.getByRole('tab', { name: 'Campaigns', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByText('Set INSTANTLY_API_KEY in the web deployment environment.', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Studio', exact: true }).click();
