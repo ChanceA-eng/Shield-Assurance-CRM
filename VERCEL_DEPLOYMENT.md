@@ -721,7 +721,9 @@ is inferred.
 My Account groups signature and email banner under Email branding. Banner images,
 alt text, destination links and colors are personal, optional and stored
 separately from signature layouts. Agent banners fill missing banner fields in
-ordinary emails and invitations; an explicit template banner takes precedence.
+ordinary emails, invitations and templates automatically; a saved personal
+banner takes precedence. Removing the personal banner restores the original
+template or system banner.
 Lead profiles expose assignment inside Edit and keep Intake requests in Assets.
 
 Prospects use `/secure-intake/<token>`, without the CRM shell, analytics or AI

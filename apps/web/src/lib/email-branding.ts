@@ -16,9 +16,9 @@ export function applyEmailBranding(design: EmailDesign | undefined, brand: Email
   if (!design) return brand;
   return {
     ...design,
-    brand_name: design.brand_name || brand.brand_name,
-    image_url: design.image_url || brand.image_url,
-    image_alt: design.image_alt || brand.image_alt,
-    ...(design.image_link_url || brand.image_link_url ? { image_link_url: design.image_link_url || brand.image_link_url } : {}),
+    brand_name: brand.brand_name || design.brand_name,
+    image_url: brand.image_url,
+    image_alt: brand.image_alt,
+    image_link_url: brand.image_link_url,
   };
 }

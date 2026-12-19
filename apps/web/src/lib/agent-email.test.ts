@@ -98,20 +98,24 @@ it('does not append the sender signature when the template contains an inserted 
   const html = Buffer.from(sent.raw, 'base64url').toString().split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
   expect(Buffer.from(html, 'base64').toString()).toContain('Edited signature');
 });
-it('uses the agent email banner when a message has no explicit template design', async () => {
+it('uses the agent email banner for messages and templates without requiring per-template setup', async () => {
   const original = respond;
   respond = (call) => call.name === 'email_brand_designs'
     ? Response.json({ design: { ...DEFAULT_EMAIL_DESIGN, brand_name: 'Taylor Insurance',
       image_url: 'https://example.invalid/banner.jpg', image_alt: 'Taylor Insurance banner',
       image_link_url: 'https://example.invalid' } })
     : original(call);
-  await sendAgentEmail(db, user, input, options);
+  await sendAgentEmail(db, user, input, { ...options, salesTemplate: { id: 'template', revision: 1,
+    email_design: { ...DEFAULT_EMAIL_DESIGN, brand_name: 'Old template', image_url: 'https://example.invalid/old.jpg',
+      image_alt: 'Old banner', image_link_url: 'https://example.invalid/old' } } });
   const sent = JSON.parse(String(vi.mocked(gmailRequest).mock.calls[0]?.[3]?.body)) as { raw: string };
   const mime = Buffer.from(sent.raw, 'base64url').toString();
   const html = mime.split('Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!;
   const rendered = Buffer.from(html, 'base64').toString();
   expect(rendered).toContain('https://example.invalid/banner.jpg');
   expect(rendered).toContain('href="https://example.invalid"');
+  expect(rendered).not.toContain('https://example.invalid/old.jpg');
+  expect(rendered).not.toContain('https://example.invalid/old"');
 });
 it('resolves inserted signature tags using the actual agent without changing the saved design', async () => {
   const body: EmailRow['columns'][number][number] = { id: 'body', type: 'body', color: '#263238', background: '#ffffff', padding: 12, border: 0, radius: 0, align: 'left' };
