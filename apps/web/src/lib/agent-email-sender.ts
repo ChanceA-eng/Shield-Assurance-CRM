@@ -51,7 +51,7 @@ export async function getAgentEmailSender(db: SupabaseClient, userId: string, op
   const signature: unknown = user.user_metadata.signature;
   const personalText = typeof signature === 'string' ? signature.trim() : '';
   const shared = await readSharedSignature(db);
-  const emailBrand = await readEmailBranding(db, userId);
+  const emailBrand = await readEmailBranding(db);
   // An agent's own saved signature always wins; the agency signature fills in for agents who haven't written one.
   if (shared && !personalText) {
     const text = replaceSignatureFields(shared.body, fields).trim();

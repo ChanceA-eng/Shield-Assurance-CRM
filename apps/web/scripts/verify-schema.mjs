@@ -44,7 +44,7 @@ const checks = [
   supabase.from('email_signature_preferences').select('user_id,use_personal,display_name,job_title').limit(0),
   supabase.from('scheduled_messages').select('body_document').limit(0),
   supabase.from('agent_email_attempts').select('email_formatting').limit(0),
-  supabase.from('email_brand_designs').select('user_id,design,updated_at', { head: true }),
+  supabase.from('agency_email_brand').select('id,design,updated_at', { head: true }),
   supabase.from('active_workspace_tasks').select('id,related_type,related_id,status').limit(0),
   supabase.from('policy_checkin_settings').select('id,enabled,personal,commercial,revision').limit(0),
   supabase.from('policy_checkin_groups').select('task_id,account_id,active').limit(0),

@@ -100,7 +100,7 @@ it('does not append the sender signature when the template contains an inserted 
 });
 it('uses the agent email banner for messages and templates without requiring per-template setup', async () => {
   const original = respond;
-  respond = (call) => call.name === 'email_brand_designs'
+  respond = (call) => call.name === 'agency_email_brand'
     ? Response.json({ design: { ...DEFAULT_EMAIL_DESIGN, brand_name: 'Taylor Insurance',
       image_url: 'https://example.invalid/banner.jpg', image_alt: 'Taylor Insurance banner',
       image_link_url: 'https://example.invalid' } })

@@ -1,4 +1,4 @@
-import type { EmailDesign, EmailDocument, EmailRow } from '@crm/shared';
+import type { EmailDocument, EmailRow } from '@crm/shared';
 import type { EmailChange } from './account-security';
 
 export interface AccountData {
@@ -14,7 +14,6 @@ export interface AccountData {
   email_change: EmailChange | null;
   signatureDocument?: EmailDocument;
   signatureRows?: EmailRow[];
-  emailBrand?: EmailDesign;
 }
 
 export type LoadInitialAccount = () => Promise<AccountData>;

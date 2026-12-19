@@ -718,11 +718,11 @@ and a review task. Existing values change only through explicit, concurrency-
 checked producer review. No policy, marketing permission or automation enrollment
 is inferred.
 
-My Account groups signature and email banner under Email branding. Banner images,
-alt text, destination links and colors are personal, optional and stored
-separately from signature layouts. Agent banners fill missing banner fields in
+Settings > Automation > Sender groups agency profile, agency signature and the
+agency email banner. Banner images, alt text, destination links and colors are
+shared agency settings, stored separately from signature layouts. The agency banner fills banner fields in
 ordinary emails, invitations and templates automatically; a saved personal
-banner takes precedence. Removing the personal banner restores the original
+banner takes precedence. Removing the agency banner restores the original
 template or system banner.
 Lead profiles expose assignment inside Edit and keep Intake requests in Assets.
 

@@ -22,7 +22,7 @@ export default function EmailBranding({ initialName }: { initialName: string }):
   const load = async (): Promise<void> => {
     setLoading(true); setError('');
     try {
-      const result = await workspaceFetch<{ design?: EmailDesign }>(`/api/account/email-branding`);
+      const result = await workspaceFetch<{ design?: EmailDesign }>('/api/settings/email-branding');
       const value = result.design ?? defaults(initialName);
       setDesign(value); setBaseline(JSON.stringify(value));
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Email branding could not load.'); }
@@ -37,7 +37,7 @@ export default function EmailBranding({ initialName }: { initialName: string }):
     }
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await workspaceFetch<{ design: EmailDesign | null; message: string }>('/api/account/email-branding', {
+      const result = await workspaceFetch<{ design: EmailDesign | null; message: string }>('/api/settings/email-branding', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ design: remove ? null : design }),
       });
       const value = result.design ?? defaults(initialName);
