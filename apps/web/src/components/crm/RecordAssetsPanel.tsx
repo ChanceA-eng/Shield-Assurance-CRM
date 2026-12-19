@@ -14,6 +14,7 @@ interface Props {
   composeToken?: number;
   refreshToken?: number;
   onChanged: () => void;
+  onIntakeRequest?: () => void;
 }
 
 interface AssetForm {
@@ -38,7 +39,7 @@ function detailsOf(asset: WorkspaceAsset): AssetDetails {
   return details;
 }
 
-export default function RecordAssetsPanel({ target, composeToken = 0, refreshToken = 0, onChanged }: Props): JSX.Element {
+export default function RecordAssetsPanel({ target, composeToken = 0, refreshToken = 0, onChanged, onIntakeRequest }: Props): JSX.Element {
   const [assets, setAssets] = useState<WorkspaceAsset[]>([]);
   const [archived, setArchived] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -154,9 +155,12 @@ export default function RecordAssetsPanel({ target, composeToken = 0, refreshTok
           <h3 className="text-sm font-bold text-cui-text">Assets &amp; drivers</h3>
           <p className="text-xs text-cui-muted">Record each vehicle, property, location or driver separately. Unknown details can be added later.</p>
         </div>
-        <button type="button" disabled={saving || Boolean(editing)} onClick={() => setFormOpen(true)} className="rounded bg-cui-primary px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
-          Add asset
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {onIntakeRequest ? <button type="button" className="crm-button" onClick={onIntakeRequest}>Intake requests</button> : null}
+          <button type="button" disabled={saving || Boolean(editing)} onClick={() => setFormOpen(true)} className="crm-button crm-button-primary">
+            Add asset
+          </button>
+        </div>
       </div>
       {error ? <div role="alert" className="rounded border border-cui-danger/40 bg-cui-danger/10 p-3 text-sm text-cui-danger">{error} <button type="button" onClick={() => void load()} className="font-semibold underline">Refresh</button></div> : null}
       {notice ? <p role="status" className="rounded bg-cui-success/10 p-3 text-sm text-cui-text">{notice}</p> : null}

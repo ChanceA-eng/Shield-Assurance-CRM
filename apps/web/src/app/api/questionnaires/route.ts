@@ -12,6 +12,7 @@ import { sendAgentEmail } from '../../../lib/agent-email';
 import { resolveIntakeInvitationRecipient } from '../../../lib/message-delivery';
 import { appendPersonalSignature } from '../../../lib/agency-signature';
 import { getAgentEmailSender } from '../../../lib/agent-email-sender';
+import { applyEmailBranding } from '../../../lib/email-branding';
 
 async function handle(request: NextRequest): Promise<NextResponse> {
   try {
@@ -89,7 +90,7 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       const sender = await getAgentEmailSender(db, session.user.id);
       const signed = appendPersonalSignature(message, sender.signature);
       try {
-        await sendResendEmail({ to: recipient.to, subject, body: signed, emailDesign, purpose: 'service', requestId: body.request_id,
+        await sendResendEmail({ to: recipient.to, subject, body: signed, emailDesign: applyEmailBranding(emailDesign, sender.emailBrand), purpose: 'service', requestId: body.request_id,
           signatureDocument: sender.signatureDocument, signatureRows: sender.signatureRows,
           clientId: recipient.clientId ?? undefined, leadId: recipient.leadId ?? undefined }, resendConfiguration(process.env));
       } catch (failure) {

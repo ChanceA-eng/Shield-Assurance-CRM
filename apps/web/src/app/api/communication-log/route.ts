@@ -6,6 +6,7 @@ import { mineFilter } from '../../../lib/record-owners';
 import { templateSnapshot } from '../../../lib/sales-templates';
 import { getAgentEmailSender, getAgentSignatureFields } from '../../../lib/agent-email-sender';
 import { signatureDesignFields, signatureDesignHasFields } from '../../../lib/signature-fields';
+import { applyEmailBranding } from '../../../lib/email-branding';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
 import { apiActorName, getApiSession } from '../../../lib/api-auth';
@@ -355,10 +356,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     : systemSignature ? { signatureRows: systemSignature.signatureRows } : {};
   try {
     await recheckSendAccess();
-    const design = signatureDesignHasFields(provenance?.email_design)
-      ? signatureDesignFields(provenance?.email_design, automationType.toLowerCase() === 'manual'
+    const sourceDesign = applyEmailBranding(provenance?.email_design, manualSender?.emailBrand);
+    const design = signatureDesignHasFields(sourceDesign)
+      ? signatureDesignFields(sourceDesign, automationType.toLowerCase() === 'manual'
         ? await getAgentSignatureFields(supabase, session.user.id) : await getSystemSignatureFields(supabase))
-      : provenance?.email_design;
+      : sourceDesign;
     provider = await sendOutboundEmail({ to: recipient.to, subject, body: messageBody, attachments,
       bodyDocument, ...formatting,
       ...(design ? { emailDesign: design } : {}),

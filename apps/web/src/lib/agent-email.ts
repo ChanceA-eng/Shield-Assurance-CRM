@@ -8,6 +8,7 @@ import { databaseError } from './workspace-api';
 import { isRecord, isUuid } from './workspace-validation';
 import type { OutboundEmail } from './email-adapter';
 import { ensureWebsiteLink, hasSignatureRow, renderEmailHtml, emailPlainText, parseEmailDesign, hasUnresolvedSalesFields, type SalesTemplateSnapshot } from '@crm/shared';
+import { applyEmailBranding } from './email-branding';
 
 function safeHeader(value: string): string {
   if (/[\r\n]/.test(value)) throw new WorkspaceError('Email headers cannot contain line breaks.', 400);
@@ -59,7 +60,10 @@ export async function sendAgentEmail(
   const connection = await getOwnGmailConnection(db, userId);
   if (!connection || connection.status !== 'connected') throw new WorkspaceError('Connect your own Gmail mailbox before sending.', 409);
   const sender = await getAgentEmailSender(db, userId);
-  const sourceDesign = parseEmailDesign(options.salesTemplate?.email_design ?? input.emailDesign);
+  const sourceDesign = applyEmailBranding(
+    parseEmailDesign(options.salesTemplate?.email_design ?? input.emailDesign),
+    sender.emailBrand,
+  );
   const design = signatureDesignHasFields(sourceDesign)
     ? signatureDesignFields(sourceDesign, options.signatureFields ?? await getAgentSignatureFields(db, userId)) : sourceDesign;
   const signatureInDesign = hasSignatureRow(design?.rows);

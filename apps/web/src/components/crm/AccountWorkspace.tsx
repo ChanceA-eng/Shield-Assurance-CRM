@@ -7,13 +7,13 @@ import HomeAddress from './HomeAddress';
 import AccountSecurity from './AccountSecurity';
 import AgentCommunicationSettings from './AgentCommunicationSettings';
 import PersonalGmailConnectionSettings from './PersonalGmailConnectionSettings';
-import PersonalSignature from './PersonalSignature';
+import EmailBrandingWorkspace from './EmailBrandingWorkspace';
 import GoogleCalendarSettings from './GoogleCalendarSettings';
 import PersonnelDocuments from './PersonnelDocuments';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import type { AccountData } from '../../lib/account-data';
 
-const accountTabs = [['profile', 'Profile'], ['signature', 'Signature'], ['integrations', 'Integrations'], ['documents', 'Documents']] as const;
+const accountTabs = [['profile', 'Profile'], ['signature', 'Email branding'], ['integrations', 'Integrations'], ['documents', 'Documents']] as const;
 export type AccountTab = typeof accountTabs[number][0];
 export default function AccountWorkspace({ initialTab, initialSecurity = false, mfaRequired = false, initialDocumentMember, mailboxMode, personalOnly = false, initialAccount = null }: { initialTab: AccountTab; initialSecurity?: boolean; mfaRequired?: boolean; initialDocumentMember?: string; mailboxMode: 'shared' | 'send_only' | 'disabled'; personalOnly?: boolean; initialAccount?: AccountData | null }): JSX.Element {
   const tabs = accountTabs;
@@ -66,7 +66,7 @@ export default function AccountWorkspace({ initialTab, initialSecurity = false, 
             <div className="mb-4 flex items-center justify-between gap-3"><Dialog.Title className="text-lg font-semibold">Sign-in and security</Dialog.Title><Dialog.Close className="crm-button">Close</Dialog.Close></div>
             <Dialog.Description className="sr-only">Manage your sign-in email and password.</Dialog.Description>
             <AccountSecurity loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} mfaRequired={mfaRequired} />
-          </Dialog.Content></Dialog.Portal></Dialog.Root></div> : tab === 'documents' ? <PersonnelDocuments initialMember={initialDocumentMember} /> : tab === 'signature' ? <PersonalSignature loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : <div className="space-y-5">
+          </Dialog.Content></Dialog.Portal></Dialog.Root></div> : tab === 'documents' ? <PersonnelDocuments initialMember={initialDocumentMember} /> : tab === 'signature' ? <EmailBrandingWorkspace loadInitialAccount={loadInitialAccount} initialAccount={initialAccount} /> : <div className="space-y-5">
             {accountError ? <p role="alert" className="text-sm text-cui-danger">{accountError} <button type="button" className="underline" onClick={() => void loadInitialAccount().catch((failure: unknown) => setAccountError(failure instanceof Error ? failure.message : 'Your account could not be loaded.'))}>Retry</button></p> : null}
             {mailboxMode === 'shared' && (!personalOnly || accountData?.can_configure_sender) ? <AgentCommunicationSettings profileOnly={personalOnly} /> : null}
             {personalOnly || mailboxMode !== 'shared' ? <PersonalGmailConnectionSettings /> : null}<GoogleCalendarSettings /></div> : null}

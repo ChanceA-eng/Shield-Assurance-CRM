@@ -718,6 +718,12 @@ and a review task. Existing values change only through explicit, concurrency-
 checked producer review. No policy, marketing permission or automation enrollment
 is inferred.
 
+My Account groups signature and email banner under Email branding. Banner images,
+alt text, destination links and colors are personal, optional and stored
+separately from signature layouts. Agent banners fill missing banner fields in
+ordinary emails and invitations; an explicit template banner takes precedence.
+Lead profiles expose assignment inside Edit and keep Intake requests in Assets.
+
 Prospects use `/secure-intake/<token>`, without the CRM shell, analytics or AI
 widget. They request and enter an email code, then complete the fields and uploads.
 The recipient name entered by the agent is snapshotted with submissions; it does

@@ -13,7 +13,6 @@ import type { FmcsaCandidate, FmcsaRecord, OshaRecord } from '../../lib/enrichme
 import { leadHasCommercialContext } from '../../lib/lead-commercial-context';
 import { isActiveLeadStatus, LEAD_STATUS_LABELS, type LeadStatus } from '../../lib/lead-pipeline';
 import { useStaffAccess } from '../../context/StaffWorkspaceContext';
-import OpenLeadAssignment from '../../components/crm/OpenLeadAssignment';
 import RecordAssetsPanel from '../../components/crm/RecordAssetsPanel';
 import QuoteOptionsPanel from '../../components/crm/QuoteOptionsPanel';
 import LeadDocuments from '../../components/crm/LeadDocuments';
@@ -56,6 +55,7 @@ export interface WorkspaceLead {
   created_at: string;
   form_payload?: Record<string, unknown> | null;
   account_id?: string | null;
+  agent_user_id?: string | null;
   archived_at?: string | null;
 }
 
@@ -886,6 +886,11 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
   const [addressDraft, setAddressDraft] = useState<string>(lead.address ?? '');
   const [phoneDraft, setPhoneDraft] = useState<string>(lead.phone ?? '');
   const [emailDraft, setEmailDraft] = useState<string>(lead.email ?? '');
+  const [assignmentDraft, setAssignmentDraft] = useState<string>(lead.agent_user_id ?? '');
+  const [assignmentBaseline, setAssignmentBaseline] = useState<string>(lead.agent_user_id ?? '');
+  const [assignmentMembers, setAssignmentMembers] = useState<Array<{ user_id: string; email: string; team_name: string | null }>>([]);
+  const [assignmentRevision, setAssignmentRevision] = useState(0);
+  const [assignmentLoading, setAssignmentLoading] = useState(false);
   const [isSavingLead, setIsSavingLead] = useState(false);
 
   const [openTaskCount, setOpenTaskCount] = useState(0);
@@ -919,7 +924,8 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
   useUnsavedChanges(Boolean(subjectDraft || bodyDraft));
   const { confirmDiscard: confirmEditDiscard } = useUnsavedChanges(isEditing && (nameDraft !== (lead.full_name ?? '')
     || addressDraft !== (lead.address ?? '') || phoneDraft !== (lead.phone ?? '') || emailDraft !== (lead.email ?? '')
-    || premiumDraft !== (toNumber(lead.estimated_premium) > 0 ? String(toNumber(lead.estimated_premium)) : '')));
+    || premiumDraft !== (toNumber(lead.estimated_premium) > 0 ? String(toNumber(lead.estimated_premium)) : '')
+    || assignmentDraft !== assignmentBaseline));
 
   // Pre-call talking points (Overview tab)
   const [talkingPoints, setTalkingPoints] = useState<string[] | null>(null);
@@ -1099,6 +1105,24 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
     }
     setIsEditing(open);
   };
+  useEffect(() => {
+    if (!isEditing || !canAssignLeads || lead.archived_at || !isActiveLeadStatus(lead.status)) return;
+    const controller = new AbortController();
+    setAssignmentLoading(true); setEditError(null);
+    void workspaceFetch<{
+      lead: { agent_user_id: string | null; revision: number };
+      members: Array<{ user_id: string; email: string; team_name: string | null }>;
+    }>(`/api/leads/${lead.id}/collaboration`, { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return;
+      setAssignmentMembers(result.members);
+      setAssignmentDraft(result.lead.agent_user_id ?? '');
+      setAssignmentBaseline(result.lead.agent_user_id ?? '');
+      setAssignmentRevision(result.lead.revision);
+    }).catch((failure: unknown) => {
+      if (!controller.signal.aborted) setEditError(failure instanceof Error ? failure.message : 'Assignment options could not load.');
+    }).finally(() => { if (!controller.signal.aborted) setAssignmentLoading(false); });
+    return () => controller.abort();
+  }, [isEditing, canAssignLeads, lead.id, lead.archived_at, lead.status]);
 
   const saveLeadDetails = async (): Promise<void> => {
     if (isSavingLead) return;
@@ -1124,7 +1148,19 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
         return;
       }
       const updated = (await res.json()) as WorkspaceLead;
-      setLead(updated);
+      if (canAssignLeads && assignmentDraft && assignmentDraft !== assignmentBaseline) {
+        const assignment = await fetch(`/api/leads/${encodeURIComponent(lead.id)}/collaboration`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: assignmentDraft, revision: assignmentRevision }),
+        });
+        if (!assignment.ok) {
+          const failure = (await assignment.json()) as { message?: string };
+          setLead(updated);
+          setEditError(failure.message || 'Lead details saved, but assignment could not be changed.');
+          return;
+        }
+      }
+      setLead({ ...updated, agent_user_id: assignmentDraft || updated.agent_user_id });
       setIsEditing(false);
       onChanged();
     } catch {
@@ -1335,17 +1371,11 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              {canAssignLeads && !lead.archived_at && isActiveLeadStatus(lead.status)
-                ? <OpenLeadAssignment id={lead.id} name={lead.full_name} onAssigned={onChanged} /> : null}
               <Dialog.Trigger asChild>
                 <button type="button" className="rounded border border-slate-600 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white">
                   Edit
                 </button>
               </Dialog.Trigger>
-              <button type="button" onClick={onIntakeRequest ?? (() => setShowIntake(true))}
-                className="rounded border border-slate-600 px-2 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white">
-                Intake requests
-              </button>
               {clientId && ['new', 'contacted', 'quoted'].includes(lead.status) ? (
                 <button type="button" onClick={() => navigate(`/policies?account_id=${clientId}&lead_id=${lead.id}`)}
                   className="rounded border border-cui-primary px-2 py-1.5 text-xs font-semibold text-cui-primary">
@@ -1658,7 +1688,8 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
           ) : null}
 
           <div hidden={tab !== 'assets'}>
-            {visitedTabs.has('assets') ? <RecordAssetsPanel target={{ type: 'lead', id: lead.id }} refreshToken={recordRefreshToken} onChanged={onChanged} /> : null}
+            {visitedTabs.has('assets') ? <RecordAssetsPanel target={{ type: 'lead', id: lead.id }} refreshToken={recordRefreshToken} onChanged={onChanged}
+              onIntakeRequest={onIntakeRequest ?? (() => setShowIntake(true))} /> : null}
           </div>
           <div hidden={tab !== 'tasks' && tab !== 'notes'}>
             <RecordWorkPanel target={{ type: 'lead', id: lead.id }} name={lead.full_name} section={tab === 'notes' ? 'notes' : 'tasks'}
@@ -1778,6 +1809,15 @@ export default function LeadWorkspace({ lead: initialLead, onClose, onChanged, o
               <input type="number" min="0" step="0.01" value={premiumDraft} onChange={(event) => setPremiumDraft(event.target.value)}
                 className="mt-1 w-full rounded border border-cui-border px-3 py-2 font-normal" />
             </label>
+            {canAssignLeads && !lead.archived_at && isActiveLeadStatus(lead.status) ? <label className="block text-sm font-semibold">Assigned agent
+              <select className="crm-input mt-1" value={assignmentDraft} disabled={assignmentLoading}
+                onChange={(event) => setAssignmentDraft(event.target.value)}>
+                <option value="">{assignmentLoading ? 'Loading agents...' : 'Keep unassigned'}</option>
+                {assignmentBaseline && !assignmentMembers.some((member) => member.user_id === assignmentBaseline)
+                  ? <option value={assignmentBaseline}>Current agent (inactive)</option> : null}
+                {assignmentMembers.map((member) => <option key={member.user_id} value={member.user_id}>{member.team_name || member.email}</option>)}
+              </select>
+            </label> : null}
             {editError ? <p role="alert" className="text-sm text-cui-danger">{editError}</p> : null}
             <div className="flex justify-end gap-2 pt-1">
               <Dialog.Close asChild>

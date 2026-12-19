@@ -6,6 +6,7 @@ import { signatureFormatting } from './email-formatting';
 import { hasTeamPermission, type RequestAccess } from './team-request-access';
 import type { AccountData } from './account-data';
 import type { EmailChange } from './account-security';
+import { readEmailBranding } from './email-branding';
 
 export async function readAccountData(db: SupabaseClient, user: User, teamAccess: RequestAccess | undefined): Promise<AccountData> {
   const member = await accountMembership(db, user.id);
@@ -26,5 +27,6 @@ export async function readAccountData(db: SupabaseClient, user: User, teamAccess
       && (hasTeamPermission(teamAccess, 'messages.send', 'assigned') || hasTeamPermission(teamAccess, 'agency.manage'))),
     email_change: changes.data,
     ...await signatureFormatting(db, user.id),
+    emailBrand: await readEmailBranding(db, user.id),
   };
 }

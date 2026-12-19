@@ -108,10 +108,13 @@ test('research failures are visible and mobile controls remain accessible', asyn
 
 test('assignment, tabs and conversation drafts still work', async ({ page }) => {
   await page.goto(preview);
-  await page.getByRole('button', { name: 'Assign Jordan Ellis' }).click();
-  const assignment = page.getByRole('dialog', { name: 'Jordan Ellis', exact: true });
-  await expect(assignment.getByRole('combobox', { name: 'Assigned agent' })).toContainText('Sample agent');
-  await assignment.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Assign Jordan Ellis' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit lead', exact: true });
+  await expect(editor.getByRole('combobox', { name: 'Assigned agent' })).toContainText('Sample agent');
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Assets', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Intake requests', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
   const composer = page.locator('[data-message-composer="email"]');
   await composer.getByRole('button', { name: 'Expand', exact: true }).click();
