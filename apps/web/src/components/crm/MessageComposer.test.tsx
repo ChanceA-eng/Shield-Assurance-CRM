@@ -37,7 +37,7 @@ describe('shared communication presentation', () => {
   it('offers the signature preview for a regular email and shows saved signature snapshots', () => {
     const composer = renderToStaticMarkup(<MessageComposer {...props} includeSignaturePreview />);
     expect(composer).toContain('data-conversation-tool="Preview"');
-    expect(composer).toContain('Your signature is added when sent');
+    expect(composer).not.toContain('Your signature is added when sent');
     const rows = [{ id: 'sig', background: '#ffffff', columns: [[{ id: 'body', type: 'body', color: '#000000',
       background: '#ffffff', padding: 0, border: 0, radius: 0, align: 'left' }]] }];
     const message = renderToStaticMarkup(<ConversationMessage outbound channel="email" body={'Hello\n\n-- \nAgent'}

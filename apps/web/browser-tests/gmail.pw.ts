@@ -43,7 +43,6 @@ ownerTest('private Gmail reads formatted conversations and keeps linking explici
   await expect(inbox.locator('[data-conversation-message="outbound"]')).toContainText('Plain message');
   await expect(inbox.getByLabel('Message body')).toBeVisible();
   await expect(inbox.getByText('Reply to client@example.invalid', { exact: false })).toBeVisible();
-  await inbox.getByRole('button', { name: 'Show formatted email' }).click();
   await expect(inbox.frameLocator('iframe').getByText('formatted')).toBeVisible();
   await expect(inbox.frameLocator('iframe').getByText('Workflow status')).toBeVisible();
   expect(await inbox.locator('iframe').evaluate((frame) => frame.getBoundingClientRect().width)).toBeGreaterThanOrEqual(600);
@@ -52,6 +51,7 @@ ownerTest('private Gmail reads formatted conversations and keeps linking explici
   await expect.poll(() => imageRequests).toBe(1);
   await inbox.getByRole('button', { name: 'Show plain text' }).click();
   await expect(inbox.getByText('Plain message')).toBeVisible();
+  await inbox.getByRole('button', { name: 'Show formatted email' }).click();
   await expect(inbox.getByText(/policy.pdf/)).toBeVisible();
   await expect(inbox.locator('[data-conversation-history]')).toHaveCount(1);
   await expect(inbox.locator('[data-conversation-message]')).toHaveCount(2);
@@ -59,6 +59,8 @@ ownerTest('private Gmail reads formatted conversations and keeps linking explici
   page.once('dialog', (dialog) => dialog.dismiss());
   await page.getByRole('banner').getByRole('tab', { name: 'CRM conversations' }).click();
   await expect(inbox.getByLabel('Message body')).toHaveValue('Thanks for the update.');
+  await expect(inbox.getByLabel('Use Shield signature')).not.toBeChecked();
+  await inbox.getByLabel('Use Shield signature').check();
   page.once('dialog', (dialog) => dialog.dismiss());
   await inbox.getByRole('button', { name: 'Back' }).click();
   await expect(inbox.getByLabel('Message body')).toHaveValue('Thanks for the update.');
@@ -66,7 +68,7 @@ ownerTest('private Gmail reads formatted conversations and keeps linking explici
   await expect(inbox.getByRole('status')).toContainText('Sent through your Gmail account.');
   await expect(inbox.locator('[data-conversation-history]')).toHaveCount(1);
   await expect(inbox.locator('[data-conversation-message]')).toHaveCount(2);
-  expect(sent[0]).toMatchObject({ mode: 'reply', replyPreview, body: 'Thanks for the update.' });
+  expect(sent[0]).toMatchObject({ mode: 'reply', replyPreview, body: 'Thanks for the update.', useSignature: true });
   expect(sent[0]?.requestId).toMatch(/^[a-f0-9-]{36}$/);
   expect(shared).toHaveLength(0);
   await inbox.getByRole('button', { name: 'Link to record' }).click();
@@ -88,9 +90,10 @@ ownerTest('private Gmail reads formatted conversations and keeps linking explici
   await inbox.getByLabel('Email recipient').fill('new@example.invalid');
   await inbox.getByLabel('Message subject').fill('Hello');
   await inbox.getByLabel('Message body').fill('New message.');
+  await expect(inbox.getByLabel('Use Shield signature')).not.toBeChecked();
   await inbox.getByRole('button', { name: 'Send email' }).click();
   await expect(inbox.getByRole('status')).toContainText('Sent through your Gmail account.');
-  expect(sent[1]).toMatchObject({ mode: 'new', to: 'new@example.invalid', subject: 'Hello', body: 'New message.' });
+  expect(sent[1]).toMatchObject({ mode: 'new', to: 'new@example.invalid', subject: 'Hello', body: 'New message.', useSignature: false });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

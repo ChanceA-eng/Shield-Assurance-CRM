@@ -77,6 +77,20 @@ describe('exact contact matching and safe MIME import', () => {
     expect(gmailContent({ mimeType: 'text/html', body: { data: encoded('<script>tracking()</script><p>Hello &amp; welcome</p>') } }).text).toBe('Hello & welcome\n\n');
     expect(() => gmailContent({ mimeType: 'text/plain', body: { data: Buffer.alloc(2000001).toString('base64url') } })).toThrow('2 MB');
   });
+  it('renders safe inline Gmail images without exposing them as attachments', () => {
+    const image = Buffer.from('inline-image').toString('base64url');
+    const html = '<p>Original layout</p><img src="cid:Logo%40example.invalid" alt="Logo">';
+    expect(gmailContent({
+      parts: [
+        { mimeType: 'text/html', body: { data: Buffer.from(html).toString('base64url'), size: html.length } },
+        { mimeType: 'image/png', filename: 'logo.png', headers: [{ name: 'Content-ID', value: '<Logo@example.invalid>' }],
+          body: { data: image, size: 12 } },
+      ],
+    }, { includeHtml: true })).toEqual({
+      text: 'Original layout\n\n', html: `<p>Original layout</p><img src="data:image/png;base64,${Buffer.from('inline-image').toString('base64')}" alt="Logo">`,
+      attachments: [],
+    });
+  });
   it('validates provider message shapes before reading headers and bodies', () => {
     expect(() => gmailMessages({ messages: [{ id: 'm', threadId: 't', internalDate: 'invalid', payload: {} }] })).toThrow('invalid message');
     expect(() => gmailMessages({ messages: [{ ...message('a@example.invalid', contact.email), payload: { headers: [null] } }] })).toThrow('Invalid Gmail headers');

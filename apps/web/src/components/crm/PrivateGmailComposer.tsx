@@ -13,6 +13,7 @@ export interface PrivateGmailDraft {
   body: string;
   bodyDocument?: EmailDocument;
   template: SelectedSalesTemplate | null;
+  useSignature: boolean;
 }
 
 export default function PrivateGmailComposer({ from, recipient, replySubject, sending, error, onSend, onClose, onDirtyChange }: {
@@ -30,6 +31,7 @@ export default function PrivateGmailComposer({ from, recipient, replySubject, se
   const [body, setBody] = useState('');
   const [template, setTemplate] = useState<SelectedSalesTemplate | null>(null);
   const [templateBusy, setTemplateBusy] = useState(false);
+  const [useSignature, setUseSignature] = useState(false);
   const { bodyDocument, setBodyDocument } = useEmailDocument(body);
   const dirty = Boolean(body.trim() || (!recipient && (to.trim() || subject.trim())));
   useEffect(() => { onDirtyChange(dirty); return () => onDirtyChange(false); }, [dirty, onDirtyChange]);
@@ -47,8 +49,12 @@ export default function PrivateGmailComposer({ from, recipient, replySubject, se
         disabled={busy} onChange={(event) => setTo(event.target.value)} />
     </label> : null}
     {error ? <p role="alert" className="mx-auto mb-1 max-w-4xl text-sm text-cui-danger">{error}</p> : null}
+    <label className="mx-auto mb-1 flex max-w-4xl items-center gap-2 text-xs font-medium text-cui-text">
+      <input type="checkbox" checked={useSignature} disabled={busy} onChange={(event) => setUseSignature(event.target.checked)} />
+      Use Shield signature
+    </label>
     <MessageComposer subject={subject} body={body} onSubjectChange={setSubject} onBodyChange={setBody}
-      disabled={busy} bodyPlaceholder="Write your reply..." subjectReadOnly={Boolean(recipient)} subjectHidden={Boolean(recipient)} compact={Boolean(recipient)} includeSignaturePreview
+      disabled={busy} bodyPlaceholder="Write your reply..." subjectReadOnly={Boolean(recipient)} subjectHidden={Boolean(recipient)} compact={Boolean(recipient)} includeSignaturePreview={useSignature}
       sender={recipient ? <span className="block truncate text-xs text-cui-muted">{`Reply to ${recipient} · From ${from}`}</span> : undefined}
       bodyDocument={bodyDocument} onDocumentChange={setBodyDocument} emailDesign={template?.email_design}
       conversationKey={conversation || undefined}
@@ -57,7 +63,7 @@ export default function PrivateGmailComposer({ from, recipient, replySubject, se
         onRemove={() => { setTemplate(null); setBody(''); if (!recipient) setSubject(''); }}
         onApply={(draft) => { if (!recipient) setSubject(draft.subject); setBody(draft.body); setTemplate(draft.template); }} /> : null}
       actions={<button type="button" className={composerSendClass} disabled={busy || !validAddress || (!recipient && !subject.trim()) || !body.trim()}
-        onClick={() => onSend({ to: to.trim(), subject, body, bodyDocument, template })}>
+        onClick={() => onSend({ to: to.trim(), subject, body, bodyDocument, template, useSignature })}>
         <Send size={14} aria-hidden="true" />{sending ? 'Sending...' : 'Send email'}
       </button>} />
   </div>;

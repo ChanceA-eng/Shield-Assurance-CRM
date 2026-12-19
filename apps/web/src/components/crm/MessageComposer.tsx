@@ -114,7 +114,6 @@ export default function MessageComposer({ subject, body, onSubjectChange, onBody
         onChange={(event) => onBodyChange(event.target.value)}
         className={`mt-1 ${compact ? 'h-20' : expanded ? 'h-[clamp(8rem,22dvh,15rem)]' : 'h-[clamp(7rem,20dvh,12rem)]'} ${compact ? '' : '[@media(max-height:640px)]:h-24'} resize-none overflow-y-auto leading-6 ${fieldClass}`} />
     </label>}
-    {channel === 'email' && includeSignaturePreview ? <p className="text-xs text-cui-muted">Your signature is added when sent. Select Preview to see it.</p> : null}
     {actions || schedule ? <div className="flex items-center gap-2 bg-white" data-composer-send-actions>{actions}{schedule}</div> : null}
     </div>
     </ConversationTools>

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '../../../../lib/api-auth';
 import { getSupabaseServerClient } from '../../../../lib/supabase-server';
 import { getOwnGmailConnection, gmailRequest, type GmailConnection } from '../../../../lib/gmail-provider';
-import { gmailAddresses, gmailContent, gmailHeader, gmailMessages } from '../../../../lib/gmail-sync';
+import { gmailAddresses, gmailContent, gmailHeader, gmailInlineAttachmentIds, gmailMessages } from '../../../../lib/gmail-sync';
 import { sanitizeGmailHtml } from '../../../../lib/gmail-html';
 import { WorkspaceError } from '../../../../lib/record-scope';
 import { isRecord, isUuid } from '../../../../lib/workspace-validation';
@@ -41,8 +41,29 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       if (!threadId(thread)) throw new WorkspaceError('Choose a valid Gmail conversation.', 400);
       const messages = gmailMessages(await gmailRequest(db, connection.id, `/threads/${encodeURIComponent(thread)}?format=full`));
       if (messages.some((message) => message.threadId !== thread)) throw new WorkspaceError('Gmail returned an inconsistent conversation.', 503);
+      const inlineRequests = [...new Map(messages.flatMap((message) =>
+        gmailInlineAttachmentIds(message.payload).map((attachmentId) => [`${message.id}:${attachmentId}`, {
+          messageId: message.id, attachmentId,
+        }] as const))).values()];
+      if (inlineRequests.length > 12) throw new WorkspaceError('This Gmail conversation contains too many inline images. Review it in Gmail.', 422);
+      const attachmentEntries = await Promise.all(inlineRequests.map(async (inline) => {
+        const part = await gmailRequest(db, connection.id,
+          `/messages/${encodeURIComponent(inline.messageId)}/attachments/${encodeURIComponent(inline.attachmentId)}`);
+        if (!isRecord(part) || typeof part.data !== 'string') {
+          throw new WorkspaceError('Gmail returned an invalid inline image. Review the message in Gmail.', 503);
+        }
+        if (Buffer.from(part.data, 'base64url').length > 2_000_000) {
+          throw new WorkspaceError('A Gmail inline image exceeds the supported 2 MB size. Review it in Gmail.', 422);
+        }
+        return [`${inline.messageId}:${inline.attachmentId}`, part.data] as const;
+      }));
+      const attachmentBodies = new Map(attachmentEntries);
       const rows = messages.map((message) => {
-        const content = gmailContent(message.payload, { includeHtml: true });
+        const localAttachmentBodies = new Map(gmailInlineAttachmentIds(message.payload).flatMap((attachmentId) => {
+          const data = attachmentBodies.get(`${message.id}:${attachmentId}`);
+          return data ? [[attachmentId, data] as const] : [];
+        }));
+        const content = gmailContent(message.payload, { includeHtml: true, attachmentBodies: localAttachmentBodies });
         return { id: message.id, from: gmailHeader(message, 'From'), to: gmailHeader(message, 'To'),
           outbound: gmailAddresses(gmailHeader(message, 'From')).includes(connection.email.toLowerCase()),
           subject: gmailHeader(message, 'Subject'), date: new Date(Number(message.internalDate)).toISOString(),

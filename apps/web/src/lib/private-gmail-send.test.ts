@@ -10,7 +10,7 @@ import { getOwnGmailConnection, gmailRequest } from './gmail-provider';
 import { getAgentEmailSender, getAgentSignatureFields } from './agent-email-sender';
 import { templateSnapshot } from './sales-templates';
 
-vi.mock('./api-auth', () => ({ getApiSession: vi.fn() }));
+vi.mock('./api-auth', () => ({ getApiSession: vi.fn(), apiActorName: () => 'Agent' }));
 vi.mock('./supabase-server', () => ({ getSupabaseServerClient: vi.fn() }));
 vi.mock('./gmail-provider', () => ({ getOwnGmailConnection: vi.fn(), gmailRequest: vi.fn() }));
 vi.mock('./agent-email-sender', () => ({ getAgentEmailSender: vi.fn(), getAgentSignatureFields: vi.fn() }));
@@ -102,7 +102,7 @@ it('keeps a designed signature compact without adding a second website', async (
       ...block, id: 'site', type: 'social' as const, links: [{ network: 'website' as const, href: 'https://www.shield-assurance.com/' }],
     }]] }],
   } as Awaited<ReturnType<typeof getAgentEmailSender>>);
-  const response = await sendPrivateGmail(privateRequest({ requestId, mode: 'new', to: 'client@example.invalid', subject: 'Hello', body: 'Hello.' }));
+  const response = await sendPrivateGmail(privateRequest({ requestId, mode: 'new', to: 'client@example.invalid', subject: 'Hello', body: 'Hello.', useSignature: true }));
   expect(response.status).toBe(200);
   const sent = vi.mocked(gmailRequest).mock.calls.find((call) => call[3]?.method === 'POST');
   const raw = JSON.parse(String(sent?.[3]?.body)).raw as string;
@@ -195,7 +195,7 @@ it('preserves an empty subject in reply previews and sends it as an empty header
 
 it('sends a private reply to the fetched recipient in the fetched Gmail thread without a CRM record', async () => {
   const response = await sendPrivateGmail(privateRequest({
-    requestId, mode: 'reply', replyPreview: preview, body: 'Thanks for your note.',
+    requestId, mode: 'reply', replyPreview: preview, body: 'Thanks for your note.', useSignature: true,
   }));
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ status: 'sent', requestId, threadId: 'thread-1', gmailMessageId: 'accepted-1' });
@@ -210,6 +210,17 @@ it('sends a private reply to the fetched recipient in the fetched Gmail thread w
   expect(raw).toContain('In-Reply-To: <latest@example.invalid>');
   expect(raw).toContain('References: <first@example.invalid> <latest@example.invalid>');
   expect(rpcCalls.map((call) => call.name)).toEqual(['lookup_private_gmail_send', 'claim_private_gmail_send', 'finish_private_gmail_send']);
+});
+
+it('leaves the signature off by default for personal Gmail messages', async () => {
+  const response = await sendPrivateGmail(privateRequest({
+    requestId, mode: 'reply', replyPreview: preview, body: 'Thanks for your note.',
+  }));
+  expect(response.status).toBe(200);
+  const send = vi.mocked(gmailRequest).mock.calls.find((call) => call[3]?.method === 'POST');
+  const raw = Buffer.from(String(JSON.parse(String(send?.[3]?.body)).raw), 'base64url').toString();
+  expect(decodedMime(raw)).not.toContain('Agent signature');
+  expect(getAgentEmailSender).not.toHaveBeenCalled();
 });
 
 it('rejects changed reply preview metadata and never dispatches that message', async () => {
@@ -246,7 +257,7 @@ it('sends a formatted signature containing the plain agency website', async () =
     name: 'Agent', signature, agency: 'Shield Assurance', signatureDocument: documentFromText(signature),
   } as Awaited<ReturnType<typeof getAgentEmailSender>>);
   const response = await sendPrivateGmail(privateRequest({
-    requestId, mode: 'new', to: 'client@example.invalid', subject: 'Hello', body: 'Hello.',
+    requestId, mode: 'new', to: 'client@example.invalid', subject: 'Hello', body: 'Hello.', useSignature: true,
   }));
   expect(response.status).toBe(200);
   const send = vi.mocked(gmailRequest).mock.calls.find((call) => call[3]?.method === 'POST');
@@ -291,7 +302,7 @@ it('preserves validated rich formatting and does not allow an unverified templat
 it('replays a confirmed request idempotently and blocks uncertain delivery', async () => {
   lookupResult = { status: 'sent', messageId: 'accepted-1', threadId: 'thread-1' };
   const sent = await sendPrivateGmail(privateRequest({
-    requestId, mode: 'reply', replyPreview: preview, body: 'Thanks for your note.',
+    requestId, mode: 'reply', replyPreview: preview, body: 'Thanks for your note.', useSignature: true,
   }));
   expect(sent.status).toBe(200);
   expect(gmailRequest).not.toHaveBeenCalled();

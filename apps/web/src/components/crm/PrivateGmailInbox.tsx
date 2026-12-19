@@ -16,7 +16,7 @@ type Contact = { kind: 'lead' | 'client'; id: string; name: string; email: strin
 type Page = { email: string; sharedSync: boolean; threads: Thread[]; nextPageToken: string | null };
 
 function EmailBody({ message }: { message: Message }): JSX.Element {
-  const [plain, setPlain] = useState(Boolean(message.text) || !message.html);
+  const [plain, setPlain] = useState(!message.html);
   const [images, setImages] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
@@ -25,7 +25,7 @@ function EmailBody({ message }: { message: Message }): JSX.Element {
   const csp = `default-src 'none'; img-src data:${images ? ' https:' : ''}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
   const srcDoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><style>body{margin:0;font:14px/1.5 Arial,sans-serif}img{max-width:100%;height:auto}</style></head><body>${message.html}</body></html>`;
 
-  return <div>
+  return <div className="min-w-0">
     {message.html ? <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
       <button type="button" className="text-cui-primary-strong underline" onClick={() => setPlain(!plain)}>{plain ? 'Show formatted email' : 'Show plain text'}</button>
       {hasRemoteImages && !plain ? <button type="button" className="text-cui-primary-strong underline" onClick={() => setImages(!images)}>
@@ -33,7 +33,7 @@ function EmailBody({ message }: { message: Message }): JSX.Element {
       </button> : null}
     </div> : null}
     {plain ? <EmailMessageBody body={message.text || 'This message has no text.'} />
-      : <div role="region" aria-label="Formatted email, scroll horizontally if needed" tabIndex={0} className="max-w-full overflow-x-auto"><iframe ref={frame} title={`Email from ${message.from || 'sender'}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+      : <div role="region" aria-label="Formatted email, scroll horizontally if needed" tabIndex={0} className="w-full max-w-full overflow-x-auto bg-white"><iframe ref={frame} title={`Email from ${message.from || 'sender'}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer" srcDoc={srcDoc} className="block w-full border-0 bg-white" style={{ height: 100, minWidth: 600 }}
         onLoad={() => {
           observer.current?.disconnect();
@@ -49,7 +49,7 @@ function EmailBody({ message }: { message: Message }): JSX.Element {
 }
 
 function GmailMessage({ message }: { message: Message }): JSX.Element {
-  return <ConversationMessage messageId={message.id} outbound={message.outbound} channel="email"
+  return <ConversationMessage messageId={message.id} outbound={message.outbound} channel="email" wide
     header={<><span className="font-bold">{message.from || 'Unknown sender'}</span>
       <time dateTime={message.date}>{new Date(message.date).toLocaleString()}</time></>}
     bodyContent={<EmailBody message={message} />}>
@@ -166,6 +166,7 @@ export default function PrivateGmailInbox({ canSend, onDraftDirtyChange, onSendi
           ...(mode === 'reply' ? { replyPreview } : { to: draft.to, subject: draft.subject }),
           body: draft.body,
           ...(draft.bodyDocument ? { bodyDocument: draft.bodyDocument } : {}),
+          useSignature: draft.useSignature,
           ...(draft.template ? { sales_template: draft.template, ...(draft.template.email_design ? { emailDesign: draft.template.email_design } : {}) } : {}),
         }),
       });

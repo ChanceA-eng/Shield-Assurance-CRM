@@ -68,6 +68,21 @@ it('returns sanitized formatted mail only for the private reader without changin
   expect(result.messages[0].text).toBe('Hello');
   expect(rpcCalls).toHaveLength(0);
 });
+it('loads separately stored inline Gmail images for formatted reading', async () => {
+  vi.mocked(gmailRequest).mockImplementation(async (_db, _id, path) => {
+    if (path.includes('/attachments/image-1')) return { data: Buffer.from('inline-image').toString('base64url'), size: 12 };
+    return { messages: [{ ...message, payload: { ...message.payload, parts: [
+      { mimeType: 'text/html', body: { data: Buffer.from('<img src="cid:image@example.invalid" alt="Inline">').toString('base64url') } },
+      { mimeType: 'image/png', filename: 'image.png',
+        headers: [{ name: 'Content-ID', value: '<image@example.invalid>' }], body: { attachmentId: 'image-1', size: 12 } },
+    ] } }] };
+  });
+  const result = await (await GET(req('?thread=t1'))).json();
+  expect(result.messages[0].html).toContain('data:image/png;base64,');
+  expect(result.messages[0].html).toContain('alt="Inline"');
+  expect(result.messages[0].attachments).toEqual([]);
+  expect(vi.mocked(gmailRequest).mock.calls.some((call) => call[2] === '/messages/m1/attachments/image-1')).toBe(true);
+});
 it('returns thread snippets and unread state from Gmail metadata', async () => {
   vi.mocked(gmailRequest).mockImplementation(async (_db, _id, path) => path.startsWith('/threads?')
     ? { threads: [{ id: 't1', snippet: 'A quick update' }] } : { messages: [{ ...message, labelIds: ['INBOX', 'UNREAD'] }] });

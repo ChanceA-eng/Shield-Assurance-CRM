@@ -10,7 +10,7 @@ interface GmailHeader { name: string; value: string }
 interface GmailPart {
   mimeType?: string; filename?: string;
   headers?: GmailHeader[];
-  body?: { data?: string; size?: number };
+  body?: { data?: string; size?: number; attachmentId?: string };
   parts?: GmailPart[];
 }
 export interface GmailMessage {
@@ -53,7 +53,9 @@ export function gmailMessages(value: unknown): GmailMessage[] {
       }) : (() => { throw new WorkspaceError('Invalid Gmail MIME parts.', 503); })();
       const body = isRecord(raw.body) ? raw.body : {};
       if (body.data !== undefined && typeof body.data !== 'string' || body.size !== undefined && typeof body.size !== 'number') throw new WorkspaceError('Invalid Gmail MIME body.', 503);
-      return { mimeType: raw.mimeType, filename: raw.filename, headers, parts: children, body: { data: body.data, size: body.size } };
+      if (body.attachmentId !== undefined && typeof body.attachmentId !== 'string') throw new WorkspaceError('Invalid Gmail attachment reference.', 503);
+      return { mimeType: raw.mimeType, filename: raw.filename, headers, parts: children,
+        body: { data: body.data, size: body.size, attachmentId: body.attachmentId } };
     }
     return { id: message.id, threadId: message.threadId, internalDate: message.internalDate, labelIds: message.labelIds, payload: part(message.payload) };
   });
@@ -64,13 +66,24 @@ async function renewSync(db: SupabaseClient, connection: SyncConnection): Promis
   if (!renewed.data) throw new WorkspaceError('Gmail synchronization lease expired; retry safely.', 409);
 }
 
-export function gmailContent(part: GmailPart, options: { includeHtml: true }): { text: string; html: string; attachments: Array<{ name: string; size: number; imported: false }> };
+export function gmailContent(part: GmailPart, options: { includeHtml: true; attachmentBodies?: ReadonlyMap<string, string> }): { text: string; html: string; attachments: Array<{ name: string; size: number; imported: false }> };
 export function gmailContent(part: GmailPart): { text: string; attachments: Array<{ name: string; size: number; imported: false }> };
-export function gmailContent(part: GmailPart, options?: { includeHtml: true }): { text: string; html?: string; attachments: Array<{ name: string; size: number; imported: false }> } {
+export function gmailContent(part: GmailPart, options?: { includeHtml: true; attachmentBodies?: ReadonlyMap<string, string> }): { text: string; html?: string; attachments: Array<{ name: string; size: number; imported: false }> } {
   const attachments: Array<{ name: string; size: number; imported: false }> = [];
   const plain: string[] = [];
   const html: string[] = [];
+  const inlineImages = new Map<string, string>();
   function visit(item: GmailPart): void {
+    const contentId = item.headers?.find((header) => header.name.toLowerCase() === 'content-id')?.value.trim();
+    const inlineMime = item.mimeType && /^(?:image\/png|image\/jpeg|image\/gif|image\/webp)$/i.test(item.mimeType)
+      ? item.mimeType.toLowerCase() : null;
+    const inlineData = item.body?.data ?? (item.body?.attachmentId ? options?.attachmentBodies?.get(item.body.attachmentId) : undefined);
+    if (contentId && inlineMime && inlineData) {
+      const bytes = Buffer.from(inlineData, 'base64url');
+      if (bytes.length > 2000000) throw new WorkspaceError('A Gmail inline image exceeds the supported 2 MB size. Review it in Gmail.', 422);
+      inlineImages.set(contentId.replace(/^<|>$/g, '').toLowerCase(), `data:${inlineMime};base64,${bytes.toString('base64')}`);
+      return;
+    }
     if (item.filename) {
       attachments.push({ name: item.filename, size: item.body?.size ?? 0, imported: false });
       return;
@@ -90,9 +103,26 @@ export function gmailContent(part: GmailPart, options?: { includeHtml: true }): 
   visit(part);
   const text = plain.length ? plain.join('\n') : emailHtmlToText(html.join('\n'));
   if (text.length > 2000000) throw new WorkspaceError('A matched Gmail message exceeds the supported text size. Review it in Gmail.', 422);
-  const htmlBody = html.join('\n');
+  const htmlBody = html.join('\n').replace(/\bcid:([^"'(\s>]+(?:\([^)]*\))?)/gi, (match, id: string) => {
+    let decoded = id;
+    try { decoded = decodeURIComponent(id); } catch { /* Keep the provider value when it is not valid URI encoding. */ }
+    return inlineImages.get(decoded.replace(/^<|>$/g, '').toLowerCase()) ?? match;
+  });
   if (htmlBody.length > 2000000) throw new WorkspaceError('A Gmail message exceeds the supported HTML size. Review it in Gmail.', 422);
   return options?.includeHtml ? { text, html: htmlBody, attachments } : { text, attachments };
+}
+
+export function gmailInlineAttachmentIds(part: GmailPart): string[] {
+  const ids = new Set<string>();
+  function visit(item: GmailPart): void {
+    const contentId = item.headers?.some((header) => header.name.toLowerCase() === 'content-id'
+      && Boolean(header.value.trim()));
+    const inlineMime = item.mimeType && /^(?:image\/png|image\/jpeg|image\/gif|image\/webp)$/i.test(item.mimeType);
+    if (contentId && inlineMime && !item.body?.data && item.body?.attachmentId) ids.add(item.body.attachmentId);
+    for (const child of item.parts ?? []) visit(child);
+  }
+  visit(part);
+  return [...ids];
 }
 
 async function contacts(db: SupabaseClient): Promise<Map<string, Contact[]>> {

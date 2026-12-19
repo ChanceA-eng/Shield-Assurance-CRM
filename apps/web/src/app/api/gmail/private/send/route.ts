@@ -4,7 +4,7 @@ import {
   emailDesignErrors, hasSignatureRow, hasUnresolvedSalesFields,
   parseEmailDesign, type EmailDesign,
 } from '@crm/shared';
-import { getApiSession } from '../../../../../lib/api-auth';
+import { apiActorName, getApiSession } from '../../../../../lib/api-auth';
 import { getSupabaseServerClient } from '../../../../../lib/supabase-server';
 import { getOwnGmailConnection, gmailRequest } from '../../../../../lib/gmail-provider';
 import { gmailMessages } from '../../../../../lib/gmail-sync';
@@ -65,12 +65,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!isUuid(requestId)) throw new WorkspaceError('A valid requestId UUID is required.', 400);
     if (input.mode !== 'new' && input.mode !== 'reply') throw new WorkspaceError('Choose a new email or a reply.', 400);
     const allowed = input.mode === 'new'
-      ? ['requestId', 'mode', 'to', 'subject', 'body', 'bodyDocument', 'emailDesign', 'sales_template']
-      : ['requestId', 'mode', 'replyPreview', 'body', 'bodyDocument', 'emailDesign', 'sales_template'];
+      ? ['requestId', 'mode', 'to', 'subject', 'body', 'bodyDocument', 'emailDesign', 'sales_template', 'useSignature']
+      : ['requestId', 'mode', 'replyPreview', 'body', 'bodyDocument', 'emailDesign', 'sales_template', 'useSignature'];
     if (Object.keys(input).some((key) => !allowed.includes(key))) throw new WorkspaceError('The send request contains unsupported fields.', 400);
     const body = typeof input.body === 'string' ? input.body.trim() : '';
     if (!body || body.length > bodyLimit) throw new WorkspaceError('Email body must contain 1–200,000 characters.', 400);
     const bodyDocument = messageDocument(input.bodyDocument, body);
+    if (input.useSignature !== undefined && typeof input.useSignature !== 'boolean') {
+      throw new WorkspaceError('Choose whether to include your Shield signature.', 400);
+    }
+    const useSignature = input.useSignature === true;
     if (input.emailDesign !== undefined && emailDesignErrors(input.emailDesign).length) {
       throw new WorkspaceError(emailDesignErrors(input.emailDesign).join(' '), 400);
     }
@@ -115,23 +119,29 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       throw new WorkspaceError('The selected template design changed. Apply the saved template again before sending.', 409);
     }
     const sourceDesign = provenance?.email_design ?? requestedDesign;
-    const sender = await getAgentEmailSender(db, session.user.id);
-    const design = signatureDesignHasFields(sourceDesign)
+    const fullSender = useSignature ? await getAgentEmailSender(db, session.user.id, { allowUnsavedProfile: true }) : null;
+    const senderName = fullSender?.name ?? apiActorName(session.user);
+    const designWithFields = useSignature && signatureDesignHasFields(sourceDesign)
       ? signatureDesignFields(sourceDesign, await getAgentSignatureFields(db, session.user.id)) : sourceDesign;
-    const signatureInDesign = hasSignatureRow(design?.rows);
-    const bodyWithSignature = signatureInDesign || body.endsWith(sender.signature) || body.includes(`-- \n${sender.signature}`)
-      ? body : `${body}\n\n-- \n${sender.signature}`;
+    const unsignedRows = designWithFields?.rows?.filter((row) => !row.signature);
+    const design = designWithFields && !useSignature && designWithFields.rows
+      ? (unsignedRows?.length ? { ...designWithFields, rows: unsignedRows } : { ...designWithFields, rows: undefined })
+      : designWithFields;
+    const signatureInDesign = useSignature && hasSignatureRow(design?.rows);
+    const signature = fullSender?.signature ?? '';
+    const bodyWithSignature = !useSignature || signatureInDesign || body.endsWith(signature) || body.includes(`-- \n${signature}`)
+      ? body : `${body}\n\n-- \n${signature}`;
     const signed: OutboundEmail = {
       to, subject, body: bodyWithSignature,
       ...(bodyDocument ? { bodyDocument } : {}),
-      ...(!signatureInDesign && sender.signatureDocument ? { signatureDocument: sender.signatureDocument } : {}),
-      ...(!signatureInDesign && sender.signatureRows ? { signatureRows: sender.signatureRows } : {}),
+      ...(useSignature && !signatureInDesign && fullSender?.signatureDocument ? { signatureDocument: fullSender.signatureDocument } : {}),
+      ...(useSignature && !signatureInDesign && fullSender?.signatureRows ? { signatureRows: fullSender.signatureRows } : {}),
       ...(design ? { emailDesign: design } : {}),
     };
 
     const requestKey = requestId.toLowerCase();
     const rfcMessageId = `<crm-private-${requestKey}@${connection.email.split('@')[1]}>`;
-    const raw = Buffer.from(agentMime(signed, connection.email, sender.name, rfcMessageId, reply)).toString('base64url');
+    const raw = Buffer.from(agentMime(signed, connection.email, senderName, rfcMessageId, reply)).toString('base64url');
     const contentHash = createHash('sha256').update(JSON.stringify({
       actor: session.user.id, connection: connection.id, mode: input.mode, preview,
       message: signed, salesTemplate: provenance,

@@ -10,7 +10,7 @@ export function sanitizeGmailHtml(html: string): string {
     allowedAttributes: {
       '*': ['style', 'align', 'valign', 'width', 'height', 'title'],
       a: ['href', 'title', 'target', 'rel'],
-      img: ['src', 'alt', 'width', 'height'],
+      img: ['src', 'alt', 'width', 'height', 'style'],
       td: ['colspan', 'rowspan', 'width', 'height', 'align', 'valign', 'style'],
       th: ['colspan', 'rowspan', 'width', 'height', 'align', 'valign', 'style'],
     },
@@ -18,7 +18,10 @@ export function sanitizeGmailHtml(html: string): string {
       'color', 'background-color', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height', 'text-align',
       'text-decoration', 'vertical-align', 'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right',
       'padding', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'border', 'border-color',
-      'border-style', 'border-width', 'border-collapse', 'width', 'height', 'max-width',
+      'border-style', 'border-width', 'border-collapse', 'border-radius', 'box-sizing', 'width', 'height', 'min-width',
+      'max-width', 'min-height', 'max-height', 'display', 'float', 'clear', 'table-layout', 'white-space', 'word-break',
+      'overflow-wrap', 'list-style', 'list-style-type', 'letter-spacing', 'text-indent', 'text-transform',
+      'object-fit', 'object-position',
     ].map((property) => [property, [safeStyle]])) },
     allowedSchemes: ['https', 'http', 'mailto', 'tel'],
     allowedSchemesByTag: { img: ['https', 'data'] },
@@ -30,7 +33,7 @@ export function sanitizeGmailHtml(html: string): string {
       },
       img: (_tag, attributes) => {
         const src = attributes.src ?? '';
-        if (!/^https:\/\//i.test(src) && !/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(src)) {
+        if (!/^https:\/\//i.test(src) && !/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z\d+/=\s]+$/i.test(src)) {
           delete attributes.src;
         }
         return { tagName: 'img', attribs: attributes };
