@@ -12,6 +12,7 @@ import { trackedAutomation } from '../../../../lib/automation-health';
 import { hasSignatureRow, parseEmailDocument, type EmailFormatting, type EmailDocument, type SalesTemplateSnapshot } from '@crm/shared';
 import { resendConfiguration, sendResendEmail } from '@crm/shared/resend';
 import { marketingEnvelope, requireMarketingConsent } from '../../../../lib/marketing-email';
+import { processCampaignTriggers } from '../../../../lib/email-campaign-triggers';
 
 interface ScheduledMessageRow {
   id: string;
@@ -31,6 +32,7 @@ interface ScheduledMessageRow {
   email_provider?: 'gmail' | 'resend' | null;
   campaign_classification?: 'marketing' | 'transactional' | null;
   preheader?: string | null;
+  campaign_id?: string | null;
   status: 'pending' | 'sent' | 'failed' | 'cancelled';
 }
 
@@ -59,12 +61,14 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
   let gmailResult: { sent: number; blocked: number };
   try { gmailResult = await processAgentScheduled(supabase, Math.min(limit, 50)); }
   catch (error) { return workspaceApiError(error, 'scheduled/agent-processing'); }
+  try { await processCampaignTriggers(supabase); }
+  catch (error) { return workspaceApiError(error, 'scheduled/campaign-trigger-processing'); }
 
   const nowIso = new Date().toISOString();
 
   const dueMessagesResult = await supabase
     .from('scheduled_messages')
-    .select('id,agent_user_id,client_id,lead_id,approved_recipient,gmail_connection_id,sales_template,approved_sender,body_document,preheader,send_at,channel,subject,body,automation_type,email_provider,campaign_classification,status')
+    .select('id,agent_user_id,client_id,lead_id,approved_recipient,gmail_connection_id,sales_template,approved_sender,body_document,preheader,campaign_id,send_at,channel,subject,body,automation_type,email_provider,campaign_classification,status')
     .eq('status', 'pending')
     .is('gmail_connection_id', null)
     .lte('send_at', nowIso)
@@ -111,6 +115,52 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
     if (!claim.data) continue;
     let deliveryError: string | null = null;
     let deliveredBody = message.body;
+    if (message.campaign_id && message.lead_id) {
+      const [campaign, enrollment] = await Promise.all([
+        supabase.from('email_campaign_drafts').select('stop_conditions,enabled').eq('id', message.campaign_id).maybeSingle(),
+        supabase.from('email_campaign_enrollments').select('status,enrolled_at,stop_reason,enrolled_stage')
+          .eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id).maybeSingle(),
+      ]);
+      const inbound = enrollment.data?.enrolled_at ? await supabase.from('canonical_communications').select('id')
+        .eq('lead_id', message.lead_id).eq('direction', 'inbound').gt('sent_at', enrollment.data.enrolled_at).limit(1)
+        : { data: [], error: null };
+      const [lead, appointment] = await Promise.all([
+        supabase.from('leads').select('status').eq('id', message.lead_id).maybeSingle(),
+        enrollment.data?.enrolled_at ? supabase.from('events').select('id')
+          .eq('related_type', 'lead').eq('related_id', message.lead_id).gte('created_at', enrollment.data.enrolled_at).limit(1)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      const optOut = campaign.data?.stop_conditions?.unsubscribe === true && message.approved_recipient
+        ? await supabase.from('outreach_opt_outs').select('email').eq('email', message.approved_recipient.toLowerCase()).maybeSingle()
+        : { data: null, error: null };
+      if (campaign.error || enrollment.error || inbound.error || lead.error || appointment.error || optOut.error) {
+        deliveryError = campaign.error?.message ?? enrollment.error?.message ?? inbound.error?.message
+          ?? lead.error?.message ?? appointment.error?.message ?? optOut.error?.message ?? 'Campaign state could not be checked.';
+      } else if (!campaign.data?.enabled || enrollment.data?.status !== 'active') {
+        deliveryError = enrollment.data?.stop_reason || 'Campaign stopped for this recipient.';
+      } else if (campaign.data.stop_conditions?.reply === true && inbound.data?.length) {
+        await supabase.from('email_campaign_enrollments').update({
+          status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'reply',
+        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        deliveryError = 'Campaign stopped because the contact replied.';
+      } else if (campaign.data.stop_conditions?.stage_change === true && enrollment.data?.enrolled_stage
+        && lead.data?.status && lead.data.status !== enrollment.data.enrolled_stage) {
+        await supabase.from('email_campaign_enrollments').update({
+          status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'stage_change',
+        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        deliveryError = 'Campaign stopped because the lead stage changed.';
+      } else if (campaign.data.stop_conditions?.appointment === true && appointment.data?.length) {
+        await supabase.from('email_campaign_enrollments').update({
+          status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'appointment',
+        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        deliveryError = 'Campaign stopped because an appointment was created.';
+      } else if (optOut.data) {
+        await supabase.from('email_campaign_enrollments').update({
+          status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'unsubscribe',
+        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        deliveryError = 'Campaign stopped because the contact unsubscribed.';
+      }
+    }
 
     const contactEmail = Boolean(message.lead_id || (!message.client_id && message.approved_recipient));
     if (contactEmail) {

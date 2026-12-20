@@ -7,6 +7,18 @@ import { databaseError } from './workspace-api';
 export type EmailCampaignProvider = 'gmail' | 'resend';
 export type EmailCampaignClassification = 'transactional' | 'marketing';
 export type EmailCampaignStatus = 'draft' | 'review' | 'scheduled' | 'launched' | 'completed' | 'archived';
+export type EmailCampaignTriggerType = 'manual' | 'new_lead' | 'stage_change' | 'birthday' | 'holiday';
+export interface EmailCampaignFilter { id: string; field: 'status' | 'line_of_business' | 'agent_user_id' | 'business';
+  operator: 'equals' | 'not_equals' | 'contains'; value: string }
+export type EmailCampaignAction = {
+  id: string; type: 'email'; day: number; enabled: boolean; subject: string; body: string; preheader: string;
+  template: { id: string; revision: number; email_design?: SalesTemplate['email_design'] };
+  gmail_connection_id?: string | null; approved_sender?: Record<string, unknown> | null;
+} | {
+  id: string; type: 'task'; day: number; enabled: boolean; task_subject: string; task_description: string;
+};
+export interface EmailCampaignTrigger { type: EmailCampaignTriggerType; value: string; start_at?: string }
+export interface EmailCampaignStopConditions { reply: boolean; unsubscribe: boolean; stage_change: boolean; appointment: boolean }
 
 export interface EmailCampaignAudience {
   leadId: string;
@@ -25,6 +37,14 @@ export interface EmailCampaignDraft {
   id: string;
   created_by: string;
   name: string;
+  description: string;
+  enabled: boolean;
+  trigger_definition: EmailCampaignTrigger;
+  targeting_rules: EmailCampaignFilter[];
+  actions: EmailCampaignAction[];
+  stop_conditions: EmailCampaignStopConditions;
+  enrolled_count: number;
+  last_evaluated_at: string | null;
   status: EmailCampaignStatus;
   provider: EmailCampaignProvider;
   classification: EmailCampaignClassification;
@@ -59,6 +79,23 @@ export function parseEmailCampaignInput(value: unknown): Omit<EmailCampaignDraft
   if (!isRecord(value)) throw new WorkspaceError('Campaign details are required.', 400);
   const name = typeof value.name === 'string' ? value.name.trim() : '';
   if (name.length > 120) throw new WorkspaceError('Campaign name must be at most 120 characters.', 400);
+  const description = typeof value.description === 'string' ? value.description.trim() : '';
+  if (description.length > 500) throw new WorkspaceError('Campaign description must be at most 500 characters.', 400);
+  if (typeof value.enabled !== 'boolean') throw new WorkspaceError('Choose whether the campaign is active.', 400);
+  if (!isRecord(value.trigger_definition) || !['manual', 'new_lead', 'stage_change', 'birthday', 'holiday'].includes(String(value.trigger_definition.type))
+    || typeof value.trigger_definition.value !== 'string') {
+    throw new WorkspaceError('Choose a campaign trigger.', 400);
+  }
+  if (!Array.isArray(value.targeting_rules) || value.targeting_rules.length > 12 || value.targeting_rules.some((rule) =>
+    !isRecord(rule) || typeof rule.id !== 'string' || !['status', 'line_of_business', 'agent_user_id', 'business'].includes(String(rule.field))
+    || !['equals', 'not_equals', 'contains'].includes(String(rule.operator)) || typeof rule.value !== 'string'
+  )) throw new WorkspaceError('Campaign targeting rules are invalid.', 400);
+  if (!Array.isArray(value.actions)) throw new WorkspaceError('Campaign actions are required.', 400);
+  const stopConditions = value.stop_conditions;
+  if (!isRecord(stopConditions) || !['reply', 'unsubscribe', 'stage_change', 'appointment']
+    .every((key) => typeof stopConditions[key] === 'boolean')) {
+    throw new WorkspaceError('Campaign stop conditions are invalid.', 400);
+  }
   if (typeof value.status !== 'string' || !['draft', 'review'].includes(value.status)) {
     throw new WorkspaceError('Choose whether to save this campaign as a draft or for review.', 400);
   }
@@ -90,6 +127,14 @@ export function parseEmailCampaignInput(value: unknown): Omit<EmailCampaignDraft
   }
   return {
     name,
+    description,
+    enabled: value.enabled,
+    trigger_definition: value.trigger_definition as unknown as EmailCampaignTrigger,
+    targeting_rules: value.targeting_rules as EmailCampaignFilter[],
+    actions: value.actions as EmailCampaignAction[],
+    stop_conditions: stopConditions as unknown as EmailCampaignStopConditions,
+    enrolled_count: typeof value.enrolled_count === 'number' ? value.enrolled_count : 0,
+    last_evaluated_at: typeof value.last_evaluated_at === 'string' ? value.last_evaluated_at : null,
     status: value.status as 'draft' | 'review',
     provider: provider(value.provider),
     classification: classification(value.classification),

@@ -15,8 +15,8 @@ import InfoHint from '../ui/InfoHint';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import type {
-  EmailCampaignClassification, EmailCampaignDraft, EmailCampaignMessage,
-  EmailCampaignProvider,
+  EmailCampaignAction, EmailCampaignClassification, EmailCampaignDraft, EmailCampaignFilter, EmailCampaignMessage,
+  EmailCampaignProvider, EmailCampaignStopConditions, EmailCampaignTrigger,
 } from '../../lib/email-campaigns';
 import TemplateCanvasEditor from './TemplateCanvasEditor';
 
@@ -47,6 +47,10 @@ const builderSteps: Array<{ id: BuilderStep; label: string; icon: typeof Users }
 const statusFilters = ['all', 'draft', 'scheduled', 'active', 'completed'] as const;
 const providerLabels: Record<EmailCampaignProvider, string> = {
   gmail: 'My Gmail', resend: 'Agency email',
+};
+const triggerLabels: Record<EmailCampaignTrigger['type'], string> = {
+  manual: 'Manual audience', new_lead: 'New lead', stage_change: 'Lead stage changes',
+  birthday: 'Birthday', holiday: 'Holiday',
 };
 
 function campaignSenderAccounts(value: string): string[] {
@@ -88,6 +92,16 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
   const [selectedTemplate, setSelectedTemplate] = useState<SalesTemplate | null>(null);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [name, setName] = useState('Untitled campaign');
+  const [description, setDescription] = useState('');
+  const [trigger, setTrigger] = useState<EmailCampaignTrigger>({ type: 'manual', value: '' });
+  const [targetingRules, setTargetingRules] = useState<EmailCampaignFilter[]>([]);
+  const [stopConditions, setStopConditions] = useState<EmailCampaignStopConditions>({
+    reply: true, unsubscribe: true, stage_change: true, appointment: true,
+  });
+  const [actions, setActions] = useState<EmailCampaignAction[]>([]);
+  const [activeActionId, setActiveActionId] = useState('');
+  const [enabled, setEnabled] = useState(false);
+  const [validation, setValidation] = useState<Record<string, string>>({});
   const [preheader, setPreheader] = useState('');
   const [provider, setProvider] = useState<EmailCampaignProvider>('gmail');
   const [classification, setClassification] = useState<EmailCampaignClassification>('marketing');
@@ -125,6 +139,13 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
           ?? (await workspaceFetch<{ campaign: EmailCampaignDraft }>(`/api/email-campaigns?id=${encodeURIComponent(campaignId)}`)).campaign;
         setDraftId(saved.id);
         setName(saved.name || 'Untitled campaign');
+        setDescription(saved.description ?? '');
+        setEnabled(saved.enabled);
+        setTrigger(saved.trigger_definition ?? { type: 'manual', value: '' });
+        setTargetingRules(saved.targeting_rules ?? []);
+        setStopConditions(saved.stop_conditions ?? { reply: true, unsubscribe: true, stage_change: true, appointment: true });
+        setActions(saved.actions ?? []);
+        setActiveActionId(saved.actions?.[0]?.id ?? '');
         setProvider(saved.provider);
         setClassification(saved.classification);
         setSelectedLeadIds(saved.audience.map((lead) => lead.leadId));
@@ -139,6 +160,13 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
         setAcknowledged(saved.acknowledged);
       } else if (source) {
         setName(`${source.name || 'Untitled campaign'} copy`);
+        setDescription(source.description ?? '');
+        setTrigger(source.trigger_definition);
+        setTargetingRules(source.targeting_rules);
+        setStopConditions(source.stop_conditions);
+        setActions(source.actions);
+        setActiveActionId(source.actions[0]?.id ?? '');
+        setEnabled(false);
         setProvider(source.provider);
         setClassification(source.classification);
         setSelectedLeadIds(source.audience.map((lead) => lead.leadId));
@@ -175,6 +203,7 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
     gmail: gmailConnected || Boolean(data?.providerReadiness.gmail),
     resend: Boolean(data?.providerReadiness.resend),
   };
+  const activeAction = actions.find((action) => action.id === activeActionId) ?? actions[0] ?? null;
 
   const listRows = [
     ...drafts.map((draft) => ({
@@ -195,6 +224,12 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
 
   const draftPayload = (status: 'draft' | 'review' = 'draft') => ({
     name: name.trim(),
+    description,
+    enabled,
+    trigger_definition: trigger,
+    targeting_rules: targetingRules,
+    actions,
+    stop_conditions: stopConditions,
     status,
     provider,
     classification,
@@ -209,6 +244,31 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
     preheader,
     acknowledged,
   });
+
+  const validateStep = (current: BuilderStep): boolean => {
+    const issues: Record<string, string> = {};
+    if (current === 'audience') {
+      if (!name.trim() || name.trim() === 'Untitled campaign') issues.name = 'Campaign name is required.';
+      if (!trigger.type) issues.trigger = 'Choose what starts this campaign.';
+      if (trigger.type === 'manual' && !selectedLeadIds.length) issues.audience = 'Select at least one contact.';
+      if (trigger.type === 'holiday' && !trigger.start_at) issues.trigger = 'Choose the holiday date.';
+      if (trigger.type === 'stage_change' && !trigger.value.trim()) issues.trigger = 'Choose the lead stage.';
+    }
+    if (current === 'content') {
+      if (!actions.length) issues.actions = 'Add at least one email or task action.';
+      for (const action of actions.filter((item) => item.enabled)) {
+        if (action.type === 'email' && (!action.subject.trim() || !action.body.trim())) {
+          issues[`action:${action.id}`] = 'Complete the email subject and body.';
+        }
+        if (action.type === 'task' && !action.task_subject.trim()) issues[`action:${action.id}`] = 'Add a task title.';
+      }
+    }
+    if (current === 'schedule') {
+      if (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 50) issues.dailyLimit = 'Daily limit must be 1-50.';
+    }
+    setValidation(issues);
+    return Object.keys(issues).length === 0;
+  };
 
   const saveDraft = async (status: 'draft' | 'review' = 'draft', quiet = false): Promise<string | null> => {
     if (busy) return null;
@@ -231,20 +291,26 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
   };
 
   const prepareMessages = async (): Promise<void> => {
-    if (!selectedTemplate || !selectedAudience.length || preparing) return;
+    if (!actions.some((action) => action.enabled) || (trigger.type === 'manual' && !selectedAudience.length) || preparing) return;
     setPreparing(true); setError('');
     try {
       const prepared: EmailCampaignMessage[] = [];
       for (const lead of selectedAudience) {
-        const rendered = selectedTemplate.id.startsWith('campaign_blank_')
-          ? { subject: selectedTemplate.subject, body: selectedTemplate.email_body }
-          : await workspaceFetch<{ subject: string; body: string }>('/api/sales-templates', {
+        const firstEmail = actions.find((action) => action.enabled && action.type === 'email');
+        const previewTemplate = firstEmail?.type === 'email'
+          ? selectedTemplate
+          : selectedTemplate ?? null;
+        const rendered = firstEmail?.type === 'email'
+          ? { subject: firstEmail.subject, body: firstEmail.body }
+          : previewTemplate?.id.startsWith('campaign_blank_')
+          ? { subject: previewTemplate.subject, body: previewTemplate.email_body }
+          : previewTemplate ? await workspaceFetch<{ subject: string; body: string }>('/api/sales-templates', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ confirmed: true, conversation: `lead:${lead.id}`, channel: 'email',
-              id: selectedTemplate.id, revision: selectedTemplate.revision }),
-          });
+              id: previewTemplate.id, revision: previewTemplate.revision }),
+          }) : { subject: '', body: '' };
         prepared.push({ leadId: lead.id, subject: rendered.subject, body: rendered.body,
-          citedSignals: [`CRM lead: ${lead.full_name}`, `Template: ${selectedTemplate.name}`] });
+          citedSignals: [`CRM lead: ${lead.full_name}`, `Template: ${previewTemplate?.name ?? 'Campaign action'}`] });
       }
       setMessages(prepared);
       setActiveMessageId(prepared[0]?.leadId ?? '');
@@ -258,6 +324,7 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
 
   const launch = async (): Promise<void> => {
     if (!acknowledged || busy) return;
+    if (!enabled) { setError('Activate the campaign in Schedule before launch.'); return; }
     const id = await saveDraft('review', true);
     if (!id) return;
     if (!readiness[provider]) {
@@ -287,7 +354,9 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
         <div className="min-w-0 flex-1">
           <label className="sr-only" htmlFor="campaign-title">Campaign title</label>
           <input id="campaign-title" aria-label="Campaign title" className="w-full border-0 bg-transparent text-lg font-bold text-cui-dark outline-none"
-            value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+            value={name} maxLength={120} aria-invalid={Boolean(validation.name)}
+            onChange={(event) => { setName(event.target.value); setValidation((current) => ({ ...current, name: '' })); }} />
+          {validation.name ? <p role="alert" className="mt-1 text-xs text-cui-danger">{validation.name}</p> : null}
           <p className="mt-1 text-xs text-cui-muted">{draftId ? 'Draft saved' : 'New draft'} · {selectedLeadIds.length} contacts</p>
         </div>
         <div className="flex items-center gap-2">
@@ -301,7 +370,10 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
 
       <div className="crm-tabs overflow-x-auto" role="tablist" aria-label="Campaign setup">
         {builderSteps.map(({ id, label, icon: Icon }, index) => <button key={id} type="button" className="crm-tab whitespace-nowrap"
-          role="tab" aria-selected={step === id} onClick={() => setStep(id)}>
+          role="tab" aria-selected={step === id} onClick={() => {
+            if (index > builderSteps.findIndex((item) => item.id === step) && !validateStep(step)) return;
+            setStep(id);
+          }}>
           <Icon size={15} /> {index + 1}. {label}
         </button>)}
       </div>
@@ -309,8 +381,57 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
       {loading ? <Card><CardBody><p role="status" className="text-sm text-cui-muted">Loading campaign workspace...</p></CardBody></Card> : null}
 
       {!loading && step === 'audience' ? <Card>
-        <CardHeader>Audience & goal</CardHeader>
+        <CardHeader>Trigger & audience</CardHeader>
         <CardBody className="space-y-4">
+          <label className="block text-xs font-semibold">Description
+            <input aria-label="Campaign description" className="crm-input mt-1 w-full" maxLength={500} value={description}
+              onChange={(event) => setDescription(event.target.value)} placeholder="Why this campaign exists" />
+          </label>
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="text-xs font-semibold">Campaign trigger
+              <select className={`crm-input mt-1 ${validation.trigger ? 'border-cui-danger ring-1 ring-cui-danger' : ''}`}
+                aria-invalid={Boolean(validation.trigger)} value={trigger.type}
+                onChange={(event) => { setTrigger({ type: event.target.value as EmailCampaignTrigger['type'], value: '' }); setValidation((current) => ({ ...current, trigger: '' })); }}>
+                <option value="manual">Manual audience</option>
+                <option value="new_lead">New lead created</option>
+                <option value="stage_change">Lead stage changes</option>
+                <option value="birthday">Birthday</option>
+                <option value="holiday">Holiday or date</option>
+              </select>
+              {validation.trigger ? <span role="alert" className="mt-1 block text-xs text-cui-danger">{validation.trigger}</span> : null}
+            </label>
+            {trigger.type === 'stage_change' ? <label className="text-xs font-semibold">Stage
+              <select className="crm-input mt-1" value={trigger.value} onChange={(event) => setTrigger({ ...trigger, value: event.target.value })}>
+                <option value="">Choose stage</option><option value="new">New</option><option value="contacted">Contacted</option>
+                <option value="quoted">Quoted</option><option value="follow_up">Follow-up</option>
+              </select></label> : trigger.type === 'holiday' ? <label className="text-xs font-semibold">Campaign date
+              <input className="crm-input mt-1" type="date" value={trigger.start_at?.slice(0, 10) ?? ''}
+                onChange={(event) => setTrigger({ ...trigger, value: event.target.value, start_at: `${event.target.value}T09:00:00` })} /></label>
+              : null}
+          </div>
+          <section className="rounded border border-cui-border p-3">
+            <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">Targeting rules <span className="text-xs font-normal text-cui-muted">Optional</span></h3>
+              <button type="button" className="crm-button" onClick={() => setTargetingRules([...targetingRules, {
+                id: crypto.randomUUID(), field: 'status', operator: 'equals', value: '',
+              }])}><Plus size={14} /> Add rule</button></div>
+            <div className="space-y-2">{targetingRules.map((rule, index) => <div key={rule.id} className="grid gap-2 rounded bg-cui-light p-2 md:grid-cols-[1fr_1fr_2fr_auto]">
+              <select aria-label={`Rule ${index + 1} field`} className="crm-input" value={rule.field}
+                onChange={(event) => setTargetingRules(targetingRules.map((item) => item.id === rule.id ? { ...item, field: event.target.value as EmailCampaignFilter['field'] } : item))}>
+                <option value="status">Lead status</option><option value="line_of_business">Line of business</option>
+                <option value="agent_user_id">Assigned agent</option><option value="business">Company</option>
+              </select>
+              <select aria-label={`Rule ${index + 1} operator`} className="crm-input" value={rule.operator}
+                onChange={(event) => setTargetingRules(targetingRules.map((item) => item.id === rule.id ? { ...item, operator: event.target.value as EmailCampaignFilter['operator'] } : item))}>
+                <option value="equals">is</option><option value="not_equals">is not</option><option value="contains">contains</option>
+              </select>
+              <input aria-label={`Rule ${index + 1} value`} className="crm-input" value={rule.value}
+                onChange={(event) => setTargetingRules(targetingRules.map((item) => item.id === rule.id ? { ...item, value: event.target.value } : item))}
+                placeholder="Value" />
+              <button type="button" className="crm-button" aria-label={`Remove rule ${index + 1}`}
+                onClick={() => setTargetingRules(targetingRules.filter((item) => item.id !== rule.id))}>Remove</button>
+            </div>)}</div>
+          </section>
+          {trigger.type === 'manual' ? <>
           <div className="flex flex-wrap items-end gap-2">
             <label className="min-w-0 flex-1 text-xs font-semibold">Find contacts
               <input className="crm-input mt-1 w-full" value={leadSearch} onChange={(event) => setLeadSearch(event.target.value)}
@@ -322,9 +443,9 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
             {selectedLeadIds.length ? <button type="button" className="crm-button" onClick={() => { setSelectedLeadIds([]); setMessages([]); }}>Clear</button> : null}
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded bg-cui-light p-3"><p className="text-xs text-cui-muted">Estimated recipients</p><p className="text-xl font-bold">{selectedLeadIds.length}</p></div>
+            <div className={`rounded p-3 ${validation.audience ? 'bg-cui-danger/10 ring-1 ring-cui-danger' : 'bg-cui-light'}`}><p className="text-xs text-cui-muted">Estimated recipients</p><p className="text-xl font-bold">{selectedLeadIds.length}</p></div>
             <div className="rounded bg-cui-light p-3"><p className="text-xs text-cui-muted">Suppression</p><p className="text-sm font-semibold">Unsubscribed and blocked excluded</p></div>
-            <div className="rounded bg-cui-light p-3"><p className="text-xs text-cui-muted">Goal</p><select aria-label="Campaign goal" className="crm-input mt-1"><option>Start a conversation</option><option>Follow up</option><option>Schedule an appointment</option><option>Share an update</option></select></div>
+            <div className="rounded bg-cui-light p-3"><p className="text-xs text-cui-muted">Audience mode</p><p className="text-sm font-semibold">Manual + rules</p></div>
           </div>
           <div className="grid max-h-[30rem] gap-2 overflow-y-auto md:grid-cols-2 xl:grid-cols-3">
             {audience.map((lead) => <label key={lead.id} className="flex cursor-pointer items-start gap-3 rounded border border-cui-border p-3 hover:bg-cui-light">
@@ -337,47 +458,90 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
                 <span className="block truncate text-xs text-cui-muted">{lead.company || lead.email}</span></span>
             </label>)}
           </div>
+          {validation.audience ? <p role="alert" className="text-xs text-cui-danger">{validation.audience}</p> : null}
+          </> : <p className="text-sm text-cui-muted">Recipients enroll when this trigger occurs and match the rules above.</p>}
         </CardBody>
       </Card> : null}
 
       {!loading && step === 'content' ? <Card>
-        <CardHeader actions={<Link href="/templates" className="crm-button"><LayoutTemplate size={15} /> Email Library</Link>}>Email content</CardHeader>
+        <CardHeader actions={<Link href="/templates" className="crm-button"><LayoutTemplate size={15} /> Email Library</Link>}>Campaign actions</CardHeader>
         <CardBody className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="crm-tabs flex-nowrap overflow-x-auto">{categories.map((category) => <button type="button" key={category} className="crm-tab whitespace-nowrap"
-              aria-pressed={templateCategory === category} onClick={() => setTemplateCategory(category)}>{category === 'all' ? 'All' : category}</button>)}</div>
-            <input aria-label="Search email templates" className="crm-input min-w-48 flex-1" value={templateSearch}
-              onChange={(event) => setTemplateSearch(event.target.value)} placeholder="Search templates" />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-            <div className="max-h-[36rem] space-y-2 overflow-y-auto">
-              <button type="button" className={`w-full rounded border p-3 text-left ${selectedTemplate?.id.startsWith('campaign_blank_') ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
-                onClick={() => { setSelectedTemplate(blankTemplate()); setMessages([]); }}>
-                <span className="block text-sm font-semibold">Create from scratch</span>
-                <span className="mt-1 block text-xs text-cui-muted">Open the email canvas</span>
-              </button>
-              {visibleTemplates.map((template) => <button type="button" key={template.id}
-                className={`w-full rounded border p-3 text-left ${selectedTemplate?.id === template.id ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
-                onClick={() => { setSelectedTemplate(template); setMessages([]); }}>
-                <span className="block text-sm font-semibold">{template.name}</span>
-                <span className="mt-1 block truncate text-xs text-cui-muted">{template.subject}</span>
-              </button>)}
-            </div>
+          <div className="grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+            <aside className="space-y-3">
+              <div className="rounded border border-cui-border bg-cui-light p-3">
+                <p className="text-xs font-semibold uppercase text-cui-muted">Sequence preview</p>
+                <ol className="mt-3 space-y-2 text-sm">
+                  <li className="rounded bg-white p-2"><span className="font-semibold">{triggerLabels[trigger.type]}</span><span className="block text-xs text-cui-muted">{selectedLeadIds.length || 'Rule-based'} recipients</span></li>
+                  {actions.map((action) => <li key={action.id} className={`rounded p-2 ${activeAction?.id === action.id ? 'border border-cui-primary bg-white' : 'bg-white'}`}>
+                    <button type="button" className="w-full text-left" onClick={() => setActiveActionId(action.id)}>
+                      <span className="font-semibold">{action.type === 'email' ? 'Send email' : 'Create task'}</span>
+                      <span className="ml-2 text-xs text-cui-primary-strong">Day {action.day}</span>
+                      <span className="block truncate text-xs text-cui-muted">{action.type === 'email' ? action.subject || 'Untitled email' : action.task_subject}</span>
+                    </button>
+                  </li>)}
+                  <li className="rounded bg-white p-2"><span className="font-semibold">Stop rules</span><span className="block text-xs text-cui-muted">{Object.entries(stopConditions).filter(([, value]) => value).map(([key]) => key.replace('_', ' ')).join(' · ')}</span></li>
+                </ol>
+              </div>
+              <button type="button" className="crm-button-primary w-full" onClick={() => {
+                const template = blankTemplate();
+                const action: EmailCampaignAction = { id: crypto.randomUUID(), type: 'email', day: 0, enabled: true,
+                  subject: '', body: '', preheader, template: { id: template.id, revision: template.revision, email_design: template.email_design } };
+                setSelectedTemplate(template); setActions([...actions, action]); setActiveActionId(action.id);
+              }}><Plus size={15} /> Add email</button>
+              <button type="button" className="crm-button w-full" onClick={() => {
+                const action: EmailCampaignAction = { id: crypto.randomUUID(), type: 'task', day: actions.length ? 3 : 0,
+                  enabled: true, task_subject: '', task_description: '' };
+                setActions([...actions, action]); setActiveActionId(action.id);
+              }}>Add follow-up task</button>
+              {validation.actions ? <p role="alert" className="text-xs text-cui-danger">{validation.actions}</p> : null}
+            </aside>
             <div className="min-w-0 space-y-3">
-              {selectedTemplate ? <>
+              {activeAction?.type === 'email' ? <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs font-semibold">Day<input aria-label="Email action day" className="crm-input ml-2 !w-20" type="number" min={0} max={365}
+                    value={activeAction.day} onChange={(event) => setActions(actions.map((item) => item.id === activeAction.id ? { ...item, day: event.target.valueAsNumber } : item))} /></label>
+                  <details className="relative ml-auto">
+                    <summary className="crm-button cursor-pointer list-none">Choose template</summary>
+                    <div className="absolute right-0 top-full z-30 mt-2 w-[min(28rem,90vw)] rounded border border-cui-border bg-cui-panel p-3 shadow-panel">
+                      <input aria-label="Search email templates" className="crm-input w-full" value={templateSearch}
+                        onChange={(event) => setTemplateSearch(event.target.value)} placeholder="Search templates" />
+                      <div className="mt-2 flex flex-wrap gap-2">{categories.map((category) => <button type="button" key={category} className="crm-button text-xs"
+                        onClick={() => setTemplateCategory(category)}>{category === 'all' ? 'All' : category}</button>)}</div>
+                      <button type="button" className="crm-button mt-2 w-full" onClick={(event) => {
+                        const template = blankTemplate(); setSelectedTemplate(template);
+                        setActions(actions.map((item) => item.id === activeAction.id ? { ...item, subject: '', body: '', preheader,
+                          template: { id: template.id, revision: 0, email_design: template.email_design } } : item));
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                      }}>Create from scratch</button>
+                      <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">{visibleTemplates.map((template) => <button type="button" key={template.id}
+                        className="w-full rounded border border-cui-border p-2 text-left hover:bg-cui-light" onClick={(event) => {
+                          setSelectedTemplate(template);
+                          setActions(actions.map((item) => item.id === activeAction.id ? { ...item, subject: template.subject, body: template.email_body,
+                            preheader, template: { id: template.id, revision: template.revision, email_design: template.email_design } } : item));
+                          event.currentTarget.closest('details')?.removeAttribute('open');
+                        }}><span className="block text-sm font-semibold">{template.name}</span><span className="block truncate text-xs text-cui-muted">{template.subject}</span></button>)}</div>
+                    </div>
+                  </details>
+                </div>
                 <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
                   <label className="text-xs font-semibold">Subject
-                    <input className="crm-input mt-1" maxLength={1000} value={selectedTemplate.subject}
-                      onChange={(event) => { setSelectedTemplate({ ...selectedTemplate, subject: event.target.value }); setMessages([]); }} />
+                    <input aria-label="Email action subject" className={`crm-input mt-1 ${validation[`action:${activeAction.id}`] ? 'border-cui-danger ring-1 ring-cui-danger' : ''}`}
+                      maxLength={1000} value={activeAction.subject}
+                      onChange={(event) => setActions(actions.map((item) => item.id === activeAction.id ? { ...item, subject: event.target.value } : item))} />
                   </label>
                   <label className="text-xs font-semibold">Preheader
-                    <input className="crm-input mt-1" maxLength={250} value={preheader}
-                      onChange={(event) => setPreheader(event.target.value)} />
+                    <input aria-label="Email action preheader" className="crm-input mt-1" maxLength={250} value={activeAction.preheader}
+                      onChange={(event) => setActions(actions.map((item) => item.id === activeAction.id ? { ...item, preheader: event.target.value } : item))} />
                   </label>
                 </div>
                 <div className="min-h-[42rem] overflow-hidden rounded border border-cui-border">
-                  <TemplateCanvasEditor template={selectedTemplate} onChange={(next) => {
-                    setSelectedTemplate(next); setMessages([]);
+                  <TemplateCanvasEditor template={{ ...(selectedTemplate ?? blankTemplate()), subject: activeAction.subject, email_body: activeAction.body,
+                    email_design: activeAction.template.email_design }} onChange={(next) => {
+                    setSelectedTemplate(next);
+                    setActions(actions.map((item) => item.id === activeAction.id ? {
+                      ...item, subject: next.subject, body: next.email_body,
+                      template: { ...('template' in item ? item.template : {}), id: next.id, revision: next.revision, email_design: next.email_design },
+                    } : item));
                   }} disabled={busy} onUpload={(uploading) => setBusy(uploading)}
                     channelControl={<span className="text-xs font-semibold text-cui-muted">Email</span>}
                     tags={<span />}
@@ -385,9 +549,19 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
                     onBodySelection={() => {}}
                     settings={<p className="text-xs text-cui-muted">Subject and preheader are edited above the canvas.</p>} />
                 </div>
-                {selectedTemplate.subject.includes('{{') || selectedTemplate.email_body.includes('{{')
-                  ? <div className="flex items-center gap-2 text-xs text-cui-muted"><CircleAlert size={15} /> Merge fields are checked for each recipient before review.</div> : null}
-              </> : <p className="text-sm text-cui-muted">Choose a template or start with a blank email.</p>}
+                {validation[`action:${activeAction.id}`] ? <p role="alert" className="text-xs text-cui-danger">{validation[`action:${activeAction.id}`]}</p> : null}
+                <div className="flex justify-end"><button type="button" className="crm-button" onClick={() => {
+                  setActions(actions.filter((item) => item.id !== activeAction.id)); setActiveActionId(actions.find((item) => item.id !== activeAction.id)?.id ?? '');
+                }}>Delete email action</button></div>
+              </> : activeAction?.type === 'task' ? <div className={`space-y-3 rounded border p-4 ${validation[`action:${activeAction.id}`] ? 'border-cui-danger' : 'border-cui-border'}`}>
+                <label className="block text-xs font-semibold">Day<input aria-label="Task action day" className="crm-input mt-1 w-24" type="number" min={0} max={365}
+                  value={activeAction.day} onChange={(event) => setActions(actions.map((item) => item.id === activeAction.id ? { ...item, day: event.target.valueAsNumber } : item))} /></label>
+                <label className="block text-xs font-semibold">Task title<input aria-label="Task action title" className="crm-input mt-1" maxLength={240}
+                  value={activeAction.task_subject} onChange={(event) => setActions(actions.map((item) => item.id === activeAction.id ? { ...item, task_subject: event.target.value } : item))} /></label>
+                <label className="block text-xs font-semibold">Task details<textarea aria-label="Task action details" className="crm-input mt-1" rows={4} maxLength={2000}
+                  value={activeAction.task_description} onChange={(event) => setActions(actions.map((item) => item.id === activeAction.id ? { ...item, task_description: event.target.value } : item))} /></label>
+                {validation[`action:${activeAction.id}`] ? <p role="alert" className="text-xs text-cui-danger">{validation[`action:${activeAction.id}`]}</p> : null}
+              </div> : <p className="rounded border border-dashed border-cui-border p-8 text-center text-sm text-cui-muted">Add an email or follow-up task to begin the sequence.</p>}
             </div>
           </div>
         </CardBody>
@@ -424,12 +598,31 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
                 onChange={(event) => setSendAt(event.target.value)} />
             </label>
             <label className="text-xs font-semibold">Daily limit
-              <input aria-label="Daily contact limit" type="number" min={1} max={50} className="crm-input mt-1" value={dailyLimit}
+              <input aria-label="Daily contact limit" type="number" min={1} max={50}
+                className={`crm-input mt-1 ${validation.dailyLimit ? 'border-cui-danger ring-1 ring-cui-danger' : ''}`}
+                aria-invalid={Boolean(validation.dailyLimit)} value={dailyLimit}
                 onChange={(event) => setDailyLimit(event.target.valueAsNumber)} />
+              {validation.dailyLimit ? <span role="alert" className="mt-1 block text-xs text-cui-danger">{validation.dailyLimit}</span> : null}
             </label>
             <label className="flex items-center gap-2 self-end text-sm"><input type="checkbox" checked={trackingEnabled}
               onChange={(event) => setTrackingEnabled(event.target.checked)} /> Track opens and clicks when supported</label>
           </div>
+          <fieldset className="grid gap-2 rounded border border-cui-border p-4 sm:grid-cols-2">
+            <legend className="px-2 text-sm font-semibold">Stop campaign when</legend>
+            {([
+              ['reply', 'The contact replies'],
+              ['unsubscribe', 'The contact unsubscribes'],
+              ['stage_change', 'The lead stage changes'],
+              ['appointment', 'An appointment is booked'],
+            ] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={stopConditions[key]} onChange={(event) => setStopConditions({ ...stopConditions, [key]: event.target.checked })} />{label}
+            </label>)}
+          </fieldset>
+          <label className="flex items-start gap-2 rounded border border-cui-border p-3 text-sm">
+            <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+            {trigger.type === 'manual' ? 'Activate campaign at launch' : 'Activate automatically for matching future trigger events'}
+          </label>
+          {validation.provider ? <p role="alert" className="text-sm text-cui-danger">{validation.provider}</p> : null}
           {!readiness[provider] ? <div className="flex items-center gap-2 rounded border border-cui-warning/50 bg-cui-warning/10 p-3 text-sm">
             <CircleAlert size={16} className="shrink-0" /><span>{providerLabels[provider]} needs connection or deployment setup before sending. Your campaign can still be saved.</span>
             <InfoHint label={`${providerLabels[provider]} setup`}>Configure {providerLabels[provider]} from My Account or workspace settings. Drafts and previews remain available.</InfoHint>
@@ -449,9 +642,10 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
             <h3 className="mb-3 text-sm font-semibold">Readiness</h3>
             <ul className="space-y-2 text-sm">
               <li className="flex items-center gap-2">{selectedAudience.length ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} />} Audience selected</li>
-              <li className="flex items-center gap-2">{selectedTemplate?.subject && selectedTemplate.email_body ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} />} Subject and email body complete</li>
+              <li className="flex items-center gap-2">{actions.some((action) => action.enabled) ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} />} At least one action complete</li>
               <li className="flex items-center gap-2">{messages.length === selectedAudience.length && messages.length ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} />} Recipient previews prepared</li>
               <li className="flex items-center gap-2">{readiness[provider] ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} className="text-cui-warning" />} {providerLabels[provider]} ready {readiness[provider] ? '' : '— review before launch'}</li>
+              <li className="flex items-center gap-2">{enabled ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} className="text-cui-danger" />} Campaign activated</li>
             </ul>
           </div>
           {classification === 'marketing' ? <p className="rounded border border-cui-warning/40 bg-cui-warning/10 p-3 text-sm">
@@ -492,13 +686,14 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
         }}><ArrowLeft size={15} /> Back</button>
         <div className="flex gap-2">
           <button type="button" className="crm-button" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
-          {step !== 'review' ? <button type="button" className="crm-button-primary" disabled={!selectedAudience.length && step === 'audience'}
+          {step !== 'review' ? <button type="button" className="crm-button-primary"
             onClick={() => {
+              if (!validateStep(step)) return;
               if (step === 'schedule') { void prepareMessages(); return; }
               const index = builderSteps.findIndex((item) => item.id === step);
               const next = builderSteps[index + 1]; if (next) setStep(next.id);
             }}>{preparing ? 'Preparing...' : step === 'schedule' ? 'Prepare previews' : 'Save & continue'} <ArrowRight size={15} /></button>
-            : <button type="button" className="crm-button-primary" disabled={busy || !acknowledged || !messages.length}
+            :             <button type="button" className="crm-button-primary" disabled={busy || !acknowledged || !actions.some((action) => action.enabled)}
               onClick={() => void launch()}><Send size={15} />{busy ? 'Launching...' : 'Launch campaign'}</button>}
         </div>
       </footer>

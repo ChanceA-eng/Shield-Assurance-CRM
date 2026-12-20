@@ -10,6 +10,7 @@ import { requireTeamPermission } from '../../../../../lib/team-request-access';
 import { WorkspaceError } from '../../../../../lib/record-scope';
 import { signatureDesignHasFields } from '../../../../../lib/signature-fields';
 import { resendConfiguration, resendConfigured } from '@crm/shared/resend';
+import { parseCampaignActions, scheduleCampaignEnrollment } from '../../../../../lib/email-campaign-automation';
 
 interface RouteContext { params: Promise<{ id: string }> }
 
@@ -27,7 +28,8 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     if (campaign.status !== 'draft' && campaign.status !== 'review') {
       throw new WorkspaceError('This campaign is already scheduled or launched.', 409);
     }
-    if (!campaign.name.trim() || !campaign.message_drafts.length || campaign.message_drafts.length !== campaign.audience.length) {
+    if (!campaign.name.trim() || !campaign.enabled || !campaign.actions.length
+      || (campaign.trigger_definition.type === 'manual' && !campaign.message_drafts.length)) {
       throw new WorkspaceError('Complete the campaign name, audience and previews before scheduling.', 400);
     }
     if (campaign.classification !== 'transactional' && campaign.classification !== 'marketing') {
@@ -42,41 +44,33 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     if (campaign.provider === 'gmail' && connection?.status !== 'connected') {
       throw new WorkspaceError('Connect your Gmail mailbox or choose a different provider.', 409);
     }
-    const audience = new Map(campaign.audience.map((lead) => [lead.leadId, lead]));
     for (const lead of campaign.audience) {
       if (!lead.email) throw new WorkspaceError(`Add an email address for ${lead.name}.`, 409);
       if (campaign.classification === 'marketing') await requireMarketingConsent(db, lead.email);
     }
     const signatureFields = signatureDesignHasFields(campaign.template_snapshot?.email_design)
       ? await getAgentSignatureFields(db, session.user.id) : undefined;
-    const start = Date.parse(campaign.send_at ?? '') || Date.now();
-    const perDay = campaign.daily_limit;
-    const scheduled = campaign.message_drafts.map((message, index) => {
-      const recipient = audience.get(message.leadId);
-      if (!recipient) throw new WorkspaceError('The campaign audience changed. Refresh the previews.', 409);
-      const day = Math.floor(index / perDay);
-      const sendAt = new Date(start + day * 86_400_000).toISOString();
+    const actions = parseCampaignActions(campaign.actions);
+    const updatedActions = actions.map((action) => {
+      if (action.type !== 'email') return action;
       return {
-        lead_id: message.leadId,
-        send_at: sendAt,
-        subject: message.subject,
-        body: message.body,
-        agent_user_id: session.user.id,
-        gmail_connection_id: connection?.id ?? '',
-        approved_sender: { ...sender, signatureFields },
-        approved_recipient: recipient.email,
-        sales_template: campaign.template_snapshot
+        ...action,
+        template: campaign.template_snapshot
           ? { id: campaign.template_snapshot.id, revision: campaign.template_snapshot.revision, email_design: campaign.template_snapshot.email_design }
-          : null,
-        email_provider: campaign.provider,
-        campaign_classification: campaign.classification,
-        body_document: null,
-        preheader: campaign.preheader,
+          : action.template,
+        approved_sender: { ...sender, signatureFields },
+        gmail_connection_id: connection?.id ?? null,
       };
     });
-    const result = await db.rpc('schedule_email_campaign', { p_actor: session.user.id, p_campaign: id, p_rows: scheduled });
-    if (result.error) throw databaseError(result.error);
-    return NextResponse.json({ status: 'scheduled', count: scheduled.length });
+    const activated = await db.from('email_campaign_drafts').update({
+      status: 'launched', enabled: true, actions: updatedActions, last_evaluated_at: new Date().toISOString(),
+    }).eq('id', id).eq('created_by', session.user.id).select('*').single();
+    if (activated.error) throw databaseError(activated.error);
+    const activeCampaign = activated.data as typeof campaign;
+    const scheduledCount = campaign.trigger_definition.type === 'manual'
+      ? await scheduleCampaignEnrollment(db, activeCampaign, session.user.id, campaign.audience)
+      : 0;
+    return NextResponse.json({ status: 'launched', count: scheduledCount, scheduledRecipients: campaign.audience.length });
   } catch (error) {
     return workspaceApiError(error, 'email-campaigns/launch');
   }

@@ -2481,7 +2481,8 @@ Review steps without importing provider deployment errors into the editor.
 remain outside campaign drafting.
 Apply `20261220010000_email_campaign_drafts.sql` and
 `20261220011000_campaign_preheaders.sql` and
-`20261220020000_remove_instantly_campaign_provider.sql` individually before this release.
+`20261220020000_remove_instantly_campaign_provider.sql` and
+`20261220030000_campaign_triggers_actions.sql` individually before this release.
 
 Agency email and connected Gmail can schedule explicitly reviewed campaigns
 through the resilient CRM queue. Instantly is not a campaign provider in the CRM.
@@ -2492,10 +2493,11 @@ availability is shown at launch and does not prevent saving a draft.
 1. Connect each agent's Gmail in My Account, or configure the agency email provider.
 2. Keep `CRM_WEB_ORIGIN`, `EMAIL_UNSUBSCRIBE_SECRET` and the complete `EMAIL_POSTAL_ADDRESS` configured for marketing campaigns.
 3. Apply the email-campaign draft migrations listed above. They store private draft and frozen-message state, plus scheduled worker metadata.
-4. In **Communication > Campaigns**, select the audience, choose a saved template or **Create from scratch** in the email canvas, and classify the campaign as marketing or transactional.
-5. Choose Gmail or Agency email, set sender, schedule, daily limit and tracking, then review each personalized preview.
-6. Before launch, confirm provider readiness, consent/suppression, unsubscribe handling and the final copy. An incomplete provider does not prevent saving the draft.
-7. Test with authorized controlled addresses first. Scheduled sends are reconciled by the existing worker; provider acceptance is not treated as delivery.
+4. In **Communication > Campaigns**, name the campaign, select a manual audience or an event trigger, and add optional field rules. Trigger campaigns enroll matching future leads without duplicating recipients.
+5. Add timed email or task actions in the sequence preview. Email actions open the full canvas; the template chooser is a temporary picker rather than a permanent side panel.
+6. Choose Gmail or Agency email, set sender, schedule, daily limit, stop-on-reply/stage/appointment/unsubscribe rules and tracking, then review each personalized preview.
+7. Before launch, confirm provider readiness, consent/suppression, unsubscribe handling and the final copy. Missing required fields turn red when advancing; incomplete provider setup does not prevent saving the draft.
+8. Test with authorized controlled addresses first. Scheduled sends are reconciled by the existing worker; provider acceptance is not treated as delivery.
 
 ## Resend Activation
 

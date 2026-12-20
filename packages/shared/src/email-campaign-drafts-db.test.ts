@@ -12,6 +12,9 @@ beforeEach(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create table public.agency_members(user_id uuid primary key);
+    create table public.leads(id uuid primary key);
+    create table public.tasks(id uuid primary key default gen_random_uuid(),subject text,description text,
+      due_date date,status text,priority text,related_type text,related_id uuid,assignee uuid);
     create table public.scheduled_messages(
       id uuid primary key default gen_random_uuid(),lead_id uuid,send_at timestamptz,channel text,
       subject text,body text,status text,agent_user_id uuid,gmail_connection_id uuid,
@@ -25,6 +28,7 @@ beforeEach(async () => {
   await db.query(`insert into email_campaign_drafts(id,created_by,name,provider,classification)
     values ($1,$2,'Draft','gmail','transactional')`, [campaign, actor]);
   await db.exec(await readFile(new URL('../../../supabase/migrations/20261220020000_remove_instantly_campaign_provider.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../../../supabase/migrations/20261220030000_campaign_triggers_actions.sql', import.meta.url), 'utf8'));
 });
 
 afterEach(async () => { await db.close(); });
@@ -67,4 +71,19 @@ it('atomically schedules campaign rows and marks the draft scheduled', async () 
     .toBe('scheduled');
   await expect(db.query('select public.schedule_email_campaign($1,$2,$3::jsonb)', [actor, campaign, JSON.stringify(rows)]))
     .rejects.toMatchObject({ code: 'PT409' });
+});
+
+it('stores campaign trigger, targeting, actions and stop-rule snapshots', async () => {
+  await db.query(`update email_campaign_drafts set trigger_definition='{"type":"new_lead","value":""}',
+    targeting_rules='[{"id":"r1","field":"status","operator":"equals","value":"new"}]',
+    actions='[{"id":"a1","type":"email","day":0,"enabled":true,"subject":"Hello","body":"Body","preheader":"","template":{"id":"t1","revision":1}}]',
+    stop_conditions='{"reply":true,"unsubscribe":true,"stage_change":true,"appointment":false}'
+    where id=$1`, [campaign]);
+  const row = (await db.query<{ trigger: string; rules: unknown[]; actions: unknown[]; stops: Record<string, boolean> }>(
+    `select trigger_definition->>'type' trigger,targeting_rules rules,actions,stop_conditions stops from email_campaign_drafts where id=$1`, [campaign]
+  )).rows[0];
+  expect(row).toEqual(expect.objectContaining({ trigger: 'new_lead' }));
+  expect(row.rules).toHaveLength(1);
+  expect(row.actions).toHaveLength(1);
+  expect(row.stops.appointment).toBe(false);
 });

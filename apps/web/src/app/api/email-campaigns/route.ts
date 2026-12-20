@@ -26,11 +26,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .neq('status', 'archived').order('updated_at', { ascending: false }).limit(100);
     if (result.error) throw databaseError(result.error);
     const leads = await db.from('leads')
-      .select('id,full_name,email,business,industry,status,account_id,form_payload')
+      .select('id,full_name,email,business,industry,status,line_of_business,agent_user_id,account_id,form_payload')
       .is('archived_at', null).in('status', [...ACTIVE_LEAD_STATUSES])
       .order('created_at', { ascending: false }).limit(1000)
       .returns<Array<{ id: string; full_name: string; email: string | null; business: string | null;
-        industry: string | null; status: string; account_id: string | null; form_payload: unknown }>>();
+        industry: string | null; status: string; line_of_business: string | null; agent_user_id: string | null;
+        account_id: string | null; form_payload: unknown }>>();
     if (leads.error) throw databaseError(leads.error);
     const addresses = [...new Set((leads.data ?? []).map((lead) => lead.email?.trim().toLowerCase())
       .filter((email): email is string => Boolean(email)))];

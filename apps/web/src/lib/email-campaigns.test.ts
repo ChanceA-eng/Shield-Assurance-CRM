@@ -6,6 +6,9 @@ const valid = {
   name: 'June follow-up', status: 'draft', provider: 'gmail', classification: 'marketing',
   sender_accounts: ['Agent@Example.test'], daily_limit: 10, send_at: null, timezone: 'America/Phoenix',
   tracking_enabled: true, audience: [{ leadId, name: 'Taylor', email: 'taylor@example.test' }],
+  description: 'Follow-up campaign', enabled: false, trigger_definition: { type: 'manual', value: '' },
+  targeting_rules: [], actions: [], stop_conditions: { reply: true, unsubscribe: true, stage_change: true, appointment: true },
+  enrolled_count: 0, last_evaluated_at: null,
   template_snapshot: null, message_drafts: [{ leadId, subject: 'Hello', body: 'Review complete.', citedSignals: ['CRM lead: Taylor'] }],
   preheader: 'A quick review', acknowledged: false,
 };
