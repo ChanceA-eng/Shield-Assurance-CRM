@@ -6,6 +6,10 @@ import { requireTeamPermission } from '../../../lib/team-request-access';
 import { parseEmailCampaignInput, readEmailCampaignDraft } from '../../../lib/email-campaigns';
 import { isUuid } from '../../../lib/workspace-validation';
 import { WorkspaceError } from '../../../lib/record-scope';
+import { ACTIVE_LEAD_STATUSES } from '../../../lib/lead-pipeline';
+import { leadDeclinedContact } from '../../../lib/message-delivery';
+import { getOwnGmailConnection } from '../../../lib/gmail-provider';
+import { resendConfiguration, resendConfigured } from '@crm/shared/resend';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -21,7 +25,41 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const result = await db.from('email_campaign_drafts').select('*').eq('created_by', session.user.id)
       .neq('status', 'archived').order('updated_at', { ascending: false }).limit(100);
     if (result.error) throw databaseError(result.error);
-    return NextResponse.json({ campaigns: result.data ?? [] }, { headers });
+    const leads = await db.from('leads')
+      .select('id,full_name,email,business,industry,status,account_id,form_payload')
+      .is('archived_at', null).in('status', [...ACTIVE_LEAD_STATUSES])
+      .order('created_at', { ascending: false }).limit(1000)
+      .returns<Array<{ id: string; full_name: string; email: string | null; business: string | null;
+        industry: string | null; status: string; account_id: string | null; form_payload: unknown }>>();
+    if (leads.error) throw databaseError(leads.error);
+    const addresses = [...new Set((leads.data ?? []).map((lead) => lead.email?.trim().toLowerCase())
+      .filter((email): email is string => Boolean(email)))];
+    const blockedEmails = new Set<string>();
+    if (addresses.length) {
+      const [optOuts, suppressions] = await Promise.all([
+        db.from('outreach_opt_outs').select('email').in('email', addresses),
+        db.from('email_suppressions').select('email').in('email', addresses),
+      ]);
+      if (optOuts.error) throw databaseError(optOuts.error);
+      if (suppressions.error) throw databaseError(suppressions.error);
+      for (const row of [...(optOuts.data ?? []), ...(suppressions.data ?? [])]) blockedEmails.add(row.email.toLowerCase());
+    }
+    const eligibleLeads = (leads.data ?? []).filter((lead) => {
+      const email = lead.email?.trim().toLowerCase() ?? '';
+      return !lead.account_id && Boolean(lead.business || lead.industry)
+        && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) && !leadDeclinedContact(lead.form_payload)
+        && !blockedEmails.has(email);
+    }).map(({ id: leadId, full_name, email, status, business, industry }) => ({
+      id: leadId, full_name, email: email!, status, company: business ?? industry,
+    }));
+    let gmailReady = false;
+    try { gmailReady = (await getOwnGmailConnection(db, session.user.id))?.status === 'connected'; }
+    catch { gmailReady = false; }
+    return NextResponse.json({
+      campaigns: result.data ?? [],
+      eligibleLeads,
+      providerReadiness: { gmail: gmailReady, resend: resendConfigured(resendConfiguration(process.env)) },
+    }, { headers });
   } catch (error) {
     return workspaceApiError(error, 'email-campaigns/read');
   }

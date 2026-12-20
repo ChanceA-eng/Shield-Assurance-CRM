@@ -15,14 +15,11 @@ function campaignResponse(ready = true) {
   return {
     campaigns: [],
     eligibleLeads: [lead],
-    configuration: { ready, issues: ready ? [] : ['Set INSTANTLY_API_KEY in the web deployment environment.'] },
-    providerReadiness: { instantly: ready, gmail: false, resend: false },
-    senderDomains: ready ? ['prospecting.example'] : [],
+    providerReadiness: { gmail: ready, resend: false },
   };
 }
 
 async function mockWorkspace(page: import('@playwright/test').Page, ready = true) {
-  await page.route('**/api/instantly/campaigns', (route) => route.fulfill({ json: campaignResponse(ready) }));
   await page.route('**/api/email-campaigns', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as { campaign: Record<string, unknown> };
@@ -32,7 +29,7 @@ async function mockWorkspace(page: import('@playwright/test').Page, ready = true
         provider_campaign_id: null, last_error: null,
       } } });
     }
-    return route.fulfill({ json: { campaigns: [] } });
+    return route.fulfill({ json: campaignResponse(ready) });
   });
   await page.route('**/api/gmail', (route) => route.fulfill({ json: { connection: null } }));
   await page.route('**/api/sales-templates', async (route) => {
@@ -51,48 +48,39 @@ test('campaign index separates management from building', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'New campaign', exact: true }).first()).toBeVisible();
   await expect(page.getByRole('tab', { name: 'all', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Email Library', exact: true })).toBeVisible();
-  await expect(page.getByText('Set INSTANTLY_API_KEY in the web deployment environment.', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Delivery', exact: true })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Instantly', { exact: true })).toHaveCount(0);
 });
 
 test('new campaign uses a focused four-step builder and saves without provider readiness', async ({ page }) => {
-  const staged: Array<Record<string, unknown>> = [];
   await mockWorkspace(page, false);
-  await page.route('**/api/instantly/campaigns', async (route) => {
-    if (route.request().method() === 'POST') {
-      staged.push(route.request().postDataJSON() as Record<string, unknown>);
-      return route.fulfill({ status: 409, json: { message: 'Instantly needs provider configuration before launch. The campaign draft remains saved.' } });
-    }
-    return route.fulfill({ json: campaignResponse(false) });
-  });
   await page.goto('/browser-tests/campaign-workspace-harness.html?view=builder', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('tab', { name: '1. Audience', exact: true })).toBeVisible();
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: /Save & continue/ }).click();
-  await page.getByRole('button', { name: /Prospect introduction/ }).click();
+  await page.getByRole('button', { name: /Create from scratch/ }).click();
+  await expect(page.getByRole('group', { name: 'Canvas mode' })).toBeVisible();
+  await page.getByLabel('Subject', { exact: true }).fill('A blank campaign');
+  await page.getByLabel('Preheader', { exact: true }).fill('Built from scratch');
+  await page.getByLabel('Email body', { exact: true }).fill('A campaign written from a blank canvas.');
   await page.getByRole('button', { name: /Save & continue/ }).click();
   await expect(page.getByText(/needs connection or deployment setup before sending/)).toBeVisible();
-  await page.getByRole('button', { name: /My Gmail/ }).click();
-  await expect(page.getByText(/My Gmail needs connection or deployment setup/)).toBeVisible();
-  await page.getByRole('button', { name: /Instantly/ }).click();
-  await page.getByLabel('Sender identity', { exact: true }).fill('sender@prospecting.example');
   await page.getByRole('button', { name: /Prepare previews/ }).click();
-  await expect(page.getByLabel('Subject', { exact: true })).toHaveValue('A review for Campaign fixture contractor');
+  await expect(page.getByLabel('Subject', { exact: true })).toHaveValue('A blank campaign');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Reviewed campaign message for the contractor.');
   await page.getByRole('checkbox', { name: /I reviewed the audience/ }).check();
   await page.getByRole('button', { name: 'Launch campaign', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Campaign saved. Choose or configure Instantly before launch.');
-  expect(staged).toHaveLength(0);
+  await expect(page.getByRole('status')).toContainText('Campaign saved. Choose or configure My Gmail before launch.');
 });
 
-test('ready provider creates a paused campaign after review', async ({ page }) => {
-  const staged: Array<Record<string, unknown>> = [];
+test('ready provider schedules a reviewed campaign after preview', async ({ page }) => {
+  const launches: Array<Record<string, unknown>> = [];
   await mockWorkspace(page, true);
-  await page.route('**/api/instantly/campaigns', async (route) => {
+  await page.route('**/api/email-campaigns/**/launch', async (route) => {
     if (route.request().method() === 'POST') {
-      staged.push(route.request().postDataJSON() as Record<string, unknown>);
-      return route.fulfill({ status: 201, json: { campaign: { id: 'legacy-1', status: 'ready' }, message: 'Campaign staged and paused.' } });
+      launches.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ json: { status: 'scheduled', count: 1 } });
     }
     return route.fulfill({ json: campaignResponse(true) });
   });
@@ -101,13 +89,9 @@ test('ready provider creates a paused campaign after review', async ({ page }) =
   await page.getByRole('button', { name: /Save & continue/ }).click();
   await page.getByRole('button', { name: /Prospect introduction/ }).click();
   await page.getByRole('button', { name: /Save & continue/ }).click();
-  await page.getByLabel('Sender identity', { exact: true }).fill('sender@prospecting.example');
   await page.getByRole('button', { name: /Prepare previews/ }).click();
   await page.getByRole('checkbox', { name: /I reviewed the audience/ }).check();
   await page.getByRole('button', { name: 'Launch campaign', exact: true }).click();
-  await expect.poll(() => staged.length).toBe(1);
-  expect(staged[0]).toMatchObject({
-    name: 'Untitled campaign', senderAccounts: ['sender@prospecting.example'], dailyLimit: 10,
-    drafts: [{ leadId, subject: 'A review for Campaign fixture contractor' }],
-  });
+  await expect.poll(() => launches.length).toBe(1);
+  expect(launches[0]).toMatchObject({ acknowledged: true });
 });

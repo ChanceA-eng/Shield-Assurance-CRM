@@ -1,8 +1,8 @@
-import InstantlyCampaignWorkspace from '../../../../../components/crm/InstantlyCampaignWorkspace';
+import EmailCampaignWorkspace from '../../../../../components/crm/EmailCampaignWorkspace';
 
 interface Context { params: Promise<{ campaignId: string }> }
 
 export default async function EditCampaignPage({ params }: Context): Promise<JSX.Element> {
   const { campaignId } = await params;
-  return <InstantlyCampaignWorkspace view="builder" campaignId={campaignId} />;
+  return <EmailCampaignWorkspace view="builder" campaignId={campaignId} />;
 }

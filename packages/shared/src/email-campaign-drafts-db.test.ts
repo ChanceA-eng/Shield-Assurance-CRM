@@ -24,6 +24,7 @@ beforeEach(async () => {
   await db.exec(await readFile(new URL('../../../supabase/migrations/20261220011000_campaign_preheaders.sql', import.meta.url), 'utf8'));
   await db.query(`insert into email_campaign_drafts(id,created_by,name,provider,classification)
     values ($1,$2,'Draft','gmail','transactional')`, [campaign, actor]);
+  await db.exec(await readFile(new URL('../../../supabase/migrations/20261220020000_remove_instantly_campaign_provider.sql', import.meta.url), 'utf8'));
 });
 
 afterEach(async () => { await db.close(); });
@@ -43,6 +44,11 @@ it('keeps campaign drafts private and service-only', async () => {
       has_function_privilege('service_role','public.schedule_email_campaign(uuid,uuid,jsonb)','execute') service
   `)).rows[0];
   expect(functionGrant).toEqual({ authenticated: false, service: true });
+});
+
+it('does not accept an Instantly campaign provider', async () => {
+  await expect(db.query(`insert into email_campaign_drafts(created_by,name,provider,classification)
+    values ($1,'Blocked','instantly','marketing')`, [actor])).rejects.toMatchObject({ code: '23514' });
 });
 
 it('atomically schedules campaign rows and marks the draft scheduled', async () => {

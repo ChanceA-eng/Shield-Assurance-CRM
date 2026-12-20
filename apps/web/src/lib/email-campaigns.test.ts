@@ -20,6 +20,7 @@ describe('email campaign drafts', () => {
   });
   it('validates provider, classification, audience and previews', () => {
     expect(() => parseEmailCampaignInput({ ...valid, provider: 'smtp' })).toThrow('provider');
+    expect(() => parseEmailCampaignInput({ ...valid, provider: 'instantly' })).toThrow('provider');
     expect(() => parseEmailCampaignInput({ ...valid, classification: 'other' })).toThrow('Classify');
     expect(() => parseEmailCampaignInput({ ...valid, audience: [{ ...valid.audience[0], leadId: 'bad' }] })).toThrow('audience');
     expect(() => parseEmailCampaignInput({ ...valid, message_drafts: [{}] })).toThrow('previews');

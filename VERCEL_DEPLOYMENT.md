@@ -2464,7 +2464,7 @@ AI also requires the configured provider key and documented Gmail AI privacy app
 8. Before enabling `CRM_MULTI_AGENT_ENABLED=true` and `CRM_GMAIL_ENABLED=true` in production, verify installed agency/Gmail schema, map the existing owner's membership, assign existing records appropriately, and test cross-agent isolation with disposable accounts. The flags change access and sender behavior together; do not enable them merely to remove the Settings notice. Keep `CRM_GMAIL_AI_ENABLED` disabled unless separately approved.
 9. In a coordinated validated deployment, connect the owner's mailbox under **My Account > My agent account & Gmail**, approve the displayed sharing consent, complete the sender profile and send a test only to a controlled address. Verify Sent history, incoming replies, reconciliation and no duplicate retry. Then use **Settings > Team > Invite agent**; each invited agent activates their account and independently connects their own mailbox. Gmail authorization is not consent for promotional campaigns, permission to spam, or a guarantee that unsolicited outreach is permitted.
 
-## Instantly Cold Campaigns
+## Email Campaigns
 
 The campaign workspace is deployed at `https://shield-assurance-crm.vercel.app/outreach/campaigns`
 (deployment `dpl_5FXdk3344zhjQU4Y89txHjikTu6L`). The campaign and personal Gmail
@@ -2480,21 +2480,22 @@ Review steps without importing provider deployment errors into the editor.
 `/templates` is the reusable Email Library. Delivery and provider administration
 remain outside campaign drafting.
 Apply `20261220010000_email_campaign_drafts.sql` and
-`20261220011000_campaign_preheaders.sql` individually before this release.
+`20261220011000_campaign_preheaders.sql` and
+`20261220020000_remove_instantly_campaign_provider.sql` individually before this release.
 
-Instantly is the dedicated cold-campaign lane. Agency email and connected Gmail
-can schedule explicitly reviewed campaigns through the resilient CRM queue.
+Agency email and connected Gmail can schedule explicitly reviewed campaigns
+through the resilient CRM queue. Instantly is not a campaign provider in the CRM.
 Marketing campaigns still require consent, suppression and unsubscribe handling;
 transactional campaigns remain tied to a requested service relationship. Provider
 availability is shown at launch and does not prevent saving a draft.
 
-1. Configure Instantly with dedicated campaign mailboxes on domains that are not the agency's primary producer-mail domain. Keep those mailboxes and DNS/reputation controls in Instantly; do not connect producer Gmail or route cold campaigns through Resend.
-2. Set `INSTANTLY_API_KEY` and a private random `INSTANTLY_WEBHOOK_SECRET` of at least 32 characters in Vercel. Set `INSTANTLY_ALLOWED_SENDER_DOMAINS` to a comma-separated allowlist of the dedicated campaign-mailbox domains (domains only, no `@`). Keep `CRM_WEB_ORIGIN`, `EMAIL_UNSUBSCRIBE_SECRET` and the complete `EMAIL_POSTAL_ADDRESS` configured; the CRM adds a signed unsubscribe link and address to every first-touch message.
-3. For a new environment, apply `supabase/migrations/20261106050000_instantly_campaigns.sql` and `supabase/migrations/20261106060000_manual_gmail_sender.sql` as part of the same coordinated deployment as the web release. These are already installed in production. They store reviewed campaign state, idempotent webhook receipts, warm-prospect follow-up actions and send-only Gmail connection metadata. They do not create, import or activate a campaign by themselves.
-4. Ensure Vercel deployment protection allows Instantly to reach `https://shield-assurance-crm.vercel.app/api/instantly/webhook`. The endpoint accepts POST only and verifies the configured bearer secret. Campaign creation registers this webhook through the API. Do not copy the secret into the URL or into logs.
-5. In **Communication > Campaigns**, create a campaign, choose eligible active leads, select or create the email in the **Email Library**, and set the provider, classification, sender identity, schedule and daily cap. Each contact receives a rendered preview that can be reviewed and edited before launch. Gmail and agency-email campaigns use the scheduled worker; Instantly campaigns remain staged and paused for provider confirmation.
-6. Confirm the campaign appears in Instantly with the expected sender mailboxes, schedule, content, footer and suppression behavior before activating it in the provider. Replies are recorded in the lead timeline and stop existing follow-ups; only an explicit Instantly `lead_interested` event creates a warm-prospect notification/task. Unsubscribe actions are recorded in the CRM and added to Instantly's blocklist. Provider-acceptance uncertainty is surfaced; the CRM does not retry campaign setup automatically.
-7. Test only with authorized controlled addresses first. Verify reply ingestion, interest notification idempotency, unsubscribe confirmation and pause behavior. **Pause** stops an active campaign. Unconfirmed provider states cannot be resumed automatically; inspect Instantly first. A staged campaign is not evidence that a message was delivered; Instantly remains the sending system of record.
+1. Connect each agent's Gmail in My Account, or configure the agency email provider.
+2. Keep `CRM_WEB_ORIGIN`, `EMAIL_UNSUBSCRIBE_SECRET` and the complete `EMAIL_POSTAL_ADDRESS` configured for marketing campaigns.
+3. Apply the email-campaign draft migrations listed above. They store private draft and frozen-message state, plus scheduled worker metadata.
+4. In **Communication > Campaigns**, select the audience, choose a saved template or **Create from scratch** in the email canvas, and classify the campaign as marketing or transactional.
+5. Choose Gmail or Agency email, set sender, schedule, daily limit and tracking, then review each personalized preview.
+6. Before launch, confirm provider readiness, consent/suppression, unsubscribe handling and the final copy. An incomplete provider does not prevent saving the draft.
+7. Test with authorized controlled addresses first. Scheduled sends are reconciled by the existing worker; provider acceptance is not treated as delivery.
 
 ## Resend Activation
 

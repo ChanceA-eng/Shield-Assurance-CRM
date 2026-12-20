@@ -6,8 +6,8 @@ create table public.email_campaign_drafts (
   name text not null default '',
   status text not null default 'draft'
     check (status in ('draft','review','scheduled','launched','completed','archived')),
-  provider text not null default 'instantly'
-    check (provider in ('instantly','gmail','resend')),
+  provider text not null default 'gmail'
+    check (provider in ('gmail','resend')),
   classification text not null default 'marketing'
     check (classification in ('transactional','marketing')),
   sender_accounts text[] not null default '{}',

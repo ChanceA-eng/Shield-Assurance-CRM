@@ -33,9 +33,6 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     if (campaign.classification !== 'transactional' && campaign.classification !== 'marketing') {
       throw new WorkspaceError('Classify every email before scheduling.', 400);
     }
-    if (campaign.provider === 'instantly') {
-      throw new WorkspaceError('Stage this campaign in its Instantly sending flow.', 409);
-    }
     if (campaign.provider === 'resend' && !resendConfigured(resendConfiguration(process.env))) {
       throw new WorkspaceError('Agency email is not ready. Choose another provider or configure it in Account settings.', 409);
     }

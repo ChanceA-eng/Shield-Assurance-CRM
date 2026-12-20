@@ -1,5 +1,5 @@
-import InstantlyCampaignWorkspace from '../../../components/crm/InstantlyCampaignWorkspace';
+import EmailCampaignWorkspace from '../../../components/crm/EmailCampaignWorkspace';
 
-export default function InstantlyCampaignsPage(): JSX.Element {
-  return <InstantlyCampaignWorkspace view="index" />;
+export default function CampaignsPage(): JSX.Element {
+  return <EmailCampaignWorkspace view="index" />;
 }

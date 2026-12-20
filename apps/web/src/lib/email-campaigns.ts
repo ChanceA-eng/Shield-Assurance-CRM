@@ -4,7 +4,7 @@ import { isRecord, isUuid } from './workspace-validation';
 import { WorkspaceError } from './record-scope';
 import { databaseError } from './workspace-api';
 
-export type EmailCampaignProvider = 'instantly' | 'gmail' | 'resend';
+export type EmailCampaignProvider = 'gmail' | 'resend';
 export type EmailCampaignClassification = 'transactional' | 'marketing';
 export type EmailCampaignStatus = 'draft' | 'review' | 'scheduled' | 'launched' | 'completed' | 'archived';
 
@@ -45,7 +45,7 @@ export interface EmailCampaignDraft {
 }
 
 function provider(value: unknown): EmailCampaignProvider {
-  if (value === 'instantly' || value === 'gmail' || value === 'resend') return value;
+  if (value === 'gmail' || value === 'resend') return value;
   throw new WorkspaceError('Choose an email provider.', 400);
 }
 

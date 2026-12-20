@@ -6,9 +6,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Check, CircleAlert, Copy, Eye, FileText, LayoutTemplate,
-  Mail, Pause, Plus, Send, Settings, Users,
+  Mail, Plus, Send, Settings, Users,
 } from 'lucide-react';
-import type { SalesTemplate } from '@crm/shared';
+import { DEFAULT_EMAIL_DESIGN, type SalesTemplate } from '@crm/shared';
 import SectionLayout from './SectionLayout';
 import EmailDesignPreview from './EmailDesignPreview';
 import InfoHint from '../ui/InfoHint';
@@ -18,17 +18,7 @@ import type {
   EmailCampaignClassification, EmailCampaignDraft, EmailCampaignMessage,
   EmailCampaignProvider,
 } from '../../lib/email-campaigns';
-
-interface LegacyCampaign {
-  id: string;
-  name: string;
-  status: string;
-  daily_limit: number;
-  sender_accounts: string[];
-  last_error: string | null;
-  created_at: string;
-  instantly_campaign_leads?: Array<{ count: number }>;
-}
+import TemplateCanvasEditor from './TemplateCanvasEditor';
 
 interface CampaignLead {
   id: string;
@@ -39,11 +29,9 @@ interface CampaignLead {
 }
 
 interface CampaignResponse {
-  campaigns: LegacyCampaign[];
+  campaigns: EmailCampaignDraft[];
   eligibleLeads: CampaignLead[];
-  configuration: { ready: boolean; issues: string[] };
-  senderDomains: string[];
-  providerReadiness?: { instantly: boolean; resend: boolean; gmail: boolean };
+  providerReadiness: { resend: boolean; gmail: boolean };
 }
 
 type View = 'index' | 'builder' | 'detail';
@@ -58,7 +46,7 @@ const builderSteps: Array<{ id: BuilderStep; label: string; icon: typeof Users }
 
 const statusFilters = ['all', 'draft', 'scheduled', 'active', 'completed'] as const;
 const providerLabels: Record<EmailCampaignProvider, string> = {
-  instantly: 'Instantly', gmail: 'My Gmail', resend: 'Agency email',
+  gmail: 'My Gmail', resend: 'Agency email',
 };
 
 function campaignSenderAccounts(value: string): string[] {
@@ -69,7 +57,7 @@ function blankTemplate(): SalesTemplate {
   return {
     id: `campaign_blank_${crypto.randomUUID().replace(/-/g, '')}`,
     name: 'Blank email', category: 'First contact', subject: '', email_body: '', sms_body: ' ',
-    archived: false, revision: 0, builtin: false,
+    archived: false, revision: 0, builtin: false, email_design: DEFAULT_EMAIL_DESIGN,
   };
 }
 
@@ -79,7 +67,7 @@ function statusLabel(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
 }
 
-export default function InstantlyCampaignWorkspace({ view = 'index', campaignId }: {
+export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
   view?: View;
   campaignId?: string;
 }): JSX.Element {
@@ -101,7 +89,7 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
   const [draftId, setDraftId] = useState<string | null>(null);
   const [name, setName] = useState('Untitled campaign');
   const [preheader, setPreheader] = useState('');
-  const [provider, setProvider] = useState<EmailCampaignProvider>('instantly');
+  const [provider, setProvider] = useState<EmailCampaignProvider>('gmail');
   const [classification, setClassification] = useState<EmailCampaignClassification>('marketing');
   const [senders, setSenders] = useState('');
   const [dailyLimit, setDailyLimit] = useState(10);
@@ -118,23 +106,22 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
     setLoading(true);
     setError('');
     try {
-      const [campaignData, draftData, templateData, gmail] = await Promise.all([
-        workspaceFetch<CampaignResponse>('/api/instantly/campaigns'),
-        workspaceFetch<{ campaigns: EmailCampaignDraft[] }>('/api/email-campaigns'),
+      const [campaignData, templateData, gmail] = await Promise.all([
+        workspaceFetch<CampaignResponse>('/api/email-campaigns'),
         workspaceFetch<{ templates: SalesTemplate[] }>('/api/sales-templates'),
         workspaceFetch<{ connection: { email: string; status: string } | null }>('/api/gmail').catch(() => ({ connection: null })),
       ]);
       setData(campaignData);
-      setDrafts(draftData.campaigns);
+      setDrafts(campaignData.campaigns);
       setTemplates(templateData.templates.filter((template) => !template.archived));
       setGmailConnected(gmail.connection?.status === 'connected');
       setGmailEmail(gmail.connection?.email ?? '');
       const copyId = new URLSearchParams(window.location.search).get('copy');
       const source = view === 'builder' && copyId
-        ? draftData.campaigns.find((campaign) => campaign.id === copyId) ?? null
+        ? campaignData.campaigns.find((campaign) => campaign.id === copyId) ?? null
         : null;
       if (view === 'builder' && campaignId) {
-        const saved = draftData.campaigns.find((campaign) => campaign.id === campaignId)
+        const saved = campaignData.campaigns.find((campaign) => campaign.id === campaignId)
           ?? (await workspaceFetch<{ campaign: EmailCampaignDraft }>(`/api/email-campaigns?id=${encodeURIComponent(campaignId)}`)).campaign;
         setDraftId(saved.id);
         setName(saved.name || 'Untitled campaign');
@@ -183,12 +170,10 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
   const selectedAudience = selectedLeadIds.map((id) => data?.eligibleLeads.find((lead) => lead.id === id))
     .filter((lead): lead is CampaignLead => Boolean(lead));
   const activeMessage = messages.find((message) => message.leadId === activeMessageId) ?? messages[0] ?? null;
-  const selectedLegacy = (data?.campaigns ?? []).find((campaign) => campaign.id === campaignId) ?? null;
   const selectedDraft = drafts.find((campaign) => campaign.id === campaignId) ?? null;
   const readiness = {
-    instantly: data?.providerReadiness?.instantly ?? data?.configuration.ready ?? false,
-    gmail: gmailConnected,
-    resend: data?.providerReadiness?.resend ?? false,
+    gmail: gmailConnected || Boolean(data?.providerReadiness.gmail),
+    resend: Boolean(data?.providerReadiness.resend),
   };
 
   const listRows = [
@@ -197,12 +182,6 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
       status: draft.status, audience: draft.audience.length, schedule: draft.send_at,
       provider: providerLabels[draft.provider], template: draft.template_snapshot?.name ?? 'No email selected',
       updatedAt: draft.updated_at, lastError: draft.last_error,
-    })),
-    ...(data?.campaigns ?? []).map((campaign) => ({
-      id: campaign.id, name: campaign.name, kind: 'legacy' as const, status: campaign.status,
-      audience: campaign.instantly_campaign_leads?.[0]?.count ?? 0, schedule: null,
-      provider: 'Instantly', template: 'Saved campaign email', updatedAt: campaign.created_at,
-      lastError: campaign.last_error,
     })),
   ].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const visibleRows = listRows.filter((row) => filter === 'all'
@@ -289,25 +268,9 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
     }
     setBusy(true); setError(''); setNotice('');
     try {
-      if (provider === 'instantly') {
-        const staged = await workspaceFetch<{ campaign: { id: string } }>('/api/instantly/campaigns', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name, senderAccounts: senderList, dailyLimit,
-            drafts: messages.map((message) => ({
-              leadId: message.leadId, subject: message.subject, body: message.body, citedSignals: message.citedSignals,
-            })),
-          }),
-        });
-        await workspaceFetch('/api/email-campaigns', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'launched', id, provider_campaign_id: staged.campaign.id }),
-        });
-      } else {
-        await workspaceFetch(`/api/email-campaigns/${encodeURIComponent(id)}/launch`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acknowledged: true }),
-        });
-      }
+      await workspaceFetch(`/api/email-campaigns/${encodeURIComponent(id)}/launch`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acknowledged: true }),
+      });
       setNotice('Campaign accepted for delivery.');
       router.push('/outreach/campaigns');
     } catch (failure) {
@@ -316,18 +279,6 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
     } finally {
       setBusy(false);
     }
-  };
-
-  const pauseCampaign = async (campaign: LegacyCampaign): Promise<void> => {
-    if (busy || !window.confirm('Pause this campaign now?')) return;
-    setBusy(true); setError('');
-    try {
-      await workspaceFetch(`/api/instantly/campaigns/${encodeURIComponent(campaign.id)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pause' }) });
-      setNotice('Campaign paused.'); await load();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Campaign pause could not be confirmed.');
-    } finally { setBusy(false); }
   };
 
   if (view === 'builder') return <SectionLayout title="Campaign builder">
@@ -401,7 +352,10 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
           <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
             <div className="max-h-[36rem] space-y-2 overflow-y-auto">
               <button type="button" className={`w-full rounded border p-3 text-left ${selectedTemplate?.id.startsWith('campaign_blank_') ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
-                onClick={() => { setSelectedTemplate(blankTemplate()); setMessages([]); }}>Blank email</button>
+                onClick={() => { setSelectedTemplate(blankTemplate()); setMessages([]); }}>
+                <span className="block text-sm font-semibold">Create from scratch</span>
+                <span className="mt-1 block text-xs text-cui-muted">Open the email canvas</span>
+              </button>
               {visibleTemplates.map((template) => <button type="button" key={template.id}
                 className={`w-full rounded border p-3 text-left ${selectedTemplate?.id === template.id ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
                 onClick={() => { setSelectedTemplate(template); setMessages([]); }}>
@@ -411,21 +365,26 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
             </div>
             <div className="min-w-0 space-y-3">
               {selectedTemplate ? <>
-                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
                   <label className="text-xs font-semibold">Subject
-                    <input className="crm-input mt-1" value={selectedTemplate.subject} onChange={(event) => {
-                      setSelectedTemplate({ ...selectedTemplate, subject: event.target.value }); setMessages([]);
-                    }} />
+                    <input className="crm-input mt-1" maxLength={1000} value={selectedTemplate.subject}
+                      onChange={(event) => { setSelectedTemplate({ ...selectedTemplate, subject: event.target.value }); setMessages([]); }} />
                   </label>
                   <label className="text-xs font-semibold">Preheader
-                    <input className="crm-input mt-1" maxLength={250} value={preheader} onChange={(event) => setPreheader(event.target.value)} />
+                    <input className="crm-input mt-1" maxLength={250} value={preheader}
+                      onChange={(event) => setPreheader(event.target.value)} />
                   </label>
                 </div>
-                <label className="block text-xs font-semibold">Message
-                  <textarea className="crm-input mt-1" rows={7} value={selectedTemplate.email_body}
-                    onChange={(event) => { setSelectedTemplate({ ...selectedTemplate, email_body: event.target.value }); setMessages([]); }} />
-                </label>
-                <EmailDesignPreview body={selectedTemplate.email_body} design={selectedTemplate.email_design} formatting={{ preheader }} />
+                <div className="min-h-[42rem] overflow-hidden rounded border border-cui-border">
+                  <TemplateCanvasEditor template={selectedTemplate} onChange={(next) => {
+                    setSelectedTemplate(next); setMessages([]);
+                  }} disabled={busy} onUpload={(uploading) => setBusy(uploading)}
+                    channelControl={<span className="text-xs font-semibold text-cui-muted">Email</span>}
+                    tags={<span />}
+                    bodyRef={() => {}}
+                    onBodySelection={() => {}}
+                    settings={<p className="text-xs text-cui-muted">Subject and preheader are edited above the canvas.</p>} />
+                </div>
                 {selectedTemplate.subject.includes('{{') || selectedTemplate.email_body.includes('{{')
                   ? <div className="flex items-center gap-2 text-xs text-cui-muted"><CircleAlert size={15} /> Merge fields are checked for each recipient before review.</div> : null}
               </> : <p className="text-sm text-cui-muted">Choose a template or start with a blank email.</p>}
@@ -437,13 +396,12 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
       {!loading && step === 'schedule' ? <Card>
         <CardHeader>Schedule & sending rules</CardHeader>
         <CardBody className="space-y-5">
-          <div className="grid gap-3 md:grid-cols-3">
-            {(['instantly', 'gmail', 'resend'] as const).map((choice) => <button type="button" key={choice}
+          <div className="grid gap-3 md:grid-cols-2">
+            {(['gmail', 'resend'] as const).map((choice) => <button type="button" key={choice}
               className={`rounded border p-4 text-left ${provider === choice ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
               onClick={() => { setProvider(choice); setAcknowledged(false); }}>
               <span className="block font-semibold">{providerLabels[choice]}</span>
-              <span className="mt-1 block text-xs text-cui-muted">{choice === 'gmail' ? gmailEmail || 'Agent mailbox'
-                : choice === 'resend' ? 'Agency transactional email' : 'Dedicated campaign mailboxes'}</span>
+              <span className="mt-1 block text-xs text-cui-muted">{choice === 'gmail' ? gmailEmail || 'Agent mailbox' : 'Agency email'}</span>
             </button>)}
           </div>
           <fieldset className="grid gap-3 rounded border border-cui-border p-4 sm:grid-cols-2">
@@ -457,8 +415,9 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
           </fieldset>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-xs font-semibold">Sender identity
-              <textarea aria-label="Sender identity" className="crm-input mt-1" rows={2} value={senders}
-                onChange={(event) => setSenders(event.target.value)} placeholder={provider === 'gmail' ? gmailEmail : 'sender@example.com'} />
+              <input aria-label="Sender identity" className="crm-input mt-1" value={provider === 'gmail' ? gmailEmail || senders : senders}
+                readOnly={provider === 'gmail' && Boolean(gmailEmail)}
+                onChange={(event) => setSenders(event.target.value)} placeholder={provider === 'gmail' ? gmailEmail || 'Connect Gmail' : 'Agency email'} />
             </label>
             <label className="text-xs font-semibold">Send date & time
               <input aria-label="Campaign send time" type="datetime-local" className="crm-input mt-1" value={sendAt}
@@ -547,7 +506,7 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
   </SectionLayout>;
 
   if (view === 'detail') {
-    return <SectionLayout title={selectedLegacy?.name || selectedDraft?.name || 'Campaign'}>
+    return <SectionLayout title={selectedDraft?.name || 'Campaign'}>
       <div className="mx-auto max-w-6xl space-y-4">
         <Link href="/outreach/campaigns" className="crm-button"><ArrowLeft size={15} /> Campaigns</Link>
         {loading ? <p role="status">Loading campaign...</p> : selectedDraft ? <Card>
@@ -558,17 +517,7 @@ export default function InstantlyCampaignWorkspace({ view = 'index', campaignId 
               <div className="mt-3"><EmailDesignPreview body={selectedDraft.message_drafts[0]?.body ?? selectedDraft.template_snapshot.email_body}
                 design={selectedDraft.template_snapshot.email_design} formatting={{ preheader: selectedDraft.preheader }} /></div></details> : null}
           </CardBody>
-        </Card> : selectedLegacy ? <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="crm-stat crm-stat-primary"><p className="crm-stat-label">Recipients</p><p className="crm-stat-value">{selectedLegacy.instantly_campaign_leads?.[0]?.count ?? 0}</p></div>
-            <div className="crm-stat crm-stat-secondary"><p className="crm-stat-label">Sent</p><p className="crm-stat-value">--</p></div>
-            <div className="crm-stat crm-stat-success"><p className="crm-stat-label">Replied</p><p className="crm-stat-value">--</p></div>
-            <div className="crm-stat crm-stat-warning"><p className="crm-stat-label">Bounced / opted out</p><p className="crm-stat-value">--</p></div>
-          </div>
-          <Card><CardHeader actions={selectedLegacy.status === 'active' ? <button type="button" className="crm-button" onClick={() => void pauseCampaign(selectedLegacy)}>
-            <Pause size={15} /> Pause</button> : undefined}>{selectedLegacy.name}</CardHeader>
-            <CardBody><p className="text-sm text-cui-muted">{statusLabel(selectedLegacy.status)} · {selectedLegacy.daily_limit}/day · {selectedLegacy.sender_accounts.join(', ')}</p></CardBody></Card>
-        </> : <p className="text-sm text-cui-muted">Campaign not found.</p>}
+        </Card> : <p className="text-sm text-cui-muted">Campaign not found.</p>}
       </div>
     </SectionLayout>;
   }
