@@ -1,5 +1,6 @@
-import { redirect } from 'next/navigation';
+import SectionLayout from '../../components/crm/SectionLayout';
+import ContentStudio from '../../components/crm/ContentStudio';
 
 export default function TemplatesPage(): JSX.Element {
-  redirect('/outreach/campaigns?tab=studio');
+  return <SectionLayout title="Email Library"><ContentStudio /></SectionLayout>;
 }

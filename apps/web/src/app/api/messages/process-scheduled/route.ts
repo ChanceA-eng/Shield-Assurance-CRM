@@ -10,6 +10,8 @@ import { assertScheduledSendAccess, processAgentScheduled } from '../../../../li
 import { workspaceApiError, friendlyErrorMessage } from '../../../../lib/workspace-api';
 import { trackedAutomation } from '../../../../lib/automation-health';
 import { hasSignatureRow, parseEmailDocument, type EmailFormatting, type EmailDocument, type SalesTemplateSnapshot } from '@crm/shared';
+import { resendConfiguration, sendResendEmail } from '@crm/shared/resend';
+import { marketingEnvelope, requireMarketingConsent } from '../../../../lib/marketing-email';
 
 interface ScheduledMessageRow {
   id: string;
@@ -26,6 +28,9 @@ interface ScheduledMessageRow {
   subject: string | null;
   body: string;
   automation_type: string | null;
+  email_provider?: 'gmail' | 'resend' | null;
+  campaign_classification?: 'marketing' | 'transactional' | null;
+  preheader?: string | null;
   status: 'pending' | 'sent' | 'failed' | 'cancelled';
 }
 
@@ -59,7 +64,7 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
 
   const dueMessagesResult = await supabase
     .from('scheduled_messages')
-    .select('id,agent_user_id,client_id,lead_id,approved_recipient,gmail_connection_id,sales_template,approved_sender,body_document,send_at,channel,subject,body,automation_type,status')
+    .select('id,agent_user_id,client_id,lead_id,approved_recipient,gmail_connection_id,sales_template,approved_sender,body_document,preheader,send_at,channel,subject,body,automation_type,email_provider,campaign_classification,status')
     .eq('status', 'pending')
     .is('gmail_connection_id', null)
     .lte('send_at', nowIso)
@@ -121,15 +126,39 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
         }
         const signed = await signedMessage(message);
         deliveredBody = signed.body;
-        await sendOutboundEmail({
-          to: target.recipient.to,
-          subject: message.subject?.trim() || 'Message from Shield Assurance',
-          ...signed,
-          bodyDocument: parseEmailDocument(message.body_document),
-          emailDesign: await resolvedDesign(message),
-          requestId: `scheduled:${message.id}`,
-          leadId: message.lead_id ?? undefined,
-        });
+        const design = await resolvedDesign(message);
+        if (message.email_provider === 'resend') {
+          const marketing = message.campaign_classification === 'marketing';
+          if (marketing) await requireMarketingConsent(supabase, target.recipient.to);
+          const envelope = marketing
+            ? marketingEnvelope(target.recipient.to, signed.body)
+            : { body: signed.body, headers: {} };
+          deliveredBody = envelope.body;
+          await sendResendEmail({
+            to: target.recipient.to,
+            subject: message.subject?.trim() || 'Message from Shield Assurance',
+            ...signed,
+            body: envelope.body,
+            headers: envelope.headers,
+            bodyDocument: parseEmailDocument(message.body_document),
+            emailDesign: design,
+            preheader: message.preheader ?? undefined,
+            purpose: marketing ? 'marketing' : 'service',
+            requestId: `scheduled:${message.id}`,
+            leadId: message.lead_id ?? undefined,
+          }, resendConfiguration(process.env));
+        } else {
+          await sendOutboundEmail({
+            to: target.recipient.to,
+            subject: message.subject?.trim() || 'Message from Shield Assurance',
+            ...signed,
+            bodyDocument: parseEmailDocument(message.body_document),
+            emailDesign: design,
+            preheader: message.preheader ?? undefined,
+            requestId: `scheduled:${message.id}`,
+            leadId: message.lead_id ?? undefined,
+          });
+        }
       } catch (error) {
         deliveryError = error instanceof Error ? error.message : 'Scheduled lead email failed.';
       }

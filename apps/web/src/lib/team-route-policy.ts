@@ -23,6 +23,7 @@ routes(['/sales-credit-requests'], { GET: handler('personal'), POST: handler('pe
 routes(['/account/signature-settings', '/account/address'], { GET: handler('personal'), PATCH: handler('personal') });
 routes(['/settings/agency-signature'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
 routes(['/settings/agency-information'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
+routes(['/settings/email-branding'], { GET: permission('agency.manage', false), PUT: permission('agency.manage', false) });
 routes(['/account/email', '/account/password'], { POST: handler('personal') });
 routes(['/account/username'], { GET: handler('personal'), POST: handler('personal') });
 routes(['/account/avatar'], { GET: handler('personal'), PUT: handler('personal') });
@@ -87,6 +88,8 @@ routes(['/import/repair', '/import/[batchId]/commit'], { POST: permission('leads
 routes(['/import/[batchId]'], { GET: permission('leads.import', false), PATCH: permission('leads.import', false), DELETE: permission('leads.import', false) });
 routes(['/instantly/campaigns'], { GET: permission('campaigns.view', false), POST: permission('campaigns.send', false) });
 routes(['/instantly/campaigns/[id]'], { POST: permission('campaigns.send', false) });
+routes(['/email-campaigns'], { GET: permission('campaigns.view', false), POST: permission('campaigns.send', false) });
+routes(['/email-campaigns/[id]/launch'], { POST: permission('campaigns.send', false) });
 routes(['/intelligence/acquire', '/intelligence/business-search', '/intelligence/capture'], { POST: permission('leads.prospect', false) });
 routes(['/intelligence/business-search-options', '/intelligence/map-tiles/[z]/[x]/[y]'], { GET: permission('leads.prospect', false) });
 routes(['/intelligence/business-research', '/intelligence/dossier', '/intelligence/opportunities', '/intelligence/public-records'], { GET: handler('records'), POST: handler('records') });

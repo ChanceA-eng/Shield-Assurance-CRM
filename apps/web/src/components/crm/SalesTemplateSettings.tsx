@@ -87,7 +87,7 @@ export default function SalesTemplateSettings({ showChooser = false, onUse }: {
     <button type="button" className="crm-tab px-2" aria-pressed={channel === 'email'} onClick={() => { setChannel('email'); setTagTarget('email_body'); }}>Email</button>
     <button type="button" className="crm-tab px-2" aria-pressed={channel === 'sms'} onClick={() => { setChannel('sms'); setTagTarget('sms_body'); }}>Text</button>
   </div>;
-  return <Card><CardHeader>{onUse ? 'Campaign email designs' : 'Template library'}</CardHeader><CardBody>
+  return <Card><CardHeader>{onUse ? 'Campaign email designs' : 'Email Library'}</CardHeader><CardBody>
     <div className="space-y-3">
       {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
       {notice ? <p role="status" className="text-sm text-green-800">{notice}</p> : null}

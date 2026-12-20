@@ -126,7 +126,7 @@ export default function SalesTemplatePicker({ conversation, channel = 'email', d
               className="mt-1 w-full rounded border border-cui-border p-2 text-sm" /></label>)}
         {channel === 'email' && canManage ? <details className="rounded border border-cui-border p-2">
           <summary className="cursor-pointer text-xs font-semibold">Edit shared design</summary>
-          <p className="my-2 text-xs text-cui-muted">Changes affect the shared template. For the full editor, open <a href="/outreach/campaigns?tab=studio" target="_blank" rel="noopener noreferrer" className="text-cui-primary underline">Campaign Studio</a>.</p>
+          <p className="my-2 text-xs text-cui-muted">Changes affect the shared template. For the full editor, open <a href="/templates" target="_blank" rel="noopener noreferrer" className="text-cui-primary underline">Email Library</a>.</p>
           <EmailDesignEditor value={design} brandName={facts.agency_name} heading={preview && !preview.missing.length ? preview.subject : ''}
             onChange={(value) => { setDesign(value); setConfirmed(false); setDesignNotice(''); setError(''); }} />
           {designDirty ? <div className="space-y-1">

@@ -45,6 +45,12 @@ describe('email-safe rich documents and layouts', () => {
     expect(() => renderEmailHtml('Different', undefined, { bodyDocument: signature })).toThrow();
     expect(messageDocument(signature, 'Jane')).toEqual(signature);
   });
+  it('renders an escaped hidden preheader without changing the email body', () => {
+    const html = renderEmailHtml('Visible message', undefined, { preheader: 'Review <today>' });
+    expect(html).toContain('display:none;max-height:0');
+    expect(html).toContain('Review &lt;today&gt;');
+    expect(html).toContain('Visible message');
+  });
   it('keeps inserted signature rows and allows images without a description', () => {
     const inserted = parseEmailRows([...rows(), { id: 'sig', background: '#ffffff', signature: true, columns: [[
       { ...block('sig-text', 'text'), document: signature }, { ...block('logo', 'image'), url: 'https://example.test/logo.png' },

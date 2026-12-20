@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { parseEmailCampaignInput } from './email-campaigns';
+
+const leadId = '11111111-1111-4111-8111-111111111111';
+const valid = {
+  name: 'June follow-up', status: 'draft', provider: 'gmail', classification: 'marketing',
+  sender_accounts: ['Agent@Example.test'], daily_limit: 10, send_at: null, timezone: 'America/Phoenix',
+  tracking_enabled: true, audience: [{ leadId, name: 'Taylor', email: 'taylor@example.test' }],
+  template_snapshot: null, message_drafts: [{ leadId, subject: 'Hello', body: 'Review complete.', citedSignals: ['CRM lead: Taylor'] }],
+  preheader: 'A quick review', acknowledged: false,
+};
+
+describe('email campaign drafts', () => {
+  it('normalizes provider setup without blocking a draft', () => {
+    expect(parseEmailCampaignInput(valid)).toMatchObject({
+      name: 'June follow-up', provider: 'gmail', classification: 'marketing',
+      sender_accounts: ['agent@example.test'], acknowledged: false,
+    });
+    expect(parseEmailCampaignInput({ ...valid, sender_accounts: [], acknowledged: false })).toMatchObject({ sender_accounts: [] });
+  });
+  it('validates provider, classification, audience and previews', () => {
+    expect(() => parseEmailCampaignInput({ ...valid, provider: 'smtp' })).toThrow('provider');
+    expect(() => parseEmailCampaignInput({ ...valid, classification: 'other' })).toThrow('Classify');
+    expect(() => parseEmailCampaignInput({ ...valid, audience: [{ ...valid.audience[0], leadId: 'bad' }] })).toThrow('audience');
+    expect(() => parseEmailCampaignInput({ ...valid, message_drafts: [{}] })).toThrow('previews');
+  });
+});

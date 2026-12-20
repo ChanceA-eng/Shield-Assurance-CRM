@@ -16,6 +16,8 @@ import {
 import { assertSameOriginJson, databaseError, workspaceApiError, workspaceBody } from '../../../../lib/workspace-api';
 import { WorkspaceError } from '../../../../lib/record-scope';
 import { hasTeamPermission, requireTeamPermission } from '../../../../lib/team-request-access';
+import { resendConfiguration, resendConfigured } from '@crm/shared/resend';
+import { getOwnGmailConnection } from '../../../../lib/gmail-provider';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -162,11 +164,23 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }).map(({ id, full_name, email, status, account_id, business, industry }) => ({
       id, full_name, email, status, account_id, company: business ?? industry,
     }));
+    let gmailReady = false;
+    try {
+      const connection = await getOwnGmailConnection(db, session.user.id);
+      gmailReady = connection?.status === 'connected';
+    } catch {
+      gmailReady = false;
+    }
     return NextResponse.json({
       campaigns: campaignResult.data ?? [],
       eligibleLeads,
       configuration: instantlyConfiguration(),
       senderDomains: instantlyAllowedSenderDomains(),
+      providerReadiness: {
+        instantly: instantlyConfiguration().ready,
+        gmail: gmailReady,
+        resend: resendConfigured(resendConfiguration(process.env)),
+      },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) { return workspaceApiError(error, 'instantly/campaigns'); }
 }

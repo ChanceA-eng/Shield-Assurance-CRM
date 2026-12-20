@@ -56,6 +56,7 @@ export async function processAgentScheduled(db: SupabaseClient, limit = 50): Pro
       if (recipient.recipient.to !== row.approved_recipient) throw new Error('Recipient changed. Review and recreate the scheduled message.');
       await assertScheduledSendAccess(db, row.agent_user_id, row.lead_id ?? null, row.client_id ?? null);
       await sendAgentEmail(db, row.agent_user_id, { to: recipient.recipient.to, subject: row.subject ?? 'Message from Shield Assurance', body: row.body,
+        preheader: row.preheader ?? undefined,
         bodyDocument: messageDocument(row.body_document, row.body) },
         { attemptId: row.id, clientId: row.client_id, leadId: row.lead_id ?? null,
           ...(isSignatureFields(signatureFields) ? { signatureFields } : {}),

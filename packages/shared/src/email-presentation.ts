@@ -6,6 +6,7 @@ export interface EmailFormatting {
   bodyDocument?: EmailDocument;
   signatureDocument?: EmailDocument;
   signatureRows?: EmailRow[];
+  preheader?: string;
 }
 
 export function emailSignatureRowsHtml(rows: EmailRow[], bodyHtml: string): string {
@@ -48,6 +49,9 @@ function linkedText(value: string): string {
 
 export function renderEmailHtml(body: string, value?: EmailDesign, formatting: EmailFormatting = {}): string {
   const design = parseEmailDesign(value);
+  const preheader = formatting.preheader?.trim()
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${escapeHtml(formatting.preheader.trim())}</div>`
+    : '';
   const normalized = body.replace(/\r\n/g, '\n').trim();
   const signature = normalized.search(/(?:^|\n)-- ?\n/);
   const message = signature < 0 ? normalized : normalized.slice(0, signature).trimEnd();
@@ -70,7 +74,7 @@ export function renderEmailHtml(body: string, value?: EmailDesign, formatting: E
     signatureHtml = emailSignatureRowsHtml(rows, signatureHtml) + (suffix ? `<p>${linkedText(suffix)}</p>` : '');
   }
   if (design) {
-    if (design.rows) return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${design.background_color}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif"><tr><td>${emailRowsHtml(design.rows, paragraphs)}${footer ? `<div style="padding:24px;background:#ffffff">${signatureHtml}</div>` : ''}</td></tr></table></td></tr></table></body></html>`;
+    if (design.rows) return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${design.background_color}">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif"><tr><td>${emailRowsHtml(design.rows, paragraphs)}${footer ? `<div style="padding:24px;background:#ffffff">${signatureHtml}</div>` : ''}</td></tr></table></td></tr></table></body></html>`;
     const accent = design.accent_color;
     const rgb = [1, 3, 5].map((offset) => parseInt(accent.slice(offset, offset + 2), 16) / 255)
       .map((color) => color <= 0.04045 ? color / 12.92 : ((color + 0.055) / 1.055) ** 2.4);
@@ -81,7 +85,7 @@ export function renderEmailHtml(body: string, value?: EmailDesign, formatting: E
     const banner = design.image_url ? `<img src="${escapeHtml(design.image_url)}" alt="${escapeHtml(design.image_alt)}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0">` : '';
     const image = banner ? `<tr><td>${design.image_link_url ? `<a href="${escapeHtml(design.image_link_url)}" style="display:block">${banner}</a>` : banner}</td></tr>` : '';
     const button = design.button_url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0"><tr><td bgcolor="${accent}" style="border-radius:4px"><a href="${escapeHtml(design.button_url)}" style="display:inline-block;padding:14px 24px;font-weight:bold;color:${buttonText};text-decoration:none">${escapeHtml(design.button_label)}</a></td></tr></table>` : '';
-    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${design.background_color};color:#263238"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${design.background_color}"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:15px;border-top:6px solid ${accent}"><tr><td style="padding:24px 28px;color:${accent};font-size:20px;font-weight:bold" align="${design.layout === 'welcome' ? 'center' : 'left'}">${logo}</td></tr>${design.layout === 'announcement' ? image : ''}<tr><td style="padding:24px 28px">${heading}${paragraphs}${button}${footer ? `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #d8dfe5;font-size:13px;line-height:1.6">${signatureHtml}</div>` : ''}</td></tr>${design.layout !== 'announcement' ? image : ''}</table></td></tr></table></body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:${design.background_color};color:#263238">${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${design.background_color}"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif;font-size:15px;border-top:6px solid ${accent}"><tr><td style="padding:24px 28px;color:${accent};font-size:20px;font-weight:bold" align="${design.layout === 'welcome' ? 'center' : 'left'}">${logo}</td></tr>${design.layout === 'announcement' ? image : ''}<tr><td style="padding:24px 28px">${heading}${paragraphs}${button}${footer ? `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #d8dfe5;font-size:13px;line-height:1.6">${signatureHtml}</div>` : ''}</td></tr>${design.layout !== 'announcement' ? image : ''}</table></td></tr></table></body></html>`;
   }
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff;color:#263238"><table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr><td style="padding:24px 16px"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:640px;font-family:Arial,Helvetica,sans-serif;font-size:15px"><tr><td>${paragraphs}${footer ? `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #d8dfe5;color:#52616b;font-size:13px;line-height:1.6">${signatureHtml}</div>` : ''}</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff;color:#263238">${preheader}<table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr><td style="padding:24px 16px"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:640px;font-family:Arial,Helvetica,sans-serif;font-size:15px"><tr><td>${paragraphs}${footer ? `<div style="margin-top:24px;padding-top:16px;border-top:1px solid #d8dfe5;color:#52616b;font-size:13px;line-height:1.6">${signatureHtml}</div>` : ''}</td></tr></table></td></tr></table></body></html>`;
 }

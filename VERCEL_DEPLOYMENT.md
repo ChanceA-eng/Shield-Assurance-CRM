@@ -2474,17 +2474,25 @@ canonical browser checks. No campaign was activated and no email was sent.
 At this release, production still lacks `INSTANTLY_API_KEY`,
 `INSTANTLY_WEBHOOK_SECRET`, and `INSTANTLY_ALLOWED_SENDER_DOMAINS`.
 These are provider configuration requirements, not unfinished campaign code.
-The Campaigns workspace now keeps campaign history, audience selection, email
-canvas Studio, global sending settings and provider delivery in one place.
-The standalone `/templates` route redirects into Campaign Studio.
+Campaigns now use a focused index and builder. The index manages draft, scheduled,
+active and completed campaigns. New campaigns use Audience, Content, Schedule and
+Review steps without importing provider deployment errors into the editor.
+`/templates` is the reusable Email Library. Delivery and provider administration
+remain outside campaign drafting.
+Apply `20261220010000_email_campaign_drafts.sql` and
+`20261220011000_campaign_preheaders.sql` individually before this release.
 
-Instantly is the isolated cold-campaign delivery lane. Resend remains for transactional/system email and its existing consent-gated CRM messages. Producer Gmail is for human-initiated one-to-one follow-up, not campaign sending. This integration does not decide whether a campaign is lawful; confirm applicable rules and provider terms before activating, and honor every refusal and unsubscribe.
+Instantly is the dedicated cold-campaign lane. Agency email and connected Gmail
+can schedule explicitly reviewed campaigns through the resilient CRM queue.
+Marketing campaigns still require consent, suppression and unsubscribe handling;
+transactional campaigns remain tied to a requested service relationship. Provider
+availability is shown at launch and does not prevent saving a draft.
 
 1. Configure Instantly with dedicated campaign mailboxes on domains that are not the agency's primary producer-mail domain. Keep those mailboxes and DNS/reputation controls in Instantly; do not connect producer Gmail or route cold campaigns through Resend.
 2. Set `INSTANTLY_API_KEY` and a private random `INSTANTLY_WEBHOOK_SECRET` of at least 32 characters in Vercel. Set `INSTANTLY_ALLOWED_SENDER_DOMAINS` to a comma-separated allowlist of the dedicated campaign-mailbox domains (domains only, no `@`). Keep `CRM_WEB_ORIGIN`, `EMAIL_UNSUBSCRIBE_SECRET` and the complete `EMAIL_POSTAL_ADDRESS` configured; the CRM adds a signed unsubscribe link and address to every first-touch message.
 3. For a new environment, apply `supabase/migrations/20261106050000_instantly_campaigns.sql` and `supabase/migrations/20261106060000_manual_gmail_sender.sql` as part of the same coordinated deployment as the web release. These are already installed in production. They store reviewed campaign state, idempotent webhook receipts, warm-prospect follow-up actions and send-only Gmail connection metadata. They do not create, import or activate a campaign by themselves.
 4. Ensure Vercel deployment protection allows Instantly to reach `https://shield-assurance-crm.vercel.app/api/instantly/webhook`. The endpoint accepts POST only and verifies the configured bearer secret. Campaign creation registers this webhook through the API. Do not copy the secret into the URL or into logs.
-5. In **Communication > Campaigns**, create a campaign, choose eligible active leads, select or create the email in **Studio**, and set the campaign name, sender mailboxes and daily cap. Each contact receives a rendered preview that can be reviewed and edited before creation. Creating the campaign stages it paused; it does not send.
+5. In **Communication > Campaigns**, create a campaign, choose eligible active leads, select or create the email in the **Email Library**, and set the provider, classification, sender identity, schedule and daily cap. Each contact receives a rendered preview that can be reviewed and edited before launch. Gmail and agency-email campaigns use the scheduled worker; Instantly campaigns remain staged and paused for provider confirmation.
 6. Confirm the campaign appears in Instantly with the expected sender mailboxes, schedule, content, footer and suppression behavior before activating it in the provider. Replies are recorded in the lead timeline and stop existing follow-ups; only an explicit Instantly `lead_interested` event creates a warm-prospect notification/task. Unsubscribe actions are recorded in the CRM and added to Instantly's blocklist. Provider-acceptance uncertainty is surfaced; the CRM does not retry campaign setup automatically.
 7. Test only with authorized controlled addresses first. Verify reply ingestion, interest notification idempotency, unsubscribe confirmation and pause behavior. **Pause** stops an active campaign. Unconfirmed provider states cannot be resumed automatically; inspect Instantly first. A staged campaign is not evidence that a message was delivered; Instantly remains the sending system of record.
 

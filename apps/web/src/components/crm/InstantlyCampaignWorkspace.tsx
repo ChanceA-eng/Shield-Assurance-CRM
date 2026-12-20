@@ -1,18 +1,25 @@
 'use client';
 
+import Link from 'next/link';
+import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Eye, LayoutTemplate, Mail, Pause, Plus, Settings, Users } from 'lucide-react';
+import {
+  ArrowLeft, ArrowRight, Check, CircleAlert, Copy, Eye, FileText, LayoutTemplate,
+  Mail, Pause, Plus, Send, Settings, Users,
+} from 'lucide-react';
 import type { SalesTemplate } from '@crm/shared';
 import SectionLayout from './SectionLayout';
-import ContentStudio from './ContentStudio';
-import AgencyOutreachSettings from './AgencyOutreachSettings';
 import EmailDesignPreview from './EmailDesignPreview';
 import InfoHint from '../ui/InfoHint';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { workspaceFetch } from '../../lib/workspace-fetch';
-import OutreachDeliveryWorkspace from './OutreachDeliveryWorkspace';
+import type {
+  EmailCampaignClassification, EmailCampaignDraft, EmailCampaignMessage,
+  EmailCampaignProvider,
+} from '../../lib/email-campaigns';
 
-interface Campaign {
+interface LegacyCampaign {
   id: string;
   name: string;
   status: string;
@@ -32,396 +39,586 @@ interface CampaignLead {
 }
 
 interface CampaignResponse {
-  campaigns: Campaign[];
+  campaigns: LegacyCampaign[];
   eligibleLeads: CampaignLead[];
   configuration: { ready: boolean; issues: string[] };
   senderDomains: string[];
+  providerReadiness?: { instantly: boolean; resend: boolean; gmail: boolean };
 }
 
-interface CampaignDraft {
-  leadId: string;
-  name: string;
-  email: string;
-  subject: string;
-  body: string;
-  citedSignals: string[];
-}
-
-type WorkspaceTab = 'campaigns' | 'studio' | 'delivery' | 'settings';
-type BuilderStep = 'audience' | 'content' | 'settings' | 'preview';
+type View = 'index' | 'builder' | 'detail';
+type BuilderStep = 'audience' | 'content' | 'schedule' | 'review';
 
 const builderSteps: Array<{ id: BuilderStep; label: string; icon: typeof Users }> = [
   { id: 'audience', label: 'Audience', icon: Users },
-  { id: 'content', label: 'Email', icon: LayoutTemplate },
-  { id: 'settings', label: 'Settings', icon: Settings },
-  { id: 'preview', label: 'Preview', icon: Eye },
+  { id: 'content', label: 'Content', icon: LayoutTemplate },
+  { id: 'schedule', label: 'Schedule', icon: Settings },
+  { id: 'review', label: 'Review', icon: Eye },
 ];
 
-function providerStateMessage(status: string): string {
-  if (status === 'ready') return 'Paused and ready for provider activation.';
-  if (status === 'active') return 'Active';
-  if (status === 'paused') return 'Paused';
-  if (status === 'creation_unknown' || status === 'activation_unknown' || status === 'pause_unknown') {
-    return 'Provider state needs review.';
-  }
-  if (status === 'setup_failed') return 'Setup needs attention.';
-  return status.replace(/_/g, ' ');
-}
+const statusFilters = ['all', 'draft', 'scheduled', 'active', 'completed'] as const;
+const providerLabels: Record<EmailCampaignProvider, string> = {
+  instantly: 'Instantly', gmail: 'My Gmail', resend: 'Agency email',
+};
 
 function campaignSenderAccounts(value: string): string[] {
   return [...new Set(value.split(/[\s,;]+/).map((item) => item.trim().toLowerCase()).filter(Boolean))];
 }
 
-export default function InstantlyCampaignWorkspace(): JSX.Element {
-  const [tab, setTab] = useState<WorkspaceTab>('campaigns');
+function blankTemplate(): SalesTemplate {
+  return {
+    id: `campaign_blank_${crypto.randomUUID().replace(/-/g, '')}`,
+    name: 'Blank email', category: 'First contact', subject: '', email_body: '', sms_body: ' ',
+    archived: false, revision: 0, builtin: false,
+  };
+}
+
+function statusLabel(status: string): string {
+  if (status === 'ready') return 'Ready';
+  if (status === 'setup_failed') return 'Needs attention';
+  return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
+}
+
+export default function InstantlyCampaignWorkspace({ view = 'index', campaignId }: {
+  view?: View;
+  campaignId?: string;
+}): JSX.Element {
+  const router = useRouter();
   const [data, setData] = useState<CampaignResponse | null>(null);
+  const [drafts, setDrafts] = useState<EmailCampaignDraft[]>([]);
   const [templates, setTemplates] = useState<SalesTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState<(typeof statusFilters)[number]>('all');
   const [step, setStep] = useState<BuilderStep>('audience');
   const [leadSearch, setLeadSearch] = useState('');
   const [templateSearch, setTemplateSearch] = useState('');
+  const [templateCategory, setTemplateCategory] = useState('all');
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<SalesTemplate | null>(null);
-  const [name, setName] = useState('');
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [name, setName] = useState('Untitled campaign');
+  const [preheader, setPreheader] = useState('');
+  const [provider, setProvider] = useState<EmailCampaignProvider>('instantly');
+  const [classification, setClassification] = useState<EmailCampaignClassification>('marketing');
   const [senders, setSenders] = useState('');
   const [dailyLimit, setDailyLimit] = useState(10);
-  const [drafts, setDrafts] = useState<CampaignDraft[]>([]);
-  const [activeDraftId, setActiveDraftId] = useState('');
+  const [sendAt, setSendAt] = useState('');
+  const [trackingEnabled, setTrackingEnabled] = useState(true);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [messages, setMessages] = useState<EmailCampaignMessage[]>([]);
+  const [activeMessageId, setActiveMessageId] = useState('');
   const [preparing, setPreparing] = useState(false);
+  const [gmailConnected, setGmailConnected] = useState(false);
+  const [gmailEmail, setGmailEmail] = useState('');
 
-  const loadTemplates = useCallback(async (): Promise<void> => {
-    const result = await workspaceFetch<{ templates: SalesTemplate[] }>('/api/sales-templates');
-    setTemplates(result.templates.filter((template) => !template.archived));
-  }, []);
-
-  const refresh = useCallback(async (): Promise<void> => {
+  const load = useCallback(async (): Promise<void> => {
     setLoading(true);
     setError('');
     try {
-      const [campaignData] = await Promise.all([
+      const [campaignData, draftData, templateData, gmail] = await Promise.all([
         workspaceFetch<CampaignResponse>('/api/instantly/campaigns'),
-        loadTemplates(),
+        workspaceFetch<{ campaigns: EmailCampaignDraft[] }>('/api/email-campaigns'),
+        workspaceFetch<{ templates: SalesTemplate[] }>('/api/sales-templates'),
+        workspaceFetch<{ connection: { email: string; status: string } | null }>('/api/gmail').catch(() => ({ connection: null })),
       ]);
       setData(campaignData);
+      setDrafts(draftData.campaigns);
+      setTemplates(templateData.templates.filter((template) => !template.archived));
+      setGmailConnected(gmail.connection?.status === 'connected');
+      setGmailEmail(gmail.connection?.email ?? '');
+      const copyId = new URLSearchParams(window.location.search).get('copy');
+      const source = view === 'builder' && copyId
+        ? draftData.campaigns.find((campaign) => campaign.id === copyId) ?? null
+        : null;
+      if (view === 'builder' && campaignId) {
+        const saved = draftData.campaigns.find((campaign) => campaign.id === campaignId)
+          ?? (await workspaceFetch<{ campaign: EmailCampaignDraft }>(`/api/email-campaigns?id=${encodeURIComponent(campaignId)}`)).campaign;
+        setDraftId(saved.id);
+        setName(saved.name || 'Untitled campaign');
+        setProvider(saved.provider);
+        setClassification(saved.classification);
+        setSelectedLeadIds(saved.audience.map((lead) => lead.leadId));
+        setSelectedTemplate(saved.template_snapshot);
+        setMessages(saved.message_drafts);
+        setActiveMessageId(saved.message_drafts[0]?.leadId ?? '');
+        setPreheader(saved.preheader);
+        setSenders(saved.sender_accounts.join(', '));
+        setDailyLimit(saved.daily_limit);
+        setSendAt(saved.send_at ? saved.send_at.slice(0, 16) : '');
+        setTrackingEnabled(saved.tracking_enabled);
+        setAcknowledged(saved.acknowledged);
+      } else if (source) {
+        setName(`${source.name || 'Untitled campaign'} copy`);
+        setProvider(source.provider);
+        setClassification(source.classification);
+        setSelectedLeadIds(source.audience.map((lead) => lead.leadId));
+        setSelectedTemplate(source.template_snapshot);
+        setMessages(source.message_drafts);
+        setActiveMessageId(source.message_drafts[0]?.leadId ?? '');
+        setPreheader(source.preheader);
+        setSenders(source.sender_accounts.join(', '));
+        setDailyLimit(source.daily_limit);
+        setTrackingEnabled(source.tracking_enabled);
+        setAcknowledged(false);
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Campaigns could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [loadTemplates]);
+  }, [campaignId, view]);
 
-  useEffect(() => {
-    void refresh();
-    const requested = new URLSearchParams(window.location.search).get('tab');
-    if (requested === 'studio' || requested === 'delivery' || requested === 'settings') setTab(requested);
-  }, [refresh]);
+  useEffect(() => { void load(); }, [load]);
 
-  const leads = useMemo(() => (data?.eligibleLeads ?? []).filter((lead) =>
+  const audience = useMemo(() => (data?.eligibleLeads ?? []).filter((lead) =>
     `${lead.full_name} ${lead.email} ${lead.company ?? ''}`.toLowerCase().includes(leadSearch.toLowerCase())), [data, leadSearch]);
+  const categories = useMemo(() => ['all', ...Array.from(new Set(templates.map((template) => template.category)))], [templates]);
   const visibleTemplates = useMemo(() => templates.filter((template) =>
-    `${template.name} ${template.category}`.toLowerCase().includes(templateSearch.toLowerCase())), [templates, templateSearch]);
-  const activeDraft = drafts.find((draft) => draft.leadId === activeDraftId) ?? drafts[0] ?? null;
+    (templateCategory === 'all' || template.category === templateCategory)
+    && `${template.name} ${template.category}`.toLowerCase().includes(templateSearch.toLowerCase())), [templates, templateSearch, templateCategory]);
   const senderList = campaignSenderAccounts(senders);
-
-  const toggleLead = (id: string): void => {
-    setDrafts([]);
-    setActiveDraftId('');
-    setSelectedLeadIds((current) => current.includes(id)
-      ? current.filter((value) => value !== id)
-      : current.length < 100 ? [...current, id] : current);
+  const selectedAudience = selectedLeadIds.map((id) => data?.eligibleLeads.find((lead) => lead.id === id))
+    .filter((lead): lead is CampaignLead => Boolean(lead));
+  const activeMessage = messages.find((message) => message.leadId === activeMessageId) ?? messages[0] ?? null;
+  const selectedLegacy = (data?.campaigns ?? []).find((campaign) => campaign.id === campaignId) ?? null;
+  const selectedDraft = drafts.find((campaign) => campaign.id === campaignId) ?? null;
+  const readiness = {
+    instantly: data?.providerReadiness?.instantly ?? data?.configuration.ready ?? false,
+    gmail: gmailConnected,
+    resend: data?.providerReadiness?.resend ?? false,
   };
 
-  const openBuilder = (): void => {
-    setCreating(true);
-    setStep('audience');
-    setSelectedLeadIds([]);
-    setSelectedTemplate(null);
-    setName('');
-    setSenders('');
-    setDailyLimit(10);
-    setDrafts([]);
-    setActiveDraftId('');
-    setError('');
-    setNotice('');
+  const listRows = [
+    ...drafts.map((draft) => ({
+      id: draft.id, name: draft.name || 'Untitled campaign', kind: 'draft' as const,
+      status: draft.status, audience: draft.audience.length, schedule: draft.send_at,
+      provider: providerLabels[draft.provider], template: draft.template_snapshot?.name ?? 'No email selected',
+      updatedAt: draft.updated_at, lastError: draft.last_error,
+    })),
+    ...(data?.campaigns ?? []).map((campaign) => ({
+      id: campaign.id, name: campaign.name, kind: 'legacy' as const, status: campaign.status,
+      audience: campaign.instantly_campaign_leads?.[0]?.count ?? 0, schedule: null,
+      provider: 'Instantly', template: 'Saved campaign email', updatedAt: campaign.created_at,
+      lastError: campaign.last_error,
+    })),
+  ].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const visibleRows = listRows.filter((row) => filter === 'all'
+    || (filter === 'active' ? ['active', 'starting', 'launched'].includes(row.status) : row.status === filter));
+  const scheduledRecipients = listRows.reduce((sum, row) => sum + (['scheduled', 'ready'].includes(row.status) ? row.audience : 0), 0);
+
+  const updateMessage = (changes: Partial<EmailCampaignMessage>): void => {
+    if (!activeMessage) return;
+    setMessages((current) => current.map((message) => message.leadId === activeMessage.leadId ? { ...message, ...changes } : message));
   };
 
-  const useTemplate = (template: SalesTemplate): void => {
-    setSelectedTemplate(template);
-    setDrafts([]);
-    setCreating(true);
-    setTab('campaigns');
-    setStep('content');
-  };
+  const draftPayload = (status: 'draft' | 'review' = 'draft') => ({
+    name: name.trim(),
+    status,
+    provider,
+    classification,
+    sender_accounts: senderList,
+    daily_limit: dailyLimit,
+    send_at: sendAt ? new Date(sendAt).toISOString() : null,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Phoenix',
+    tracking_enabled: trackingEnabled,
+    audience: selectedAudience.map((lead) => ({ leadId: lead.id, name: lead.full_name, email: lead.email })),
+    template_snapshot: selectedTemplate,
+    message_drafts: messages,
+    preheader,
+    acknowledged,
+  });
 
-  const prepareDrafts = async (): Promise<void> => {
-    if (!selectedTemplate || !selectedLeadIds.length || preparing) return;
-    setPreparing(true);
-    setError('');
-    setNotice('');
-    const byId = new Map((data?.eligibleLeads ?? []).map((lead) => [lead.id, lead]));
-    const prepared: CampaignDraft[] = [];
+  const saveDraft = async (status: 'draft' | 'review' = 'draft', quiet = false): Promise<string | null> => {
+    if (busy) return null;
+    setBusy(true); setError(''); if (!quiet) setNotice('');
     try {
-      for (let offset = 0; offset < selectedLeadIds.length; offset += 5) {
-        const batch = selectedLeadIds.slice(offset, offset + 5);
-        const results = await Promise.all(batch.map(async (leadId) => {
-          const lead = byId.get(leadId);
-          if (!lead) throw new Error('A selected contact is no longer available. Refresh the audience.');
-          const rendered = await workspaceFetch<{ subject: string; body: string }>(
-            '/api/sales-templates',
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                confirmed: true, conversation: `lead:${leadId}`, channel: 'email',
-                id: selectedTemplate.id, revision: selectedTemplate.revision,
-              }) },
-          );
-          return {
-            leadId, name: lead.full_name, email: lead.email,
-            subject: rendered.subject, body: rendered.body,
-            citedSignals: [`CRM lead: ${lead.full_name}`, `Template: ${selectedTemplate.name}`],
-          };
-        }));
-        prepared.push(...results);
-      }
-      setDrafts(prepared);
-      setActiveDraftId(prepared[0]?.leadId ?? '');
-      setStep('preview');
+      const result = await workspaceFetch<{ campaign: EmailCampaignDraft }>('/api/email-campaigns', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: draftId, campaign: draftPayload(status) }),
+      });
+      setDraftId(result.campaign.id);
+      setDrafts((current) => [result.campaign, ...current.filter((item) => item.id !== result.campaign.id)]);
+      if (!quiet) setNotice(status === 'review' ? 'Campaign saved for review.' : 'Draft saved.');
+      return result.campaign.id;
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Campaign previews could not be prepared.');
+      setError(failure instanceof Error ? failure.message : 'Campaign could not be saved.');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const prepareMessages = async (): Promise<void> => {
+    if (!selectedTemplate || !selectedAudience.length || preparing) return;
+    setPreparing(true); setError('');
+    try {
+      const prepared: EmailCampaignMessage[] = [];
+      for (const lead of selectedAudience) {
+        const rendered = selectedTemplate.id.startsWith('campaign_blank_')
+          ? { subject: selectedTemplate.subject, body: selectedTemplate.email_body }
+          : await workspaceFetch<{ subject: string; body: string }>('/api/sales-templates', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirmed: true, conversation: `lead:${lead.id}`, channel: 'email',
+              id: selectedTemplate.id, revision: selectedTemplate.revision }),
+          });
+        prepared.push({ leadId: lead.id, subject: rendered.subject, body: rendered.body,
+          citedSignals: [`CRM lead: ${lead.full_name}`, `Template: ${selectedTemplate.name}`] });
+      }
+      setMessages(prepared);
+      setActiveMessageId(prepared[0]?.leadId ?? '');
+      setStep('review');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Email previews could not be prepared.');
     } finally {
       setPreparing(false);
     }
   };
 
-  const createCampaign = async (): Promise<void> => {
-    if (busy || !data?.configuration.ready || !name.trim() || !senderList.length || !drafts.length) return;
-    setBusy(true);
-    setError('');
-    setNotice('');
+  const launch = async (): Promise<void> => {
+    if (!acknowledged || busy) return;
+    const id = await saveDraft('review', true);
+    if (!id) return;
+    if (!readiness[provider]) {
+      setError('');
+      setNotice(`Campaign saved. Choose or configure ${providerLabels[provider]} before launch.`);
+      setDraftId(id);
+      return;
+    }
+    setBusy(true); setError(''); setNotice('');
     try {
-      const result = await workspaceFetch<{ message: string }>('/api/instantly/campaigns', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: name.trim(),
-          senderAccounts: senderList,
-          dailyLimit,
-          drafts: drafts.map((draft) => ({
-            leadId: draft.leadId, subject: draft.subject.trim(), body: draft.body.trim(),
-            citedSignals: draft.citedSignals,
-          })),
-        }),
-      });
-      setNotice(result.message);
-      setCreating(false);
-      setDrafts([]);
-      await refresh();
+      if (provider === 'instantly') {
+        const staged = await workspaceFetch<{ campaign: { id: string } }>('/api/instantly/campaigns', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name, senderAccounts: senderList, dailyLimit,
+            drafts: messages.map((message) => ({
+              leadId: message.leadId, subject: message.subject, body: message.body, citedSignals: message.citedSignals,
+            })),
+          }),
+        });
+        await workspaceFetch('/api/email-campaigns', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'launched', id, provider_campaign_id: staged.campaign.id }),
+        });
+      } else {
+        await workspaceFetch(`/api/email-campaigns/${encodeURIComponent(id)}/launch`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acknowledged: true }),
+        });
+      }
+      setNotice('Campaign accepted for delivery.');
+      router.push('/outreach/campaigns');
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The campaign could not be created. Check its state before retrying.');
+      setError(failure instanceof Error ? failure.message : 'Campaign could not be launched. The draft remains saved.');
+      setDraftId(id);
     } finally {
       setBusy(false);
     }
   };
 
-  const pauseCampaign = async (campaign: Campaign): Promise<void> => {
+  const pauseCampaign = async (campaign: LegacyCampaign): Promise<void> => {
     if (busy || !window.confirm('Pause this campaign now?')) return;
-    setBusy(true);
-    setError('');
-    setNotice('');
+    setBusy(true); setError('');
     try {
-      await workspaceFetch(`/api/instantly/campaigns/${encodeURIComponent(campaign.id)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pause' }),
-      });
-      setNotice('Campaign paused.');
-      await refresh();
+      await workspaceFetch(`/api/instantly/campaigns/${encodeURIComponent(campaign.id)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pause' }) });
+      setNotice('Campaign paused.'); await load();
     } catch (failure) {
-      await refresh();
-      setError(failure instanceof Error ? failure.message : 'Pausing could not be confirmed. Check the provider before retrying.');
-    } finally {
-      setBusy(false);
-    }
+      setError(failure instanceof Error ? failure.message : 'Campaign pause could not be confirmed.');
+    } finally { setBusy(false); }
   };
 
-  const updateActiveDraft = (changes: Partial<CampaignDraft>): void => {
-    if (!activeDraft) return;
-    setDrafts((current) => current.map((draft) => draft.leadId === activeDraft.leadId ? { ...draft, ...changes } : draft));
-  };
-
-  return <SectionLayout title="Campaigns">
+  if (view === 'builder') return <SectionLayout title="Campaign builder">
     <div className="mx-auto max-w-7xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="crm-tabs" role="tablist" aria-label="Campaign workspace">
-          <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'campaigns'} onClick={() => setTab('campaigns')}>Campaigns</button>
-          <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'studio'} onClick={() => setTab('studio')}>Studio</button>
-          <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'delivery'} onClick={() => setTab('delivery')}>Delivery</button>
-          <button type="button" className="crm-tab" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>Settings</button>
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded border border-cui-border bg-cui-panel p-4 shadow-card">
+        <div className="min-w-0 flex-1">
+          <label className="sr-only" htmlFor="campaign-title">Campaign title</label>
+          <input id="campaign-title" aria-label="Campaign title" className="w-full border-0 bg-transparent text-lg font-bold text-cui-dark outline-none"
+            value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+          <p className="mt-1 text-xs text-cui-muted">{draftId ? 'Draft saved' : 'New draft'} · {selectedLeadIds.length} contacts</p>
         </div>
-        {tab === 'campaigns' && !creating ? <button type="button" className="crm-button-primary" onClick={openBuilder} disabled={loading}>
-          <Plus size={16} aria-hidden="true" /> New campaign
-        </button> : null}
-      </div>
+        <div className="flex items-center gap-2">
+          <Link href="/outreach/campaigns" className="crm-button"><ArrowLeft size={15} /> Exit</Link>
+          <button type="button" className="crm-button" disabled={busy} onClick={() => void saveDraft()}>{busy ? 'Saving...' : 'Save draft'}</button>
+        </div>
+      </header>
 
       {error ? <p role="alert" className="rounded border border-cui-danger/40 bg-cui-danger/10 p-3 text-sm text-cui-danger">{error}</p> : null}
-      {notice ? <p role="status" className="rounded border border-cui-success/40 bg-cui-success/10 p-3 text-sm text-cui-text">{notice}</p> : null}
+      {notice ? <p role="status" className="rounded border border-cui-success/40 bg-cui-success/10 p-3 text-sm">{notice}</p> : null}
 
-      {tab === 'studio' ? <ContentStudio showChooser onUse={useTemplate} /> : null}
-      {tab === 'delivery' ? <OutreachDeliveryWorkspace /> : null}
-      {tab === 'settings' ? <AgencyOutreachSettings section="sending" /> : null}
-      {tab === 'campaigns' && !creating ? <>
-        <Card>
-          <CardBody className="p-0">
-            {loading ? <p role="status" className="p-5 text-sm text-cui-muted">Loading campaigns...</p> : null}
-            {!loading && !data?.campaigns.length ? <p className="p-5 text-sm text-cui-muted">No campaigns yet.</p> : null}
-            {(data?.campaigns ?? []).map((campaign) => {
-              const count = campaign.instantly_campaign_leads?.[0]?.count ?? 0;
-              return <div key={campaign.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-cui-border p-4 last:border-b-0">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Mail size={17} className="text-cui-primary" aria-hidden="true" />
-                    <p className="font-semibold text-cui-text">{campaign.name}</p>
-                    <span className="rounded bg-cui-light px-2 py-0.5 text-xs font-semibold text-cui-muted">{providerStateMessage(campaign.status)}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-cui-muted">{count} contacts · {campaign.daily_limit}/day · {campaign.sender_accounts.join(', ')}</p>
-                  {campaign.last_error ? <p className="mt-2 text-xs text-cui-danger">Provider action required.</p> : null}
-                </div>
-                {campaign.status === 'active' ? <button type="button" className="crm-button" disabled={busy} onClick={() => void pauseCampaign(campaign)}>
-                  <Pause size={15} aria-hidden="true" /> Pause
-                </button> : null}
-              </div>;
-            })}
-          </CardBody>
-        </Card>
-      </> : null}
+      <div className="crm-tabs overflow-x-auto" role="tablist" aria-label="Campaign setup">
+        {builderSteps.map(({ id, label, icon: Icon }, index) => <button key={id} type="button" className="crm-tab whitespace-nowrap"
+          role="tab" aria-selected={step === id} onClick={() => setStep(id)}>
+          <Icon size={15} /> {index + 1}. {label}
+        </button>)}
+      </div>
 
-      {tab === 'campaigns' && creating ? <Card>
-        <CardHeader actions={<button type="button" className="crm-button" disabled={busy} onClick={() => { if (!busy && (!drafts.length || window.confirm('Discard this campaign draft?'))) setCreating(false); }}>
-          <ArrowLeft size={15} aria-hidden="true" /> Campaigns
-        </button>}>{name.trim() || 'New campaign'}</CardHeader>
-        <CardBody className="space-y-5">
-          <div className="crm-tabs" role="tablist" aria-label="Campaign setup">
-            {builderSteps.map(({ id, label, icon: Icon }, index) => <button key={id} type="button" className="crm-tab" role="tab" aria-selected={step === id}
-              onClick={() => setStep(id)} disabled={busy}>
-              <Icon size={15} aria-hidden="true" /> {index + 1}. {label}
-            </button>)}
+      {loading ? <Card><CardBody><p role="status" className="text-sm text-cui-muted">Loading campaign workspace...</p></CardBody></Card> : null}
+
+      {!loading && step === 'audience' ? <Card>
+        <CardHeader>Audience & goal</CardHeader>
+        <CardBody className="space-y-4">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-0 flex-1 text-xs font-semibold">Find contacts
+              <input className="crm-input mt-1 w-full" value={leadSearch} onChange={(event) => setLeadSearch(event.target.value)}
+                placeholder="Search name, email or company" />
+            </label>
+            <button type="button" className="crm-button" disabled={!audience.length} onClick={() => {
+              setSelectedLeadIds(audience.slice(0, 1000).map((lead) => lead.id)); setMessages([]);
+            }}>Select {Math.min(audience.length, 1000)}</button>
+            {selectedLeadIds.length ? <button type="button" className="crm-button" onClick={() => { setSelectedLeadIds([]); setMessages([]); }}>Clear</button> : null}
           </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded bg-cui-light p-3"><p className="text-xs text-cui-muted">Estimated recipients</p><p className="text-xl font-bold">{selectedLeadIds.length}</p></div>
+            <div className="rounded bg-cui-light p-3"><p className="text-xs text-cui-muted">Suppression</p><p className="text-sm font-semibold">Unsubscribed and blocked excluded</p></div>
+            <div className="rounded bg-cui-light p-3"><p className="text-xs text-cui-muted">Goal</p><select aria-label="Campaign goal" className="crm-input mt-1"><option>Start a conversation</option><option>Follow up</option><option>Schedule an appointment</option><option>Share an update</option></select></div>
+          </div>
+          <div className="grid max-h-[30rem] gap-2 overflow-y-auto md:grid-cols-2 xl:grid-cols-3">
+            {audience.map((lead) => <label key={lead.id} className="flex cursor-pointer items-start gap-3 rounded border border-cui-border p-3 hover:bg-cui-light">
+              <input type="checkbox" checked={selectedLeadIds.includes(lead.id)} onChange={() => {
+                setMessages([]);
+                setSelectedLeadIds((current) => current.includes(lead.id)
+                  ? current.filter((id) => id !== lead.id) : current.length < 1000 ? [...current, lead.id] : current);
+              }} />
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{lead.full_name}</span>
+                <span className="block truncate text-xs text-cui-muted">{lead.company || lead.email}</span></span>
+            </label>)}
+          </div>
+        </CardBody>
+      </Card> : null}
 
-          {step === 'audience' ? <div className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <label className="min-w-0 flex-1 text-xs font-semibold">Find contacts
-                <input className="crm-input mt-1 w-full" value={leadSearch} onChange={(event) => setLeadSearch(event.target.value)}
-                  placeholder="Search name, email or company" />
-              </label>
-              <button type="button" className="crm-button" disabled={!leads.length} onClick={() => {
-                setSelectedLeadIds(leads.slice(0, 100).map((lead) => lead.id)); setDrafts([]);
-              }}>Select {Math.min(leads.length, 100)}</button>
-              {selectedLeadIds.length ? <button type="button" className="crm-button" onClick={() => { setSelectedLeadIds([]); setDrafts([]); }}>Clear</button> : null}
-            </div>
-            <p className="text-xs text-cui-muted">{selectedLeadIds.length} selected · {data?.eligibleLeads.length ?? 0} eligible</p>
-            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-              {leads.map((lead) => <label key={lead.id} className="flex cursor-pointer items-start gap-3 rounded border border-cui-border p-3 hover:bg-cui-light">
-                <input type="checkbox" checked={selectedLeadIds.includes(lead.id)} onChange={() => toggleLead(lead.id)}
-                  disabled={!selectedLeadIds.includes(lead.id) && selectedLeadIds.length >= 100} />
-                <span className="min-w-0"><span className="block truncate text-sm font-semibold">{lead.full_name}</span>
-                  <span className="block truncate text-xs text-cui-muted">{lead.company || lead.email}</span></span>
-              </label>)}
-            </div>
-            {!leads.length && !loading ? <p className="text-sm text-cui-muted">No eligible contacts match.</p> : null}
-            <div className="flex justify-end"><button type="button" className="crm-button-primary" disabled={!selectedLeadIds.length}
-              onClick={() => setStep('content')}>Next</button></div>
-          </div> : null}
-
-          {step === 'content' ? <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="min-w-0 flex-1 text-xs font-semibold">Find an email design
-                <input className="crm-input mt-1 w-full" value={templateSearch} onChange={(event) => setTemplateSearch(event.target.value)}
-                  placeholder="Search saved email designs" />
-              </label>
-              <button type="button" className="crm-button self-end" onClick={() => setTab('studio')}>
-                <LayoutTemplate size={15} aria-hidden="true" /> Campaign Studio
-              </button>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {!loading && step === 'content' ? <Card>
+        <CardHeader actions={<Link href="/templates" className="crm-button"><LayoutTemplate size={15} /> Email Library</Link>}>Email content</CardHeader>
+        <CardBody className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="crm-tabs flex-nowrap overflow-x-auto">{categories.map((category) => <button type="button" key={category} className="crm-tab whitespace-nowrap"
+              aria-pressed={templateCategory === category} onClick={() => setTemplateCategory(category)}>{category === 'all' ? 'All' : category}</button>)}</div>
+            <input aria-label="Search email templates" className="crm-input min-w-48 flex-1" value={templateSearch}
+              onChange={(event) => setTemplateSearch(event.target.value)} placeholder="Search templates" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+            <div className="max-h-[36rem] space-y-2 overflow-y-auto">
+              <button type="button" className={`w-full rounded border p-3 text-left ${selectedTemplate?.id.startsWith('campaign_blank_') ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
+                onClick={() => { setSelectedTemplate(blankTemplate()); setMessages([]); }}>Blank email</button>
               {visibleTemplates.map((template) => <button type="button" key={template.id}
-                aria-pressed={selectedTemplate?.id === template.id}
-                className={`rounded border p-3 text-left ${selectedTemplate?.id === template.id ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border hover:bg-cui-light'}`}
-                onClick={() => { setSelectedTemplate(template); setDrafts([]); }}>
+                className={`w-full rounded border p-3 text-left ${selectedTemplate?.id === template.id ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
+                onClick={() => { setSelectedTemplate(template); setMessages([]); }}>
                 <span className="block text-sm font-semibold">{template.name}</span>
                 <span className="mt-1 block truncate text-xs text-cui-muted">{template.subject}</span>
               </button>)}
             </div>
-            {selectedTemplate ? <EmailDesignPreview body={selectedTemplate.email_body} design={selectedTemplate.email_design} /> : null}
-            <div className="flex justify-between">
-              <button type="button" className="crm-button" onClick={() => setStep('audience')}>Back</button>
-              <button type="button" className="crm-button-primary" disabled={!selectedTemplate} onClick={() => setStep('settings')}>Next</button>
-            </div>
-          </div> : null}
-
-          {step === 'settings' ? <div className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-xs font-semibold">Campaign name
-                <input aria-label="Campaign name" className="crm-input mt-1 w-full" maxLength={120} value={name}
-                  onChange={(event) => setName(event.target.value)} placeholder="June commercial follow-up" />
-              </label>
-              <label className="text-xs font-semibold">Daily contact limit
-                <input aria-label="Daily contact limit" className="crm-input mt-1 w-full" type="number" min={1} max={50} value={dailyLimit}
-                  onChange={(event) => setDailyLimit(event.target.valueAsNumber)} />
-              </label>
-            </div>
-            <label className="block text-xs font-semibold">Dedicated sender mailboxes
-              <textarea aria-label="Dedicated sender mailboxes" className="crm-input mt-1 w-full" rows={3} value={senders}
-                onChange={(event) => setSenders(event.target.value)} placeholder="sender@example.com" />
-            </label>
-            <div className="flex items-center gap-2 text-xs text-cui-muted">
-              <span>{senderList.length} sender{senderList.length === 1 ? '' : 's'}</span>
-              {data?.senderDomains.length ? <InfoHint label="Allowed campaign sender domains">{data.senderDomains.join(', ')}</InfoHint> : null}
-            </div>
-            {!data?.configuration.ready ? <div role="alert" className="flex items-center gap-2 text-sm text-cui-danger">
-              <span>Campaign setup is incomplete.</span>
-              <InfoHint label="Campaign setup required">{data?.configuration.issues.join(' ') || 'Campaign provider configuration is unavailable.'}</InfoHint>
-            </div> : null}
-            <div className="flex justify-between">
-              <button type="button" className="crm-button" onClick={() => setStep('content')}>Back</button>
-              <button type="button" className="crm-button-primary"
-                disabled={!name.trim() || !senderList.length || !Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 50
-                  || !selectedTemplate || !selectedLeadIds.length}
-                onClick={() => void prepareDrafts()}>{preparing ? 'Preparing...' : 'Preview campaign'}</button>
-            </div>
-          </div> : null}
-
-          {step === 'preview' ? <div className="space-y-4">
-            {preparing ? <p role="status" className="text-sm text-cui-muted">Preparing campaign previews...</p> : null}
-            {!preparing && activeDraft ? <div className="grid min-h-[32rem] gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-              <div className="max-h-[36rem] overflow-y-auto rounded border border-cui-border">
-                {drafts.map((draft) => <button type="button" key={draft.leadId}
-                  className={`block w-full border-b border-cui-border px-3 py-2 text-left last:border-b-0 ${draft.leadId === activeDraft.leadId ? 'bg-cui-primary/10' : 'hover:bg-cui-light'}`}
-                  onClick={() => setActiveDraftId(draft.leadId)}>
-                  <span className="block truncate text-sm font-semibold">{draft.name}</span>
-                  <span className="block truncate text-xs text-cui-muted">{draft.email}</span>
-                </button>)}
-              </div>
-              <div className="min-w-0 space-y-3">
-                <label className="block text-xs font-semibold">Subject
-                  <input aria-label={`Subject for ${activeDraft.name}`} className="crm-input mt-1 w-full" maxLength={180}
-                    value={activeDraft.subject} onChange={(event) => updateActiveDraft({ subject: event.target.value })} />
-                </label>
+            <div className="min-w-0 space-y-3">
+              {selectedTemplate ? <>
+                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+                  <label className="text-xs font-semibold">Subject
+                    <input className="crm-input mt-1" value={selectedTemplate.subject} onChange={(event) => {
+                      setSelectedTemplate({ ...selectedTemplate, subject: event.target.value }); setMessages([]);
+                    }} />
+                  </label>
+                  <label className="text-xs font-semibold">Preheader
+                    <input className="crm-input mt-1" maxLength={250} value={preheader} onChange={(event) => setPreheader(event.target.value)} />
+                  </label>
+                </div>
                 <label className="block text-xs font-semibold">Message
-                  <textarea aria-label={`Message for ${activeDraft.name}`} className="crm-input mt-1 w-full" rows={8} maxLength={10000}
-                    value={activeDraft.body} onChange={(event) => updateActiveDraft({ body: event.target.value })} />
+                  <textarea className="crm-input mt-1" rows={7} value={selectedTemplate.email_body}
+                    onChange={(event) => { setSelectedTemplate({ ...selectedTemplate, email_body: event.target.value }); setMessages([]); }} />
                 </label>
-                <EmailDesignPreview body={activeDraft.body} design={selectedTemplate?.email_design} />
-              </div>
-            </div> : !preparing ? <p className="text-sm text-cui-muted">Prepare the previews before creating the campaign.</p> : null}
-            <div className="flex flex-wrap justify-between gap-2">
-              <button type="button" className="crm-button" disabled={busy} onClick={() => setStep('settings')}>Back</button>
-              <button type="button" className="crm-button-primary" disabled={busy || !data?.configuration.ready || !drafts.length
-                || drafts.some((draft) => !draft.subject.trim() || !draft.body.trim())}
-                onClick={() => void createCampaign()}>{busy ? 'Creating...' : 'Create paused campaign'}</button>
+                <EmailDesignPreview body={selectedTemplate.email_body} design={selectedTemplate.email_design} formatting={{ preheader }} />
+                {selectedTemplate.subject.includes('{{') || selectedTemplate.email_body.includes('{{')
+                  ? <div className="flex items-center gap-2 text-xs text-cui-muted"><CircleAlert size={15} /> Merge fields are checked for each recipient before review.</div> : null}
+              </> : <p className="text-sm text-cui-muted">Choose a template or start with a blank email.</p>}
             </div>
+          </div>
+        </CardBody>
+      </Card> : null}
+
+      {!loading && step === 'schedule' ? <Card>
+        <CardHeader>Schedule & sending rules</CardHeader>
+        <CardBody className="space-y-5">
+          <div className="grid gap-3 md:grid-cols-3">
+            {(['instantly', 'gmail', 'resend'] as const).map((choice) => <button type="button" key={choice}
+              className={`rounded border p-4 text-left ${provider === choice ? 'border-cui-primary bg-cui-primary/5' : 'border-cui-border'}`}
+              onClick={() => { setProvider(choice); setAcknowledged(false); }}>
+              <span className="block font-semibold">{providerLabels[choice]}</span>
+              <span className="mt-1 block text-xs text-cui-muted">{choice === 'gmail' ? gmailEmail || 'Agent mailbox'
+                : choice === 'resend' ? 'Agency transactional email' : 'Dedicated campaign mailboxes'}</span>
+            </button>)}
+          </div>
+          <fieldset className="grid gap-3 rounded border border-cui-border p-4 sm:grid-cols-2">
+            <legend className="px-2 text-sm font-semibold">Email classification</legend>
+            <label className="flex items-start gap-3"><input type="radio" name="campaign-classification" checked={classification === 'marketing'}
+              onChange={() => { setClassification('marketing'); setAcknowledged(false); }} /><span><span className="block text-sm font-semibold">Marketing</span>
+                <span className="text-xs text-cui-muted">Uses consent, suppression and unsubscribe requirements.</span></span></label>
+            <label className="flex items-start gap-3"><input type="radio" name="campaign-classification" checked={classification === 'transactional'}
+              onChange={() => { setClassification('transactional'); setAcknowledged(false); }} /><span><span className="block text-sm font-semibold">Transactional</span>
+                <span className="text-xs text-cui-muted">For requested service messages tied to an active relationship.</span></span></label>
+          </fieldset>
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="text-xs font-semibold">Sender identity
+              <textarea aria-label="Sender identity" className="crm-input mt-1" rows={2} value={senders}
+                onChange={(event) => setSenders(event.target.value)} placeholder={provider === 'gmail' ? gmailEmail : 'sender@example.com'} />
+            </label>
+            <label className="text-xs font-semibold">Send date & time
+              <input aria-label="Campaign send time" type="datetime-local" className="crm-input mt-1" value={sendAt}
+                onChange={(event) => setSendAt(event.target.value)} />
+            </label>
+            <label className="text-xs font-semibold">Daily limit
+              <input aria-label="Daily contact limit" type="number" min={1} max={50} className="crm-input mt-1" value={dailyLimit}
+                onChange={(event) => setDailyLimit(event.target.valueAsNumber)} />
+            </label>
+            <label className="flex items-center gap-2 self-end text-sm"><input type="checkbox" checked={trackingEnabled}
+              onChange={(event) => setTrackingEnabled(event.target.checked)} /> Track opens and clicks when supported</label>
+          </div>
+          {!readiness[provider] ? <div className="flex items-center gap-2 rounded border border-cui-warning/50 bg-cui-warning/10 p-3 text-sm">
+            <CircleAlert size={16} className="shrink-0" /><span>{providerLabels[provider]} needs connection or deployment setup before sending. Your campaign can still be saved.</span>
+            <InfoHint label={`${providerLabels[provider]} setup`}>Configure {providerLabels[provider]} from My Account or workspace settings. Drafts and previews remain available.</InfoHint>
           </div> : null}
         </CardBody>
       </Card> : null}
+
+      {!loading && step === 'review' ? <Card>
+        <CardHeader>Review & launch</CardHeader>
+        <CardBody className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded border border-cui-border p-3"><p className="text-xs text-cui-muted">Audience</p><p className="font-semibold">{selectedAudience.length} recipients</p></div>
+            <div className="rounded border border-cui-border p-3"><p className="text-xs text-cui-muted">Provider</p><p className="font-semibold">{providerLabels[provider]}</p></div>
+            <div className="rounded border border-cui-border p-3"><p className="text-xs text-cui-muted">Classification</p><p className="font-semibold capitalize">{classification}</p></div>
+          </div>
+          <div className="rounded border border-cui-border p-4">
+            <h3 className="mb-3 text-sm font-semibold">Readiness</h3>
+            <ul className="space-y-2 text-sm">
+              <li className="flex items-center gap-2">{selectedAudience.length ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} />} Audience selected</li>
+              <li className="flex items-center gap-2">{selectedTemplate?.subject && selectedTemplate.email_body ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} />} Subject and email body complete</li>
+              <li className="flex items-center gap-2">{messages.length === selectedAudience.length && messages.length ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} />} Recipient previews prepared</li>
+              <li className="flex items-center gap-2">{readiness[provider] ? <Check size={16} className="text-cui-success" /> : <CircleAlert size={16} className="text-cui-warning" />} {providerLabels[provider]} ready {readiness[provider] ? '' : '— review before launch'}</li>
+            </ul>
+          </div>
+          {classification === 'marketing' ? <p className="rounded border border-cui-warning/40 bg-cui-warning/10 p-3 text-sm">
+            Marketing email requires permission, suppression handling and unsubscribe links. Confirm recipient eligibility before launch.
+          </p> : <p className="rounded border border-cui-border bg-cui-light p-3 text-sm">
+            Transactional messages must relate to a requested service or existing relationship.
+          </p>}
+          {activeMessage ? <div className="grid min-h-[28rem] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+            <div className="max-h-[32rem] overflow-y-auto rounded border border-cui-border">
+              {messages.map((message) => {
+                const lead = selectedAudience.find((item) => item.id === message.leadId);
+                return <button type="button" key={message.leadId} className={`block w-full border-b border-cui-border p-3 text-left ${message.leadId === activeMessage.leadId ? 'bg-cui-primary/10' : ''}`}
+                  onClick={() => setActiveMessageId(message.leadId)}>
+                  <span className="block truncate text-sm font-semibold">{lead?.full_name}</span>
+                  <span className="block truncate text-xs text-cui-muted">{lead?.email}</span>
+                </button>;
+              })}
+            </div>
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold">Subject<input className="crm-input mt-1" value={activeMessage.subject}
+                maxLength={180} onChange={(event) => updateMessage({ subject: event.target.value })} /></label>
+              <label className="block text-xs font-semibold">Message<textarea className="crm-input mt-1" rows={7} value={activeMessage.body}
+                maxLength={10000} onChange={(event) => updateMessage({ body: event.target.value })} /></label>
+              <EmailDesignPreview body={activeMessage.body} design={selectedTemplate?.email_design} formatting={{ preheader }} />
+            </div>
+          </div> : null}
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
+            I reviewed the audience, {classification} classification, provider and each preview.
+          </label>
+        </CardBody>
+      </Card> : null}
+
+      <footer className="sticky bottom-3 flex flex-wrap items-center justify-between gap-2 rounded border border-cui-border bg-cui-panel p-3 shadow-card">
+        <button type="button" className="crm-button" disabled={step === 'audience'} onClick={() => {
+          const index = builderSteps.findIndex((item) => item.id === step);
+          const previous = builderSteps[index - 1]; if (previous) setStep(previous.id);
+        }}><ArrowLeft size={15} /> Back</button>
+        <div className="flex gap-2">
+          <button type="button" className="crm-button" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
+          {step !== 'review' ? <button type="button" className="crm-button-primary" disabled={!selectedAudience.length && step === 'audience'}
+            onClick={() => {
+              if (step === 'schedule') { void prepareMessages(); return; }
+              const index = builderSteps.findIndex((item) => item.id === step);
+              const next = builderSteps[index + 1]; if (next) setStep(next.id);
+            }}>{preparing ? 'Preparing...' : step === 'schedule' ? 'Prepare previews' : 'Save & continue'} <ArrowRight size={15} /></button>
+            : <button type="button" className="crm-button-primary" disabled={busy || !acknowledged || !messages.length}
+              onClick={() => void launch()}><Send size={15} />{busy ? 'Launching...' : 'Launch campaign'}</button>}
+        </div>
+      </footer>
+    </div>
+  </SectionLayout>;
+
+  if (view === 'detail') {
+    return <SectionLayout title={selectedLegacy?.name || selectedDraft?.name || 'Campaign'}>
+      <div className="mx-auto max-w-6xl space-y-4">
+        <Link href="/outreach/campaigns" className="crm-button"><ArrowLeft size={15} /> Campaigns</Link>
+        {loading ? <p role="status">Loading campaign...</p> : selectedDraft ? <Card>
+          <CardHeader actions={['draft', 'review'].includes(selectedDraft.status)
+            ? <Link href={`/outreach/campaigns/${selectedDraft.id}/edit` as Route} className="crm-button">Edit draft</Link> : undefined}>{selectedDraft.name || 'Untitled campaign'}</CardHeader>
+          <CardBody className="space-y-3"><p className="text-sm text-cui-muted">{selectedDraft.audience.length} recipients · {providerLabels[selectedDraft.provider]} · {statusLabel(selectedDraft.status)}</p>
+            {selectedDraft.template_snapshot ? <details className="rounded border border-cui-border p-3"><summary className="cursor-pointer text-sm font-semibold">Frozen email copy</summary>
+              <div className="mt-3"><EmailDesignPreview body={selectedDraft.message_drafts[0]?.body ?? selectedDraft.template_snapshot.email_body}
+                design={selectedDraft.template_snapshot.email_design} formatting={{ preheader: selectedDraft.preheader }} /></div></details> : null}
+          </CardBody>
+        </Card> : selectedLegacy ? <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="crm-stat crm-stat-primary"><p className="crm-stat-label">Recipients</p><p className="crm-stat-value">{selectedLegacy.instantly_campaign_leads?.[0]?.count ?? 0}</p></div>
+            <div className="crm-stat crm-stat-secondary"><p className="crm-stat-label">Sent</p><p className="crm-stat-value">--</p></div>
+            <div className="crm-stat crm-stat-success"><p className="crm-stat-label">Replied</p><p className="crm-stat-value">--</p></div>
+            <div className="crm-stat crm-stat-warning"><p className="crm-stat-label">Bounced / opted out</p><p className="crm-stat-value">--</p></div>
+          </div>
+          <Card><CardHeader actions={selectedLegacy.status === 'active' ? <button type="button" className="crm-button" onClick={() => void pauseCampaign(selectedLegacy)}>
+            <Pause size={15} /> Pause</button> : undefined}>{selectedLegacy.name}</CardHeader>
+            <CardBody><p className="text-sm text-cui-muted">{statusLabel(selectedLegacy.status)} · {selectedLegacy.daily_limit}/day · {selectedLegacy.sender_accounts.join(', ')}</p></CardBody></Card>
+        </> : <p className="text-sm text-cui-muted">Campaign not found.</p>}
+      </div>
+    </SectionLayout>;
+  }
+
+  return <SectionLayout title="Campaigns">
+    <div className="mx-auto max-w-7xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-cui-dark">Campaigns</h1>
+          <p className="text-sm text-cui-muted">Build, schedule and review email campaigns.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link href="/templates" className="crm-button"><FileText size={15} /> Email Library</Link>
+          <Link href={'/outreach/campaigns/new' as Route} className="crm-button-primary"><Plus size={16} /> New campaign</Link>
+        </div>
+      </div>
+      {error ? <p role="alert" className="rounded border border-cui-danger/40 bg-cui-danger/10 p-3 text-sm text-cui-danger">{error}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="crm-stat crm-stat-primary"><p className="crm-stat-label">Recipients</p><p className="crm-stat-value">{listRows.reduce((sum, row) => sum + row.audience, 0)}</p></div>
+        <div className="crm-stat crm-stat-success"><p className="crm-stat-label">Scheduled</p><p className="crm-stat-value">{scheduledRecipients}</p></div>
+        <div className="crm-stat crm-stat-secondary"><p className="crm-stat-label">Reply / click</p><p className="crm-stat-value">--</p></div>
+        <div className="crm-stat crm-stat-warning"><p className="crm-stat-label">Bounce / opt-out</p><p className="crm-stat-value">--</p></div>
+      </div>
+      <div className="crm-tabs overflow-x-auto" role="tablist" aria-label="Campaign status">
+        {statusFilters.map((value) => <button type="button" key={value} className="crm-tab capitalize" role="tab" aria-selected={filter === value}
+          onClick={() => setFilter(value)}>{value}</button>)}
+      </div>
+      <Card>
+        <CardBody className="p-0">
+          {loading ? <p role="status" className="p-5 text-sm text-cui-muted">Loading campaigns...</p> : null}
+          {!loading && !visibleRows.length ? <div className="p-8 text-center"><Mail className="mx-auto mb-2 text-cui-muted" />
+            <p className="text-sm font-semibold">No campaigns match this view.</p>
+            <Link href={'/outreach/campaigns/new' as Route} className="mt-3 inline-flex crm-button-primary"><Plus size={15} /> New campaign</Link></div> : null}
+          {visibleRows.map((row) => <div key={`${row.kind}:${row.id}`} className="grid gap-3 border-b border-cui-border p-4 last:border-b-0 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(7rem,.7fr)_auto] md:items-center">
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-cui-text">{row.name}</p>
+              <p className="truncate text-xs text-cui-muted">{row.template} · {row.provider}</p>
+            </div>
+            <div className="text-sm"><p>{row.audience} recipients</p><p className="text-xs text-cui-muted">{row.schedule ? new Date(row.schedule).toLocaleString() : 'No schedule'}</p></div>
+            <span className="w-fit rounded bg-cui-light px-2 py-1 text-xs font-semibold text-cui-muted">{statusLabel(row.status)}</span>
+            <div className="flex items-center gap-2">
+              {row.kind === 'draft' && ['draft', 'review'].includes(row.status) ? <Link href={`/outreach/campaigns/${row.id}/edit` as Route} className="crm-button">Edit</Link>
+                : <Link href={`/outreach/campaigns/${row.id}` as Route} className="crm-button">View report</Link>}
+              {row.kind === 'draft' ? <button type="button" className="crm-button" aria-label={`Duplicate ${row.name}`} title="Duplicate"
+                onClick={() => router.push(`/outreach/campaigns/new?copy=${encodeURIComponent(row.id)}` as Route)}><Copy size={15} /></button> : null}
+            </div>
+            {row.lastError ? <p className="text-xs text-cui-danger md:col-span-4">Last provider action needs review.</p> : null}
+          </div>)}
+        </CardBody>
+      </Card>
     </div>
   </SectionLayout>;
 }
