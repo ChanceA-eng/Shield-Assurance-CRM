@@ -22,11 +22,16 @@ import TemplateCanvasEditor from './TemplateCanvasEditor';
 
 interface CampaignLead {
   id: string;
+  kind?: 'lead' | 'client';
   full_name: string;
   email: string;
   company?: string | null;
   status: string;
 }
+
+type AudienceKind = 'all' | 'lead' | 'client';
+
+const recipientId = (message: { leadId?: string | null; clientId?: string | null }): string => message.leadId ?? message.clientId ?? '';
 
 interface CampaignResponse {
   campaigns: EmailCampaignDraft[];
@@ -86,6 +91,7 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
   const [filter, setFilter] = useState<(typeof statusFilters)[number]>('all');
   const [step, setStep] = useState<BuilderStep>('audience');
   const [leadSearch, setLeadSearch] = useState('');
+  const [audienceKind, setAudienceKind] = useState<AudienceKind>('all');
   const [templateSearch, setTemplateSearch] = useState('');
   const [templateCategory, setTemplateCategory] = useState('all');
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
@@ -148,10 +154,10 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
         setActiveActionId(saved.actions?.[0]?.id ?? '');
         setProvider(saved.provider);
         setClassification(saved.classification);
-        setSelectedLeadIds(saved.audience.map((lead) => lead.leadId));
+        setSelectedLeadIds(saved.audience.map(recipientId));
         setSelectedTemplate(saved.template_snapshot);
         setMessages(saved.message_drafts);
-        setActiveMessageId(saved.message_drafts[0]?.leadId ?? '');
+        setActiveMessageId(saved.message_drafts[0] ? recipientId(saved.message_drafts[0]) : '');
         setPreheader(saved.preheader);
         setSenders(saved.sender_accounts.join(', '));
         setDailyLimit(saved.daily_limit);
@@ -169,10 +175,10 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
         setEnabled(false);
         setProvider(source.provider);
         setClassification(source.classification);
-        setSelectedLeadIds(source.audience.map((lead) => lead.leadId));
+        setSelectedLeadIds(source.audience.map(recipientId));
         setSelectedTemplate(source.template_snapshot);
         setMessages(source.message_drafts);
-        setActiveMessageId(source.message_drafts[0]?.leadId ?? '');
+        setActiveMessageId(source.message_drafts[0] ? recipientId(source.message_drafts[0]) : '');
         setPreheader(source.preheader);
         setSenders(source.sender_accounts.join(', '));
         setDailyLimit(source.daily_limit);
@@ -189,7 +195,12 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
   useEffect(() => { void load(); }, [load]);
 
   const audience = useMemo(() => (data?.eligibleLeads ?? []).filter((lead) =>
-    `${lead.full_name} ${lead.email} ${lead.company ?? ''}`.toLowerCase().includes(leadSearch.toLowerCase())), [data, leadSearch]);
+    (audienceKind === 'all' || (lead.kind ?? 'lead') === audienceKind)
+    && `${lead.full_name} ${lead.email} ${lead.company ?? ''}`.toLowerCase().includes(leadSearch.toLowerCase())), [data, leadSearch, audienceKind]);
+  const audienceCounts = useMemo(() => {
+    const all = data?.eligibleLeads ?? [];
+    return { all: all.length, lead: all.filter((item) => (item.kind ?? 'lead') === 'lead').length, client: all.filter((item) => item.kind === 'client').length };
+  }, [data]);
   const categories = useMemo(() => ['all', ...Array.from(new Set(templates.map((template) => template.category)))], [templates]);
   const visibleTemplates = useMemo(() => templates.filter((template) =>
     (templateCategory === 'all' || template.category === templateCategory)
@@ -197,7 +208,7 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
   const senderList = campaignSenderAccounts(senders);
   const selectedAudience = selectedLeadIds.map((id) => data?.eligibleLeads.find((lead) => lead.id === id))
     .filter((lead): lead is CampaignLead => Boolean(lead));
-  const activeMessage = messages.find((message) => message.leadId === activeMessageId) ?? messages[0] ?? null;
+  const activeMessage = messages.find((message) => recipientId(message) === activeMessageId) ?? messages[0] ?? null;
   const selectedDraft = drafts.find((campaign) => campaign.id === campaignId) ?? null;
   const readiness = {
     gmail: gmailConnected || Boolean(data?.providerReadiness.gmail),
@@ -219,7 +230,7 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
 
   const updateMessage = (changes: Partial<EmailCampaignMessage>): void => {
     if (!activeMessage) return;
-    setMessages((current) => current.map((message) => message.leadId === activeMessage.leadId ? { ...message, ...changes } : message));
+    setMessages((current) => current.map((message) => recipientId(message) === recipientId(activeMessage) ? { ...message, ...changes } : message));
   };
 
   const draftPayload = (status: 'draft' | 'review' = 'draft') => ({
@@ -238,7 +249,10 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
     send_at: sendAt ? new Date(sendAt).toISOString() : null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Phoenix',
     tracking_enabled: trackingEnabled,
-    audience: selectedAudience.map((lead) => ({ leadId: lead.id, name: lead.full_name, email: lead.email })),
+    audience: selectedAudience.map((lead) => ({
+      leadId: lead.kind === 'client' ? null : lead.id, clientId: lead.kind === 'client' ? lead.id : null,
+      name: lead.full_name, email: lead.email,
+    })),
     template_snapshot: selectedTemplate,
     message_drafts: messages,
     preheader,
@@ -306,14 +320,16 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
           ? { subject: previewTemplate.subject, body: previewTemplate.email_body }
           : previewTemplate ? await workspaceFetch<{ subject: string; body: string }>('/api/sales-templates', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ confirmed: true, conversation: `lead:${lead.id}`, channel: 'email',
+            body: JSON.stringify({ confirmed: true, conversation: `${lead.kind === 'client' ? 'client' : 'lead'}:${lead.id}`, channel: 'email',
               id: previewTemplate.id, revision: previewTemplate.revision }),
           }) : { subject: '', body: '' };
-        prepared.push({ leadId: lead.id, subject: rendered.subject, body: rendered.body,
-          citedSignals: [`CRM lead: ${lead.full_name}`, `Template: ${previewTemplate?.name ?? 'Campaign action'}`] });
+        prepared.push({
+          leadId: lead.kind === 'client' ? null : lead.id, clientId: lead.kind === 'client' ? lead.id : null,
+          subject: rendered.subject, body: rendered.body,
+          citedSignals: [`CRM ${lead.kind === 'client' ? 'account' : 'lead'}: ${lead.full_name}`, `Template: ${previewTemplate?.name ?? 'Campaign action'}`] });
       }
       setMessages(prepared);
-      setActiveMessageId(prepared[0]?.leadId ?? '');
+      setActiveMessageId(prepared[0] ? recipientId(prepared[0]) : '');
       setStep('review');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Email previews could not be prepared.');
@@ -437,8 +453,14 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
               <input className="crm-input mt-1 w-full" value={leadSearch} onChange={(event) => setLeadSearch(event.target.value)}
                 placeholder="Search name, email or company" />
             </label>
+            <div role="group" aria-label="Audience type" className="crm-tabs">
+              {([['all', 'All'], ['lead', 'Leads'], ['client', 'Accounts']] as Array<[AudienceKind, string]>).map(([kind, label]) =>
+                <button key={kind} type="button" className="crm-tab" aria-pressed={audienceKind === kind} onClick={() => setAudienceKind(kind)}>
+                  {label} ({audienceCounts[kind]})
+                </button>)}
+            </div>
             <button type="button" className="crm-button" disabled={!audience.length} onClick={() => {
-              setSelectedLeadIds(audience.slice(0, 1000).map((lead) => lead.id)); setMessages([]);
+              setSelectedLeadIds((current) => [...new Set([...current, ...audience.map((lead) => lead.id)])].slice(0, 1000)); setMessages([]);
             }}>Select {Math.min(audience.length, 1000)}</button>
             {selectedLeadIds.length ? <button type="button" className="crm-button" onClick={() => { setSelectedLeadIds([]); setMessages([]); }}>Clear</button> : null}
           </div>
@@ -454,7 +476,8 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
                 setSelectedLeadIds((current) => current.includes(lead.id)
                   ? current.filter((id) => id !== lead.id) : current.length < 1000 ? [...current, lead.id] : current);
               }} />
-              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{lead.full_name}</span>
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{lead.full_name}
+                <span className="ml-2 rounded bg-cui-light px-1.5 py-0.5 text-[10px] font-semibold uppercase text-cui-muted">{lead.kind === 'client' ? 'Account' : 'Lead'}</span></span>
                 <span className="block truncate text-xs text-cui-muted">{lead.company || lead.email}</span></span>
             </label>)}
           </div>
@@ -656,9 +679,9 @@ export default function EmailCampaignWorkspace({ view = 'index', campaignId }: {
           {activeMessage ? <div className="grid min-h-[28rem] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
             <div className="max-h-[32rem] overflow-y-auto rounded border border-cui-border">
               {messages.map((message) => {
-                const lead = selectedAudience.find((item) => item.id === message.leadId);
-                return <button type="button" key={message.leadId} className={`block w-full border-b border-cui-border p-3 text-left ${message.leadId === activeMessage.leadId ? 'bg-cui-primary/10' : ''}`}
-                  onClick={() => setActiveMessageId(message.leadId)}>
+                const lead = selectedAudience.find((item) => item.id === recipientId(message));
+                return <button type="button" key={recipientId(message)} className={`block w-full border-b border-cui-border p-3 text-left ${recipientId(message) === recipientId(activeMessage) ? 'bg-cui-primary/10' : ''}`}
+                  onClick={() => setActiveMessageId(recipientId(message))}>
                   <span className="block truncate text-sm font-semibold">{lead?.full_name}</span>
                   <span className="block truncate text-xs text-cui-muted">{lead?.email}</span>
                 </button>;

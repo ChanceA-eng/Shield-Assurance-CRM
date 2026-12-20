@@ -115,19 +115,25 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
     if (!claim.data) continue;
     let deliveryError: string | null = null;
     let deliveredBody = message.body;
-    if (message.campaign_id && message.lead_id) {
+    const recipientColumn = message.lead_id ? 'lead_id' : 'client_id';
+    const recipientId = message.lead_id ?? message.client_id;
+    if (message.campaign_id && recipientId) {
       const [campaign, enrollment] = await Promise.all([
         supabase.from('email_campaign_drafts').select('stop_conditions,enabled').eq('id', message.campaign_id).maybeSingle(),
         supabase.from('email_campaign_enrollments').select('status,enrolled_at,stop_reason,enrolled_stage')
-          .eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id).maybeSingle(),
+          .eq('campaign_id', message.campaign_id).eq(recipientColumn, recipientId).maybeSingle(),
       ]);
       const inbound = enrollment.data?.enrolled_at ? await supabase.from('canonical_communications').select('id')
-        .eq('lead_id', message.lead_id).eq('direction', 'inbound').gt('sent_at', enrollment.data.enrolled_at).limit(1)
+        .eq(recipientColumn, recipientId).eq('direction', 'inbound').gt('sent_at', enrollment.data.enrolled_at).limit(1)
         : { data: [], error: null };
       const [lead, appointment] = await Promise.all([
-        supabase.from('leads').select('status').eq('id', message.lead_id).maybeSingle(),
-        enrollment.data?.enrolled_at ? supabase.from('events').select('id')
-          .eq('related_type', 'lead').eq('related_id', message.lead_id).gte('created_at', enrollment.data.enrolled_at).limit(1)
+        message.lead_id ? supabase.from('leads').select('status').eq('id', message.lead_id).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        enrollment.data?.enrolled_at ? (message.lead_id
+          ? supabase.from('events').select('id').eq('related_type', 'lead').eq('related_id', message.lead_id)
+            .gte('created_at', enrollment.data.enrolled_at).limit(1)
+          : supabase.from('events').select('id').eq('client_id', recipientId)
+            .gte('created_at', enrollment.data.enrolled_at).limit(1))
           : Promise.resolve({ data: [], error: null }),
       ]);
       const optOut = campaign.data?.stop_conditions?.unsubscribe === true && message.approved_recipient
@@ -141,32 +147,33 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
       } else if (campaign.data.stop_conditions?.reply === true && inbound.data?.length) {
         await supabase.from('email_campaign_enrollments').update({
           status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'reply',
-        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        }).eq('campaign_id', message.campaign_id).eq(recipientColumn, recipientId);
         deliveryError = 'Campaign stopped because the contact replied.';
       } else if (campaign.data.stop_conditions?.stage_change === true && enrollment.data?.enrolled_stage
         && lead.data?.status && lead.data.status !== enrollment.data.enrolled_stage) {
         await supabase.from('email_campaign_enrollments').update({
           status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'stage_change',
-        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        }).eq('campaign_id', message.campaign_id).eq(recipientColumn, recipientId);
         deliveryError = 'Campaign stopped because the lead stage changed.';
       } else if (campaign.data.stop_conditions?.appointment === true && appointment.data?.length) {
         await supabase.from('email_campaign_enrollments').update({
           status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'appointment',
-        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        }).eq('campaign_id', message.campaign_id).eq(recipientColumn, recipientId);
         deliveryError = 'Campaign stopped because an appointment was created.';
       } else if (optOut.data) {
         await supabase.from('email_campaign_enrollments').update({
           status: 'stopped', stopped_at: new Date().toISOString(), stop_reason: 'unsubscribe',
-        }).eq('campaign_id', message.campaign_id).eq('lead_id', message.lead_id);
+        }).eq('campaign_id', message.campaign_id).eq(recipientColumn, recipientId);
         deliveryError = 'Campaign stopped because the contact unsubscribed.';
       }
     }
 
-    const contactEmail = Boolean(message.lead_id || (!message.client_id && message.approved_recipient));
+    const contactEmail = Boolean(message.lead_id || message.campaign_id || (!message.client_id && message.approved_recipient));
     if (contactEmail) {
       try {
         if (message.gmail_connection_id) throw new Error('This email requires the approved Gmail mailbox. Shared-provider fallback is disabled.');
         const target = await resolveOutboundEmailRecipient(supabase, message.lead_id ? { leadId: message.lead_id }
+          : message.client_id ? { clientId: message.client_id }
           : { conversationKey: `unmatched:${message.approved_recipient}` });
         if (!target.ok) throw new Error(target.message);
         if (target.recipient.to !== message.approved_recipient) throw new Error('Recipient changed. Review and recreate this scheduled email.');
@@ -196,6 +203,7 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
             purpose: marketing ? 'marketing' : 'service',
             requestId: `scheduled:${message.id}`,
             leadId: message.lead_id ?? undefined,
+            clientId: message.client_id ?? undefined,
           }, resendConfiguration(process.env));
         } else {
           await sendOutboundEmail({
@@ -207,6 +215,7 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
             preheader: message.preheader ?? undefined,
             requestId: `scheduled:${message.id}`,
             leadId: message.lead_id ?? undefined,
+            clientId: message.client_id ?? undefined,
           });
         }
       } catch (error) {

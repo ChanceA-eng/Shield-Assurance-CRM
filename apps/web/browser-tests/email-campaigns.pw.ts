@@ -1,9 +1,14 @@
 import { test, expect } from '@playwright/test';
 
 const leadId = '10000000-0000-4000-8000-000000000002';
+const clientId = '10000000-0000-4000-8000-000000000003';
 const lead = {
-  id: leadId, full_name: 'Campaign fixture contractor', email: 'fixture@example.invalid',
+  id: leadId, kind: 'lead', full_name: 'Campaign fixture contractor', email: 'fixture@example.invalid',
   company: 'Fixture business', status: 'new', account_id: null,
+};
+const account = {
+  id: clientId, kind: 'client', full_name: 'Fixture insured account', email: 'account@example.invalid',
+  company: null, status: 'active',
 };
 const template = {
   id: 'campaign-template', name: 'Prospect introduction', category: 'Inquiry',
@@ -11,25 +16,26 @@ const template = {
   sms_body: 'Can we schedule a review, {{contact_name}}?', archived: false, revision: 2, builtin: false,
 };
 
-function campaignResponse(ready = true) {
+function campaignResponse(ready = true, withAccounts = false) {
   return {
     campaigns: [],
-    eligibleLeads: [lead],
+    eligibleLeads: withAccounts ? [lead, account] : [lead],
     providerReadiness: { gmail: ready, resend: false },
   };
 }
 
-async function mockWorkspace(page: import('@playwright/test').Page, ready = true) {
+async function mockWorkspace(page: import('@playwright/test').Page, ready = true, options: { withAccounts?: boolean; saves?: Array<Record<string, unknown>> } = {}) {
   await page.route('**/api/email-campaigns', async (route) => {
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as { campaign: Record<string, unknown> };
+      options.saves?.push(body.campaign);
       return route.fulfill({ status: 201, json: { campaign: {
         id: 'campaign-draft-1', created_by: 'agent-1', ...body.campaign,
         created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         provider_campaign_id: null, last_error: null,
       } } });
     }
-    return route.fulfill({ json: campaignResponse(ready) });
+    return route.fulfill({ json: campaignResponse(ready, options.withAccounts) });
   });
   await page.route('**/api/gmail', (route) => route.fulfill({ json: { connection: null } }));
   await page.route('**/api/sales-templates', async (route) => {
@@ -106,6 +112,26 @@ test('ready provider schedules a reviewed campaign after preview', async ({ page
   await page.getByRole('button', { name: 'Launch campaign', exact: true }).click();
   await expect.poll(() => launches.length).toBe(1);
   expect(launches[0]).toMatchObject({ acknowledged: true });
+});
+
+test('manual audience includes accounts and saves account recipients', async ({ page }) => {
+  const saves: Array<Record<string, unknown>> = [];
+  await mockWorkspace(page, true, { withAccounts: true, saves });
+  await page.goto('/browser-tests/campaign-workspace-harness.html?view=builder', { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('Campaign title').fill('Renewal reminder');
+  const audienceType = page.getByRole('group', { name: 'Audience type' });
+  await expect(audienceType.getByRole('button', { name: 'All (2)' })).toBeVisible();
+  await audienceType.getByRole('button', { name: 'Accounts (1)' }).click();
+  await expect(page.getByText('Campaign fixture contractor')).toHaveCount(0);
+  await page.getByRole('checkbox', { name: /Fixture insured account/ }).check();
+  await audienceType.getByRole('button', { name: 'Leads (1)' }).click();
+  await page.getByRole('checkbox', { name: /Campaign fixture contractor/ }).check();
+  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].audience).toEqual(expect.arrayContaining([
+    expect.objectContaining({ clientId, leadId: null, email: 'account@example.invalid' }),
+    expect.objectContaining({ leadId, clientId: null, email: 'fixture@example.invalid' }),
+  ]));
 });
 
 test('event campaign exposes trigger, rules and timed action summary', async ({ page }) => {

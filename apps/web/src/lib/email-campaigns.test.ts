@@ -28,4 +28,11 @@ describe('email campaign drafts', () => {
     expect(() => parseEmailCampaignInput({ ...valid, audience: [{ ...valid.audience[0], leadId: 'bad' }] })).toThrow('audience');
     expect(() => parseEmailCampaignInput({ ...valid, message_drafts: [{}] })).toThrow('previews');
   });
+  it('accepts account recipients and rejects mixed or empty targets', () => {
+    const clientId = '22222222-2222-4222-8222-222222222222';
+    const account = { clientId, name: 'Shield Account', email: 'account@example.test' };
+    expect(parseEmailCampaignInput({ ...valid, audience: [account], message_drafts: [] }).audience).toEqual([account]);
+    expect(() => parseEmailCampaignInput({ ...valid, audience: [{ ...account, leadId }] })).toThrow('audience');
+    expect(() => parseEmailCampaignInput({ ...valid, audience: [{ name: 'Nobody', email: 'nobody@example.test' }] })).toThrow('audience');
+  });
 });

@@ -13,6 +13,7 @@ beforeEach(async () => {
     create role anon; create role authenticated; create role service_role;
     create table public.agency_members(user_id uuid primary key);
     create table public.leads(id uuid primary key);
+    create table public.clients(id uuid primary key);
     create table public.tasks(id uuid primary key default gen_random_uuid(),subject text,description text,
       due_date date,status text,priority text,related_type text,related_id uuid,assignee uuid);
     create table public.scheduled_messages(
@@ -29,9 +30,25 @@ beforeEach(async () => {
     values ($1,$2,'Draft','gmail','transactional')`, [campaign, actor]);
   await db.exec(await readFile(new URL('../../../supabase/migrations/20261220020000_remove_instantly_campaign_provider.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../../../supabase/migrations/20261220030000_campaign_triggers_actions.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../../../supabase/migrations/20261220040000_campaign_account_recipients.sql', import.meta.url), 'utf8'));
 });
 
 afterEach(async () => { await db.close(); });
+
+it('enrolls either a lead or an account once per campaign', async () => {
+  const client = '44444444-4444-4444-8444-444444444444';
+  await db.query('insert into public.leads values ($1)', [lead]);
+  await db.query('insert into public.clients values ($1)', [client]);
+  await db.query('insert into email_campaign_enrollments(campaign_id,lead_id) values ($1,$2)', [campaign, lead]);
+  await db.query('insert into email_campaign_enrollments(campaign_id,client_id) values ($1,$2)', [campaign, client]);
+  await expect(db.query('insert into email_campaign_enrollments(campaign_id,client_id) values ($1,$2)', [campaign, client]))
+    .rejects.toMatchObject({ code: '23505' });
+  await expect(db.query('insert into email_campaign_enrollments(campaign_id,lead_id,client_id) values ($1,$2,$3)', [campaign, lead, client]))
+    .rejects.toMatchObject({ code: '23514' });
+  await expect(db.query('insert into email_campaign_enrollments(campaign_id) values ($1)', [campaign]))
+    .rejects.toMatchObject({ code: '23514' });
+  expect((await db.query<{ count: number }>('select count(*)::int count from email_campaign_enrollments where campaign_id=$1', [campaign])).rows[0].count).toBe(2);
+});
 
 it('keeps campaign drafts private and service-only', async () => {
   const grants = (await db.query<{ role: string; privilege: boolean }>(`

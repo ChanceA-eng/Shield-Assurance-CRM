@@ -60,19 +60,26 @@ export async function scheduleCampaignEnrollment(
   db: SupabaseClient,
   campaign: EmailCampaignDraft,
   actor: string,
-  leads: Array<{ leadId: string; name: string; email: string }>,
+  recipients: Array<{ leadId?: string | null; clientId?: string | null; name: string; email: string }>,
 ): Promise<number> {
   let count = 0;
-  for (const lead of leads) {
-    const leadState = await db.from('leads').select('status').eq('id', lead.leadId).maybeSingle();
-    if (leadState.error) throw databaseError(leadState.error);
+  for (const recipient of recipients) {
+    const leadId = recipient.leadId ?? null;
+    const clientId = leadId ? null : recipient.clientId ?? null;
+    if (!leadId && !clientId) throw new WorkspaceError('Every campaign recipient needs a lead or account.', 400);
+    let enrolledStage: string | null = null;
+    if (leadId) {
+      const leadState = await db.from('leads').select('status').eq('id', leadId).maybeSingle();
+      if (leadState.error) throw databaseError(leadState.error);
+      enrolledStage = leadState.data?.status ?? null;
+    }
     const enrollment = await db.from('email_campaign_enrollments').upsert(
-      { campaign_id: campaign.id, lead_id: lead.leadId, status: 'active', enrolled_stage: leadState.data?.status ?? null },
-      { onConflict: 'campaign_id,lead_id', ignoreDuplicates: true },
-    ).select('lead_id').maybeSingle();
+      { campaign_id: campaign.id, lead_id: leadId, client_id: clientId, status: 'active', enrolled_stage: enrolledStage },
+      { onConflict: leadId ? 'campaign_id,lead_id' : 'campaign_id,client_id', ignoreDuplicates: true },
+    ).select('campaign_id').maybeSingle();
     if (enrollment.error) throw databaseError(enrollment.error);
     if (!enrollment.data) continue;
-    if (campaign.classification === 'marketing') await requireMarketingConsent(db, lead.email);
+    if (campaign.classification === 'marketing') await requireMarketingConsent(db, recipient.email);
     for (const action of campaign.actions.filter((item) => item.enabled)) {
       const due = new Date((campaign.send_at ? Date.parse(campaign.send_at) : Date.now()) + action.day * 86_400_000);
       if (action.type === 'email') {
@@ -82,20 +89,21 @@ export async function scheduleCampaignEnrollment(
       }
       if (action.type === 'task') {
         const task = await db.from('tasks').insert({
-          subject: action.task_subject || `Follow up with ${lead.name}`,
+          subject: action.task_subject || `Follow up with ${recipient.name}`,
           description: action.task_description || `Campaign: ${campaign.name}`,
           due_date: due.toISOString().slice(0, 10), status: 'open', priority: 'medium',
-          related_type: 'lead', related_id: lead.leadId, assignee: actor,
+          ...(leadId ? { related_type: 'lead', related_id: leadId } : { related_type: 'client', related_id: clientId, account_id: clientId }),
+          assignee: actor,
         }).select('id').single();
         if (task.error) throw databaseError(task.error);
         continue;
       }
       count += 1;
       const scheduled = await db.from('scheduled_messages').insert({
-        lead_id: lead.leadId, send_at: due.toISOString(), channel: 'email',
+        lead_id: leadId, client_id: clientId, send_at: due.toISOString(), channel: 'email',
         subject: action.subject, body: action.body, status: 'pending', agent_user_id: actor,
         gmail_connection_id: action.gmail_connection_id ?? null,
-        approved_sender: action.approved_sender ?? null, approved_recipient: lead.email,
+        approved_sender: action.approved_sender ?? null, approved_recipient: recipient.email,
         sales_template: action.template, email_provider: campaign.provider,
         campaign_classification: campaign.classification, campaign_id: campaign.id,
         preheader: action.preheader ?? '', auto_send_enabled: true,

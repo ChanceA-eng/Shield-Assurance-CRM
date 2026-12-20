@@ -2482,7 +2482,13 @@ remain outside campaign drafting.
 Apply `20261220010000_email_campaign_drafts.sql` and
 `20261220011000_campaign_preheaders.sql` and
 `20261220020000_remove_instantly_campaign_provider.sql` and
-`20261220030000_campaign_triggers_actions.sql` individually before this release.
+`20261220030000_campaign_triggers_actions.sql` and
+`20261220040000_campaign_account_recipients.sql` individually before this release.
+
+Manual campaign audiences include every active lead and every account with a valid,
+non-suppressed email address (accounts also need email consent or an email/both
+preferred channel). Leads linked to an eligible account appear once, as the account.
+Enrollments, scheduled emails and follow-up tasks carry either `lead_id` or `client_id`.
 
 Agency email and connected Gmail can schedule explicitly reviewed campaigns
 through the resilient CRM queue. Instantly is not a campaign provider in the CRM.

@@ -21,16 +21,22 @@ export interface EmailCampaignTrigger { type: EmailCampaignTriggerType; value: s
 export interface EmailCampaignStopConditions { reply: boolean; unsubscribe: boolean; stage_change: boolean; appointment: boolean }
 
 export interface EmailCampaignAudience {
-  leadId: string;
+  leadId?: string | null;
+  clientId?: string | null;
   name: string;
   email: string;
 }
 
 export interface EmailCampaignMessage {
-  leadId: string;
+  leadId?: string | null;
+  clientId?: string | null;
   subject: string;
   body: string;
   citedSignals: string[];
+}
+
+export function campaignRecipientKey(target: { leadId?: string | null; clientId?: string | null }): string {
+  return target.leadId ? `lead:${target.leadId}` : `client:${target.clientId}`;
 }
 
 export interface EmailCampaignDraft {
@@ -113,11 +119,14 @@ export function parseEmailCampaignInput(value: unknown): Omit<EmailCampaignDraft
   if (typeof value.tracking_enabled !== 'boolean' || typeof value.acknowledged !== 'boolean') {
     throw new WorkspaceError('Choose the tracking and acknowledgement settings.', 400);
   }
+  const validTarget = (item: Record<string, unknown>): boolean =>
+    (isUuid(item.leadId) && (item.clientId === undefined || item.clientId === null))
+    || (isUuid(item.clientId) && (item.leadId === undefined || item.leadId === null));
   if (!Array.isArray(value.audience) || value.audience.length > 1000 || value.audience.some((item) =>
-    !isRecord(item) || !isUuid(item.leadId) || typeof item.name !== 'string' || typeof item.email !== 'string'
+    !isRecord(item) || !validTarget(item) || typeof item.name !== 'string' || typeof item.email !== 'string'
   )) throw new WorkspaceError('Choose a valid campaign audience.', 400);
   if (!Array.isArray(value.message_drafts) || value.message_drafts.length > 1000 || value.message_drafts.some((item) =>
-    !isRecord(item) || !isUuid(item.leadId) || typeof item.subject !== 'string' || typeof item.body !== 'string'
+    !isRecord(item) || !validTarget(item) || typeof item.subject !== 'string' || typeof item.body !== 'string'
       || !Array.isArray(item.citedSignals) || item.citedSignals.some((signal) => typeof signal !== 'string')
   )) throw new WorkspaceError('Campaign previews are invalid. Prepare them again.', 400);
   const preheader = typeof value.preheader === 'string' ? value.preheader.trim() : '';
