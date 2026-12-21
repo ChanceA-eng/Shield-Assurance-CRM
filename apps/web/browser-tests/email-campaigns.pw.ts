@@ -64,9 +64,11 @@ test('new campaign uses a focused four-step builder and saves without provider r
   await page.goto('/browser-tests/campaign-workspace-harness.html?view=builder', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('Campaign name is required.', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Campaign title')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Campaign title')).toBeFocused();
   await expect(page.getByText('Select at least one contact.', { exact: true })).toBeVisible();
   await page.getByLabel('Campaign title').fill('Canvas campaign');
-  await expect(page.getByRole('tab', { name: '1. Audience', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Audience', exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: 'Campaign fixture contractor', exact: true }).check();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -101,7 +103,7 @@ test('ready provider schedules a reviewed campaign after preview', async ({ page
   await page.getByLabel('Campaign title').fill('Ready campaign');
   await page.getByRole('checkbox', { name: 'Campaign fixture contractor', exact: true }).check();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('tab', { name: '2. Content', exact: true }).click();
+  await page.getByRole('tab', { name: 'Content', exact: true }).click();
   await page.getByRole('button', { name: 'Add email', exact: true }).click();
   await page.getByLabel('Email action subject').fill('A review for {{contact_name}}');
   await page.getByLabel('Email body', { exact: true }).fill('Hi {{contact_name}}, can we schedule a review?');
