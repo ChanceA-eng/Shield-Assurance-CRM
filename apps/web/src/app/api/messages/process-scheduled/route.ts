@@ -124,7 +124,8 @@ async function processScheduled(request: NextRequest): Promise<NextResponse> {
           .eq('campaign_id', message.campaign_id).eq(recipientColumn, recipientId).maybeSingle(),
       ]);
       const inbound = enrollment.data?.enrolled_at ? await supabase.from('canonical_communications').select('id')
-        .eq(recipientColumn, recipientId).eq('direction', 'inbound').gt('sent_at', enrollment.data.enrolled_at).limit(1)
+        .eq(message.lead_id ? 'canonical_lead_id' : 'canonical_account_id', recipientId).eq('direction', 'inbound')
+        .gt('sent_at', enrollment.data.enrolled_at).limit(1)
         : { data: [], error: null };
       const [lead, appointment] = await Promise.all([
         message.lead_id ? supabase.from('leads').select('status').eq('id', message.lead_id).maybeSingle()

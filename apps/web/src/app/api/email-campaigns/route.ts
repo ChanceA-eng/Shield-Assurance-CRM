@@ -33,10 +33,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         .returns<Array<{ id: string; full_name: string; email: string | null; business: string | null;
           industry: string | null; status: string; account_id: string | null; form_payload: unknown }>>(),
       db.from('clients')
-        .select('id,full_name,email,email_consent,preferred_channel,status')
+        .select('id,full_name,email,email_consent,preferred_channel,account_type')
         .order('created_at', { ascending: false }).limit(1000)
         .returns<Array<{ id: string; full_name: string | null; email: string | null; email_consent: boolean | null;
-          preferred_channel: string | null; status: string | null }>>(),
+          preferred_channel: string | null; account_type: string | null }>>(),
     ]);
     if (leads.error) throw databaseError(leads.error);
     if (clients.error) throw databaseError(clients.error);
@@ -57,9 +57,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const email = client.email?.trim().toLowerCase() ?? '';
       const preferred = (client.preferred_channel ?? '').trim().toLowerCase();
       return validEmail(email) && (Boolean(client.email_consent) || preferred === 'email' || preferred === 'both');
-    }).map(({ id, full_name, email, status }) => ({
+    }).map(({ id, full_name, email, account_type }) => ({
       id, kind: 'client' as const, full_name: full_name?.trim() || email!.trim(), email: email!.trim(),
-      status: status ?? 'client', company: null,
+      status: account_type ?? 'client', company: null,
     }));
     const accountIds = new Set(eligibleAccounts.map((account) => account.id));
     const eligibleLeads = (leads.data ?? []).filter((lead) => {
