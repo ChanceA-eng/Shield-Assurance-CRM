@@ -2,7 +2,7 @@ import type { TeamPermission } from '@crm/shared';
 
 export type TeamRoutePolicy =
   | { kind: 'permission'; permissions: readonly TeamPermission[]; recordScoped: boolean }
-  | { kind: 'handler'; handler: 'personal' | 'shell' | 'tasks' | 'calendar' | 'agency' | 'social' | 'templates' | 'records' | 'dashboard' | 'personnel' }
+  | { kind: 'handler'; handler: 'personal' | 'shell' | 'tasks' | 'calendar' | 'agency' | 'social' | 'templates' | 'records' | 'dashboard' | 'personnel' | 'carrier-portals' }
   | { kind: 'external'; authorization: string };
 
 type Methods = Readonly<Partial<Record<'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS', TeamRoutePolicy>>>;
@@ -41,6 +41,10 @@ routes(['/billing-records', '/certificates', '/claims', '/endorsements', '/polic
 routes(['/briefing', '/metrics/home', '/recent'], { GET: permission('dashboard.view') });
 routes(['/dashboard'], { GET: handler('dashboard') });
 routes(['/carrier-appetite'], { GET: permission('knowledge.view', false), POST: permission('knowledge.edit', false) });
+routes(['/carrier-portals'], { GET: handler('carrier-portals'), POST: handler('carrier-portals') });
+routes(['/carrier-portals/[platformId]/documents', '/carrier-portals/documents/[documentId]'], {
+  GET: handler('carrier-portals'), POST: handler('carrier-portals'), DELETE: handler('carrier-portals'),
+});
 routes(['/clients'], { GET: permission('accounts.view'), POST: permission('accounts.edit'), PATCH: permission('accounts.edit'), DELETE: permission('accounts.delete') });
 routes(['/clients/directory', '/clients/[clientId]', '/clients/[clientId]/context', '/clients/[clientId]/workspace'], { GET: permission('accounts.view') });
 routes(['/clients/[clientId]/activities'], { GET: permission('accounts.view'), POST: permission('accounts.edit') });

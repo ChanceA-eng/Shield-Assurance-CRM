@@ -15,6 +15,16 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest(editor, route, 'PATCH')).toBe(true);
     expect(permitsTeamRequest(editor, route, 'GET')).toBe(false);
   });
+  it('allows carrier launchers for active staff and reserves configuration for integration managers', () => {
+    const agent = { mode: 'restricted' as const, grants: {} };
+    const manager = { mode: 'restricted' as const, grants: { 'integrations.manage': 'agency' } };
+    expect(permitsTeamRequest(agent, '/api/carrier-portals', 'GET')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/carrier-portals', 'POST')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/carrier-portals/platform/documents', 'POST')).toBe(false);
+    expect(permitsTeamRequest(manager, '/api/carrier-portals/platform/documents', 'POST')).toBe(true);
+    expect(canAccessTeamPage(manager, '/settings', 'tab=carriers')).toBe(true);
+    expect(canAccessTeamPage(agent, '/settings', 'tab=carriers')).toBe(false);
+  });
   it('allows personal Gmail access and record-scoped linking without granting shared sync', () => {
     const viewer = { mode: 'restricted' as const, grants: {} };
     const sender = { mode: 'restricted' as const, grants: { 'messages.send': 'assigned' } };

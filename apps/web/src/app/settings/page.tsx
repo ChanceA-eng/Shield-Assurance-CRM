@@ -31,6 +31,7 @@ export default async function SettingsPage(): Promise<JSX.Element> {
       { id: 'intelligence', permission: 'leads.prospect' },
       { id: 'permissions', permission: 'agency.manage' },
       { id: 'integrations', permission: 'integrations.manage' },
+      { id: 'carriers', permission: 'integrations.manage' },
     ];
     const allowedTabs = tabs.filter(({ permission }) => access.grants[permission] === 'agency').map(({ id }) => id);
     const [team, requests] = allowedTabs.includes('team') ? await Promise.all([
@@ -47,7 +48,8 @@ export default async function SettingsPage(): Promise<JSX.Element> {
       readTeamSettings(db, user.id).catch((failure: unknown) => { console.error('[settings/team]', failure); return null; }),
       readPendingEmailChanges(db, user.id).catch((failure: unknown) => { console.error('[settings/account-email]', failure); return null; }),
     ]);
-    return <SectionLayout title="Settings"><AgencyTeamSettings initial={team} /><AccountEmailApprovals initial={requests} /><SalesTemplateSettings showChooser /></SectionLayout>;
+    return <SectionLayout title="Settings"><SettingsWorkspace team={team} emailRequests={requests} restricted
+      allowedTabs={['team', 'email', 'integrations', 'carriers']} /><SalesTemplateSettings showChooser /></SectionLayout>;
   }
   if (member?.active && member.role !== 'owner') {
     const manager = await db.rpc('team_profile_manager', { p_actor: user.id });

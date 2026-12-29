@@ -119,12 +119,12 @@ function SidebarNavigation(): JSX.Element {
           </Link>)}
         </section>;
       })}
-      {(['team', 'email', 'automation', 'intelligence', 'permissions', 'integrations'] as const).map((tab) => {
+      {(['team', 'email', 'automation', 'intelligence', 'permissions', 'integrations', 'carriers'] as const).map((tab) => {
         const href = `/settings?tab=${tab}`;
         if (!canAccessTeamPage(access, '/settings', `tab=${tab}`)) return null;
         const label = tab === 'team' ? 'Team access' : tab === 'email' ? 'Email'
           : tab === 'automation' ? 'Automation' : tab === 'intelligence' ? 'Lead discovery'
-            : tab === 'permissions' ? 'Marketing permission' : 'Integrations';
+            : tab === 'permissions' ? 'Marketing permission' : tab === 'carriers' ? 'Carriers & platforms' : 'Integrations';
         return <Link key={tab} href={href as Route} onClick={closeMobileNav}
           className="flex items-center gap-3 px-4 py-2 text-sm text-cui-sidebar-text hover:bg-cui-sidebar-item">
           <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />{label}
