@@ -130,6 +130,11 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
   }
   if (policy?.kind === 'permission') return false;
   if (policy?.kind !== 'handler') return false;
+  if (policy.handler === 'carrier-portals') {
+    return read || method === 'POST' && access.grants['integrations.manage'] === 'agency'
+      || method === 'POST' && pathname === '/api/carrier-portals'
+      || method === 'DELETE' && access.grants['integrations.manage'] === 'agency';
+  }
   if (policy.handler === 'dashboard') return read && pathname === '/api/dashboard';
   if (policy.handler === 'personnel') return true;
   if (read && policy.handler === 'records' && pathname === '/api/staff-records') {

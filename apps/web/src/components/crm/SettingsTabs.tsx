@@ -7,6 +7,7 @@ export const SETTINGS_TABS = [
   ['intelligence', 'Lead discovery'],
   ['permissions', 'Marketing permission'],
   ['integrations', 'Integrations'],
+  ['carriers', 'Carriers & platforms'],
 ] as const;
 export type SettingsTab = typeof SETTINGS_TABS[number][0];
 

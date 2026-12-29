@@ -1,0 +1,86 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { ExternalLink, Search, Star } from 'lucide-react';
+import { workspaceFetch } from '../../lib/workspace-fetch';
+import { carrierInitials, maskedCarrierCode, type CarrierPlatform, type CarrierPortalResponse } from '../../lib/carrier-portals';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+
+function PortalTile({ platform, onPin }: { platform: CarrierPlatform; onPin: (platform: CarrierPlatform) => void }): JSX.Element {
+  const producerCode = platform.producer_codes.find((code) => code.code)?.code ?? null;
+  const code = producerCode ?? platform.agency_code;
+  return <div className="group relative flex min-w-0 flex-col items-center rounded-xl border border-cui-border bg-white p-3 text-center hover:border-cui-primary">
+    <button type="button" aria-label={platform.pinned ? `Unpin ${platform.name}` : `Pin ${platform.name}`}
+      aria-pressed={platform.pinned} onClick={() => onPin(platform)}
+      className="absolute right-2 top-2 rounded p-1 text-cui-muted hover:bg-cui-light">
+      <Star className={`h-4 w-4 ${platform.pinned ? 'fill-amber-400 text-amber-500' : ''}`} />
+    </button>
+    <a href={platform.portal_url} target="_blank" rel="noreferrer" className="flex min-h-14 w-full flex-col items-center justify-center gap-2 focus:outline-none">
+      <span className="flex h-10 w-16 items-center justify-center overflow-hidden rounded-md bg-white">
+        {platform.logo_url ? <img src={platform.logo_url} alt="" className="h-9 w-14 object-contain" /> : <span className="text-sm font-black text-cui-primary">{carrierInitials(platform.name)}</span>}
+      </span>
+      <span className="line-clamp-2 text-sm font-semibold text-cui-text">{platform.name}</span>
+      <ExternalLink className="absolute bottom-3 right-3 h-3.5 w-3.5 text-cui-muted opacity-0 transition group-hover:opacity-100" />
+    </a>
+    {code && <button type="button" className="mt-1 truncate font-mono text-[11px] text-cui-muted hover:text-cui-primary"
+      title="Copy code" onClick={() => { void navigator.clipboard.writeText(code); }}>
+      Code: {maskedCarrierCode(code)}
+    </button>}
+  </div>;
+}
+
+export default function CarrierQuickLaunch(): JSX.Element | null {
+  const [data, setData] = useState<CarrierPortalResponse | null>(null);
+  const [error, setError] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const load = useCallback(async () => {
+    try { setData(await workspaceFetch<CarrierPortalResponse>('/api/carrier-portals')); setError(''); }
+    catch (failure) { setError(failure instanceof Error ? failure.message : 'Carrier portals could not be loaded.'); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const togglePin = async (platform: CarrierPlatform): Promise<void> => {
+    try {
+      await workspaceFetch('/api/carrier-portals', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pin', platform_id: platform.id, pinned: !platform.pinned }),
+      });
+      setData((current) => current ? {
+        ...current, platforms: current.platforms.map((item) => item.id === platform.id ? { ...item, pinned: !item.pinned } : item),
+      } : current);
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Favorite could not be updated.'); }
+  };
+
+  if (!data && error) return <Card><CardBody><p role="alert" className="text-sm text-cui-danger">{error} <button className="underline" onClick={() => void load()}>Retry</button></p></CardBody></Card>;
+  if (!data?.platforms.length) return data?.manager ? <Card><CardBody className="flex items-center justify-between gap-3">
+    <p className="text-sm text-cui-muted">No carrier portals configured.</p>
+    <Link href="/settings?tab=carriers" className="crm-button-primary">Add carriers</Link>
+  </CardBody></Card> : null;
+
+  const pinned = data.platforms.filter((platform) => platform.pinned).slice(0, 6);
+  const visible = showAll ? data.platforms.filter((platform) =>
+    `${platform.name} ${platform.lines_of_business.join(' ')} ${platform.states.join(' ')}`.toLowerCase().includes(query.toLowerCase()),
+  ) : pinned;
+  return <Card>
+    <CardHeader actions={<div className="flex items-center gap-3">
+      {showAll && <button type="button" className="text-xs font-semibold text-cui-muted" onClick={() => { setShowAll(false); setQuery(''); }}>Pinned only</button>}
+      <button type="button" className="text-xs font-semibold text-cui-primary" onClick={() => setShowAll((value) => !value)}>
+        {showAll ? 'Close directory' : `All portals (${data.platforms.length})`}
+      </button>
+      {data.manager && <Link href="/settings?tab=carriers" className="text-xs font-semibold text-cui-primary">Manage</Link>}
+    </div>}>Carrier portals</CardHeader>
+    <CardBody className="space-y-3">
+      {error && <p role="alert" className="text-sm text-cui-danger">{error}</p>}
+      {showAll && <label className="relative block max-w-md"><span className="sr-only">Search carrier portals</span>
+        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-cui-muted" />
+        <input className="crm-input pl-9" placeholder="Search portals" value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>}
+      {visible.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {visible.map((platform) => <PortalTile key={platform.id} platform={platform} onPin={(item) => void togglePin(item)} />)}
+      </div> : <p className="text-sm text-cui-muted">{showAll ? 'No portals match this search.' : 'No portals are pinned yet. Open the full directory to choose favorites.'}</p>}
+    </CardBody>
+  </Card>;
+}

@@ -38,7 +38,7 @@ const pageRules: ReadonlyArray<{ test: (pathname: string) => boolean; permission
 export function teamPageRequirement(pathname: string, search = ''): TeamPageRequirement | null {
   if (pathname === '/settings') {
     const tab = new URLSearchParams(search).get('tab') ?? 'team';
-    const permission: TeamPermission | null = tab === 'email' || tab === 'integrations' ? 'integrations.manage'
+    const permission: TeamPermission | null = tab === 'email' || tab === 'integrations' || tab === 'carriers' ? 'integrations.manage'
       : tab === 'automation' || tab === 'operations' || tab === 'outreach' ? 'automation.view'
         : tab === 'intelligence' ? 'leads.prospect' : tab === 'permissions' ? 'agency.manage'
           : tab === 'team' ? 'team.manage' : null;

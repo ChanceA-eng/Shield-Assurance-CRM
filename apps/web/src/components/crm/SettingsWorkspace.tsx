@@ -10,6 +10,7 @@ import AutomationWorkspace, { type AutomationSection } from './AutomationWorkspa
 import EmailPermissionSettings from './EmailPermissionSettings';
 import IntegrationStatusWorkspace from './IntegrationStatusWorkspace';
 import BusinessResearchSettings from './BusinessResearchSettings';
+import CarrierPlatformSettings from './CarrierPlatformSettings';
 import OpportunitySettings from './OpportunitySettings';
 import DiscoverySourceSettings from './DiscoverySourceSettings';
 import type { TeamSettingsData } from '../../lib/team-settings';
@@ -18,7 +19,7 @@ import type { EmailChange } from '../../lib/account-security';
 function currentTab(requested: string | null): SettingsTab {
   if (requested === 'outreach' || requested === 'operations') return 'automation';
   return requested === 'email' || requested === 'integrations' || requested === 'automation'
-    || requested === 'intelligence' || requested === 'permissions' ? requested : 'team';
+    || requested === 'intelligence' || requested === 'permissions' || requested === 'carriers' ? requested : 'team';
 }
 
 function DiscoverySettings({ active }: { active: boolean }): JSX.Element {
@@ -79,6 +80,7 @@ export default function SettingsWorkspace({ team, emailRequests, restricted = fa
       {id === 'intelligence' ? <DiscoverySettings active={tab === id} /> : null}
       {id === 'permissions' ? <EmailPermissionSettings /> : null}
       {id === 'integrations' ? <IntegrationStatusWorkspace /> : null}
+      {id === 'carriers' ? <CarrierPlatformSettings /> : null}
     </div>)}
   </div>;
 }

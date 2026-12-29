@@ -11,6 +11,7 @@ import type { DashboardData, DashboardRenewal } from '../lib/home-metrics';
 import { useDashboardCountUp } from '../lib/use-dashboard-count-up';
 import type { TaskTimeliness } from '../lib/task-timeliness';
 import DailyRadar from '../components/dashboard/DailyRadar';
+import CarrierQuickLaunch from '../components/dashboard/CarrierQuickLaunch';
 
 type InitialSection = 'overview' | 'task-chart' | 'renewals' | 'members' | 'radar-tasks' | 'messages' | 'appointments' | 'charts';
 const initialSections: InitialSection[] = ['overview', 'task-chart', 'renewals', 'members', 'radar-tasks', 'messages', 'appointments', 'charts'];
@@ -152,5 +153,6 @@ export default function DashboardPage(): JSX.Element {
         </div>
       </CardBody>
     </Card>}
+    <CarrierQuickLaunch />
   </div></SectionLayout>;
 }
