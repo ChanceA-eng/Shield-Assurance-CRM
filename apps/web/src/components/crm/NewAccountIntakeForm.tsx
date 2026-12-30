@@ -28,6 +28,7 @@ export default function NewAccountIntakeForm({ onCreated, onCancel }: {
     email_consent: false, sms_consent: false, preferred_channel: 'email',
   });
   const [busy, setBusy] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [applicant, setApplicant] = useState<ApplicantDetails>({ ...EMPTY_APPLICANT, previous_addresses: [] });
   const [drivers, setDrivers] = useState<IntakeDriver[]>([]);
   const [error, setError] = useState('');
@@ -73,27 +74,36 @@ export default function NewAccountIntakeForm({ onCreated, onCancel }: {
             onChange={(event) => setValues((previous) => ({ ...previous, [field]: event.target.value }))} />
         </label>;
       })}
-      <fieldset disabled={Boolean(savedAccount)} className="space-y-3 rounded border border-cui-border p-3">
-        <legend className="text-sm font-semibold">Additional applicant information (optional)</legend>
-        <ApplicantDetailsFields value={applicant} onChange={setApplicant} />
-        <DriverIntakeFields drivers={drivers} onChange={setDrivers} applicantAddress={values.address} />
-      </fieldset>
-      <label className="flex items-start gap-2 text-sm text-cui-muted">
+      {!showDetails ? (
+        <button type="button" disabled={Boolean(savedAccount)} onClick={() => setShowDetails(true)} className="crm-button">Add underwriting details</button>
+      ) : (
+        <div className="space-y-3 border-t border-cui-border pt-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold text-cui-text">Underwriting details</p>
+            <button type="button" onClick={() => setShowDetails(false)} className="crm-button">Hide</button>
+          </div>
+          <fieldset disabled={Boolean(savedAccount)} className="space-y-3">
+            <ApplicantDetailsFields value={applicant} onChange={setApplicant} />
+            <DriverIntakeFields drivers={drivers} onChange={setDrivers} applicantAddress={values.address} />
+          </fieldset>
+          <label className="flex items-start gap-2 text-sm text-cui-muted">
         <input type="checkbox" checked={values.email_consent}
           onChange={(event) => setValues((previous) => ({ ...previous, email_consent: event.target.checked }))} />
         Client permission to receive insurance emails is recorded.
-      </label>
-      <label className="flex items-start gap-2 text-sm text-cui-muted">
+          </label>
+          <label className="flex items-start gap-2 text-sm text-cui-muted">
         <input type="checkbox" checked={values.sms_consent}
           onChange={(event) => setValues((previous) => ({ ...previous, sms_consent: event.target.checked }))} />
         Client permission to receive insurance texts is recorded.
-      </label>
-      <label className="block text-xs font-semibold text-cui-muted">Preferred contact method
-        <select value={values.preferred_channel} className={input}
-          onChange={(event) => setValues((previous) => ({ ...previous, preferred_channel: event.target.value }))}>
-          <option value="email">Email</option><option value="sms">SMS</option><option value="both">Both</option>
-        </select>
-      </label>
+          </label>
+          <label className="block text-xs font-semibold text-cui-muted">Preferred contact method
+            <select value={values.preferred_channel} className={input}
+              onChange={(event) => setValues((previous) => ({ ...previous, preferred_channel: event.target.value }))}>
+              <option value="email">Email</option><option value="sms">SMS</option><option value="both">Both</option>
+            </select>
+          </label>
+        </div>
+      )}
       <button type="button" onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void save(); }}
         className="w-full rounded bg-cui-primary px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
         {busy ? 'Saving Account...' : 'Save Account'}

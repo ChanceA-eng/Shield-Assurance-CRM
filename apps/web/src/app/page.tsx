@@ -25,6 +25,13 @@ function currency(value: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
+function renewalDate(value: string | null): string {
+  if (!value) return '--';
+  const parsed = new Date(`${value}T12:00:00-07:00`);
+  if (!Number.isFinite(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Phoenix', month: 'short', day: 'numeric', year: 'numeric' }).format(parsed);
+}
+
 export default function DashboardPage(): JSX.Element {
   const [readyParts, setReadyParts] = useState<Set<InitialSection>>(() => new Set());
   const markReady = useCallback((part: InitialSection): void => {
@@ -131,22 +138,23 @@ export default function DashboardPage(): JSX.Element {
     </div>}
     <DailyRadar onReady={markReady} />
     {policies && <Card>
-      <CardHeader actions={<Link href="/renewals" className="text-xs font-semibold text-cui-primary hover:underline">View renewals</Link>}>Upcoming Renewals (30 Days)</CardHeader>
+      <CardHeader actions={<Link href="/renewals" className="crm-button">View renewals</Link>}>Upcoming Renewals (30 Days)</CardHeader>
       <CardBody className="p-0">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm" aria-busy={renewalsLoading}>
-            <thead><tr className="border-b border-cui-border bg-cui-light text-xs uppercase text-cui-muted">{['Insured', 'Carrier', 'Line of business', 'Renewal date', 'Premium'].map((label) => <th key={label} className="px-4 py-2 font-semibold">{label}</th>)}</tr></thead>
+            <thead><tr className="border-b border-cui-border bg-cui-light text-xs uppercase text-cui-muted">{['Insured', 'Carrier', 'Line of business', 'Renewal date', 'Premium', ''].map((label) => <th key={label} className="px-4 py-2 font-semibold">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-cui-border/50">
-              {renewalsLoading ? <tr><td colSpan={5} className="px-4 py-6">
+              {renewalsLoading ? <tr><td colSpan={6} className="px-4 py-6">
                 <span role="status" className="sr-only">Loading renewals</span>
                 <div aria-hidden="true" className="h-8 animate-pulse rounded bg-cui-light" />
               </td></tr> : renewals?.length ? renewals.map((renewal) => <tr key={renewal.id} className="hover:bg-cui-light/60">
                 <td className="px-4 py-3 font-medium text-cui-text">{renewal.insured_name}</td>
                 <td className="px-4 py-3 text-cui-muted"><CarrierPortalLink carrier={renewal.carrier} line={renewal.line_of_business} /></td>
                 <td className="px-4 py-3 text-cui-muted">{renewal.line_of_business}</td>
-                <td className="px-4 py-3 text-cui-muted">{renewal.renewal_date ?? renewal.expiration_date ?? '--'}</td>
+                <td className="px-4 py-3 text-cui-muted">{renewalDate(renewal.renewal_date ?? renewal.expiration_date)}</td>
                 <td className="px-4 py-3 font-medium text-cui-text">{renewal.premium === null ? '--' : currency(Number(renewal.premium))}</td>
-              </tr>) : <tr><td colSpan={5} className="p-6 text-center text-sm text-cui-muted">
+                <td className="px-4 py-3 text-right"><Link href="/renewals" className="crm-button">Review</Link></td>
+              </tr>) : <tr><td colSpan={6} className="p-6 text-center text-sm text-cui-muted">
                 {renewalsError || renewals === null ? 'Renewal data unavailable.' : 'No renewals due in the next 30 days.'}
               </td></tr>}
             </tbody>

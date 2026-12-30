@@ -67,7 +67,7 @@ export default function PolicyDocumentIntake({ onReviewed, disabled = false, onP
       }
     } finally { if (controller.current === active) { setBusy(false); controller.current = null; } }
   };
-  return <details className="mb-3 rounded border border-cui-border bg-cui-light p-3">
+  return <details className="mb-3 border-y border-cui-border py-3">
     <summary className="cursor-pointer text-sm font-semibold text-cui-primary">Import policy documents on this device</summary>
     <p className="my-2 text-xs text-cui-muted">Up to 5 PDFs or images, 25 MB each. No PDF page-count limit. Processed privately on this device.</p>
     <FileDropZone label="Policy intake documents" multiple accept=".pdf,.png,.jpg,.jpeg,.webp"

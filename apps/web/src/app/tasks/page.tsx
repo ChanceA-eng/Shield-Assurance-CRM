@@ -15,6 +15,7 @@ import { watchConversationUpdates } from '../../lib/conversation-updates';
 import { useAgencyTimeZone } from '../../hooks/useAgencyTimeZone';
 import { useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import { matchesRadarTask, parseRadarFilter, radarBucketLabels, radarCategoryLabels, type RadarFilter } from '../../lib/dashboard-radar';
+import { stripAutomationMarkers } from '../../lib/renewal-automation';
 
 interface Task {
   id: string;
@@ -389,10 +390,10 @@ export default function TasksPage(): JSX.Element {
                         {task.kind === 'reminder' ? <span className="rounded-lg bg-cui-primary/10 px-1.5 text-[10px] font-semibold text-cui-primary">Reminder</span> : null}
                         {task.action_category ? <span className="rounded-lg bg-cui-light px-1.5 text-[10px] font-semibold text-cui-muted">{task.action_category === 'policy_checkin' ? 'Check-in' : task.action_category === 'reply' ? 'Message' : task.action_category === 'service' ? 'Service request' : task.action_category === 'approval' ? 'Approval' : 'Delivery issue'}</span> : null}
                         {task.related_href || taskRecordHref(task) ? <button type="button" onClick={() => void openRecord(task)}
-                          className="truncate text-left text-sm font-semibold text-cui-primary hover:underline">{task.subject}</button>
+                          className="crm-button max-w-full truncate">{task.subject}</button>
                           : <p className="truncate text-sm font-semibold text-cui-text">{task.subject}</p>}
                       </div>
-                      {task.description ? <p className="truncate text-xs text-cui-muted">{task.description}</p> : null}
+                      {stripAutomationMarkers(task.description) ? <p className="truncate text-xs text-cui-muted">{stripAutomationMarkers(task.description)}</p> : null}
                       {task.assignee ? <p className="text-xs text-cui-muted">{task.assignee}</p> : null}
                       <p className="text-xs text-cui-muted md:hidden">{dueLabel(task.due_date, timeZone) || 'No due date'}</p>
                     </div>
@@ -432,9 +433,9 @@ export default function TasksPage(): JSX.Element {
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-cui-success" />
                   <div className="min-w-0 flex-[1_1_12rem]">
                     {task.related_href || taskRecordHref(task) ? <button type="button" onClick={() => void openRecord(task)}
-                      className="truncate text-left text-sm text-cui-primary line-through hover:underline">{task.subject}</button>
+                      className="crm-button max-w-full truncate line-through">{task.subject}</button>
                       : <p className="truncate text-sm text-cui-muted line-through">{task.subject}</p>}
-                    {task.description ? <p className="truncate text-xs text-cui-muted/70">{task.description}</p> : null}
+                    {stripAutomationMarkers(task.description) ? <p className="truncate text-xs text-cui-muted/70">{stripAutomationMarkers(task.description)}</p> : null}
                     <p className="text-xs text-cui-muted md:hidden">{dueLabel(task.due_date, timeZone) || 'No due date'}</p>
                   </div>
                   {task.related_name || task.action_href ? (

@@ -9,6 +9,7 @@ import PersonalScript from './scripts/PersonalScript';
 import VehicleDetailsFields from '../../components/crm/VehicleDetailsFields';
 import ApplicantDetailsFields from '../../components/crm/ApplicantDetailsFields';
 import DriverIntakeFields from '../../components/crm/DriverIntakeFields';
+import PolicyDocumentIntake, { type ReviewedIntakeFields } from '../../components/crm/PolicyDocumentIntake';
 import IntakeAddressField from '../../components/crm/IntakeAddressField';
 import ResearchSearchSelect from '../../components/crm/ResearchSearchSelect';
 import PersonalQuoteFields, { QuoteDetailFields } from '../../components/crm/PersonalQuoteFields';
@@ -49,12 +50,12 @@ const labelCls = 'block text-xs font-semibold text-cui-muted';
 
 function Section({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }): JSX.Element {
   return (
-    <section className="rounded border border-cui-border/70">
-      <div className="flex items-center justify-between border-b border-cui-border/50 bg-cui-light px-3 py-2">
+    <section className="border-b border-cui-border/70 pb-4 last:border-b-0 last:pb-0">
+      <div className="flex items-center justify-between pb-2">
         <h3 className="text-xs font-bold uppercase tracking-wide text-cui-text">{title}</h3>
         {action}
       </div>
-      <div className="grid gap-3 p-3 sm:grid-cols-2">{children}</div>
+      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
     </section>
   );
 }
@@ -137,6 +138,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [savedRecord, setSavedRecord] = useState<{ id: string; target: 'lead' | 'account'; warning?: string } | null>(null);
   const [followUpDays, setFollowUpDays] = useState('');
   const [showScript, setShowScript] = useState(false);
+  const [showUnderwriting, setShowUnderwriting] = useState(false);
   const [matches, setMatches] = useState<ExistingRecord[]>([]);
   const [duplicateBlocked, setDuplicateBlocked] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -150,6 +152,26 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
     ? [contact.street, [contact.city, [contact.state, contact.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ') : '';
   const group = business.industry_group ? INDUSTRY_GROUPS[business.industry_group] : undefined;
   const renewalDays = daysUntil(current.expiration);
+
+  const applyReviewedDocument = (fields: ReviewedIntakeFields): void => {
+    if (fields.full_name) {
+      const [first, ...rest] = fields.full_name.trim().split(/\s+/);
+      setContact((previous) => ({
+        ...previous,
+        first_name: previous.first_name || first || '',
+        last_name: previous.last_name || rest.join(' '),
+      }));
+    }
+    setContact((previous) => ({
+      ...previous,
+      street: fields.address ? fields.address : previous.street,
+      phone: previous.phone || fields.phone || '',
+      email: previous.email || fields.email || '',
+    }));
+    if (fields.carrier) setCurrent((previous) => ({ ...previous, carrier: fields.carrier || previous.carrier }));
+    if (fields.expiration_date) setCurrent((previous) => ({ ...previous, expiration: fields.expiration_date || previous.expiration }));
+    if (fields.premium) setCurrent((previous) => ({ ...previous, premium: fields.premium || previous.premium }));
+  };
 
   const setContactField = (field: keyof typeof EMPTY_CONTACT, value: string): void => setContact((prev) => ({ ...prev, [field]: value }));
   const setBusinessField = (field: keyof typeof EMPTY_BUSINESS, value: string): void => setBusiness((prev) => ({ ...prev, [field]: value }));
@@ -361,8 +383,8 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                       <span className="font-semibold">{record.full_name}</span>
                       {record.business ? <span className="text-cui-muted">· {record.business}</span> : null}
                       <span className="text-xs text-cui-muted">matched {record.match.join(' + ')}{record.status ? ` · ${record.status}` : ''}</span>
-                      <button type="button" onClick={() => prefillFrom(record)} className="text-xs font-semibold text-cui-primary hover:underline">Use details</button>
-                      <Link href={(record.type === 'account' ? `/clients/${record.id}` : `/leads?lead=${record.id}`) as Route} className="text-xs font-semibold text-cui-primary hover:underline">Open</Link>
+                      <button type="button" onClick={() => prefillFrom(record)} className="crm-button">Use details</button>
+                      <Link href={(record.type === 'account' ? `/clients/${record.id}` : `/leads?lead=${record.id}`) as Route} className="crm-button">Open</Link>
                     </li>
                   ))}
                 </ul>
@@ -400,7 +422,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               </Section>
             ) : null}
 
-            <Section title={kind === 'commercial' ? 'Primary contact' : 'Required call info'}>
+            <Section title={kind === 'commercial' ? 'Primary contact' : 'Applicant'}>
               <TextField label="First name" value={contact.first_name} onChange={(value) => setContactField('first_name', value)} required />
               <TextField label="Last name" value={contact.last_name} onChange={(value) => setContactField('last_name', value)} required />
               {kind === 'commercial' ? (
@@ -430,16 +452,22 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               <SelectField label="Lead source" value={source} onChange={setSource} options={LEAD_SOURCES} required />
                 <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
                   <IntakeAddressField label={kind === 'commercial' ? 'Business street address' : 'Home street address'} value={contact.street}
-                    required onChange={(value) => setContactField('street', value)} onSelect={(address) => setContact((prev) => ({ ...prev, ...address }))} />
-                  <TextField label="City" value={contact.city} onChange={(value) => setContactField('city', value)} required />
+                    onChange={(value) => setContactField('street', value)} onSelect={(address) => setContact((prev) => ({ ...prev, ...address }))} />
+                  <TextField label="City" value={contact.city} onChange={(value) => setContactField('city', value)} />
                   <div className="grid grid-cols-2 gap-3">
-                    <SelectField label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={US_STATES} required />
-                    <TextField label="ZIP" value={contact.zip} onChange={(value) => setContactField('zip', value.replace(/[^\d-]/g, '').slice(0, 10))} required />
+                    <SelectField label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={US_STATES} />
+                    <TextField label="ZIP" value={contact.zip} onChange={(value) => setContactField('zip', value.replace(/[^\d-]/g, '').slice(0, 10))} />
                   </div>
                 </div>
             </Section>
 
-            <details className="rounded border border-cui-border/70">
+            <button type="button" onClick={() => setShowUnderwriting((open) => !open)} className="crm-button">
+              {showUnderwriting ? 'Hide underwriting details' : 'Add underwriting details'}
+            </button>
+
+            {showUnderwriting ? (
+              <>
+            <details className="border-b border-cui-border/70 pb-4">
               <summary className="cursor-pointer bg-cui-light px-3 py-2 text-xs font-bold uppercase tracking-wide text-cui-text">Additional applicant information (optional)</summary>
               <div className="p-3"><ApplicantDetailsFields value={details} onChange={setDetails} disabled={isSaving} personal={kind === 'personal'} searchable /></div>
             </details>
@@ -615,6 +643,8 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                 </ul>
               </div>
             </Section> : null}
+            </>
+            ) : null}
             <Section title="Call notes">
               <label className={`${labelCls} sm:col-span-2`}>
                 Saved as a call note on the selected lead or account

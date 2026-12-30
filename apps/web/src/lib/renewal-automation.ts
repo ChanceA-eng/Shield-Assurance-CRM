@@ -58,6 +58,10 @@ export function renewalMarker(policyId: string, renewalDate: string): string {
   return `[renewal:${policyId}:${renewalDate}]`;
 }
 
+export function stripAutomationMarkers(description: string | null | undefined): string {
+  return String(description ?? '').replace(/\s*\[renewal:[^\]]+\]\s*$/g, '').trim();
+}
+
 export function renewalLabel(daysUntil: number): string {
   if (daysUntil < 0) return `lapsed ${Math.abs(daysUntil)} day${daysUntil === -1 ? '' : 's'} ago`;
   if (daysUntil === 0) return 'renews today';
