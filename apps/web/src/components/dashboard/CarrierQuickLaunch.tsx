@@ -6,7 +6,7 @@ import { ExternalLink, Search, Star } from 'lucide-react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { invalidateCarrierPortals } from '../../lib/carrier-portal-client';
 import {
-  carrierCodeFor, carrierInitials, splitCarrierLauncherPlatforms,
+  carrierCodeFor, carrierInitials, isWebsiteAdminPortal, splitCarrierLauncherPlatforms,
   type CarrierPlatform, type CarrierPortalResponse,
 } from '../../lib/carrier-portals';
 import { CarrierCode } from '../crm/CarrierPortalLink';
@@ -14,19 +14,25 @@ import { Card, CardBody, CardHeader } from '../ui/Card';
 
 function PortalTile({ platform, viewerId, onPin }: { platform: CarrierPlatform; viewerId: string; onPin: (platform: CarrierPlatform) => void }): JSX.Element {
   const code = carrierCodeFor(platform, viewerId);
+  const content = <>
+    <span className="flex h-10 w-16 items-center justify-center overflow-hidden rounded-md bg-white">
+      {platform.logo_url ? <img src={platform.logo_url} alt="" className="h-9 w-14 object-contain" /> : <span className="text-sm font-black text-cui-primary">{carrierInitials(platform.name)}</span>}
+    </span>
+    <span className="line-clamp-2 text-sm font-semibold text-cui-text">{platform.name}</span>
+    <ExternalLink className="absolute bottom-3 right-3 h-3.5 w-3.5 text-cui-muted opacity-0 transition group-hover:opacity-100" />
+  </>;
+  const launchClass = 'flex min-h-14 w-full flex-col items-center justify-center gap-2 focus:outline-none';
   return <div className="group relative flex min-w-0 flex-col items-center rounded-xl border border-cui-border bg-white p-3 text-center hover:border-cui-primary">
     <button type="button" aria-label={platform.pinned ? `Unpin ${platform.name}` : `Pin ${platform.name}`}
       aria-pressed={platform.pinned} onClick={() => onPin(platform)}
       className="absolute right-2 top-2 rounded p-1 text-cui-muted hover:bg-cui-light">
       <Star className={`h-4 w-4 ${platform.pinned ? 'fill-amber-400 text-amber-500' : ''}`} />
     </button>
-    <a href={platform.portal_url} target="_blank" rel="noopener noreferrer" className="flex min-h-14 w-full flex-col items-center justify-center gap-2 focus:outline-none">
-      <span className="flex h-10 w-16 items-center justify-center overflow-hidden rounded-md bg-white">
-        {platform.logo_url ? <img src={platform.logo_url} alt="" className="h-9 w-14 object-contain" /> : <span className="text-sm font-black text-cui-primary">{carrierInitials(platform.name)}</span>}
-      </span>
-      <span className="line-clamp-2 text-sm font-semibold text-cui-text">{platform.name}</span>
-      <ExternalLink className="absolute bottom-3 right-3 h-3.5 w-3.5 text-cui-muted opacity-0 transition group-hover:opacity-100" />
-    </a>
+    {isWebsiteAdminPortal(platform.portal_url)
+      ? <form method="post" action="/api/website-admin/sso" target="_blank" className="w-full">
+        <button type="submit" className={launchClass} title="Opens signed in with your CRM account">{content}</button>
+      </form>
+      : <a href={platform.portal_url} target="_blank" rel="noopener noreferrer" className={launchClass}>{content}</a>}
     {code && <span className="mt-1"><CarrierCode code={code} /></span>}
   </div>;
 }

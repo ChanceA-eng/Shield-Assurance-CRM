@@ -71,6 +71,15 @@ export function carrierCategoryLabel(category: CarrierCategory): string {
   return CARRIER_CATEGORIES.find(([id]) => id === category)?.[1] ?? 'Other';
 }
 
+/** The agency website admin opens through the CRM sign-in handoff instead of a plain link. */
+export function isWebsiteAdminPortal(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && ['www.shield-assurance.com', 'shield-assurance.com'].includes(parsed.hostname)
+      && /^\/admin(?:\/|$)/.test(parsed.pathname);
+  } catch { return false; }
+}
+
 export function splitCarrierLauncherPlatforms<T extends Pick<CarrierPlatform, 'category'>>(
   platforms: readonly T[],
 ): { carrierPortals: T[]; agencyTools: T[] } {

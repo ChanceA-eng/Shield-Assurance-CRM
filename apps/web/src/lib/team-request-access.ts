@@ -133,6 +133,7 @@ export function permitsTeamRequest(access: RequestAccess, pathname: string, meth
   if (policy.handler === 'carrier-portals') {
     return read || method === 'POST' && access.grants['integrations.manage'] === 'agency'
       || method === 'POST' && pathname === '/api/carrier-portals'
+      || method === 'POST' && pathname === '/api/website-admin/sso'
       || method === 'DELETE' && access.grants['integrations.manage'] === 'agency';
   }
   if (policy.handler === 'dashboard') return read && pathname === '/api/dashboard';

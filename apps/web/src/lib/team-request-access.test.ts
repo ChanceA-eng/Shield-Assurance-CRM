@@ -60,6 +60,7 @@ describe('restricted team request authorization', () => {
     const manager = { mode: 'restricted' as const, grants: { 'integrations.manage': 'agency' } };
     expect(permitsTeamRequest(agent, '/api/carrier-portals', 'GET')).toBe(true);
     expect(permitsTeamRequest(agent, '/api/carrier-portals', 'POST')).toBe(true);
+    expect(permitsTeamRequest(agent, '/api/website-admin/sso', 'POST')).toBe(true);
     expect(permitsTeamRequest(agent, '/api/carrier-portals/platform/documents', 'POST')).toBe(false);
     expect(permitsTeamRequest(manager, '/api/carrier-portals/platform/documents', 'POST')).toBe(true);
     expect(canAccessTeamPage(manager, '/settings', 'tab=carriers')).toBe(true);
