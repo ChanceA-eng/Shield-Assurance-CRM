@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  carrierCategoryLabel, carrierCodeFor, carrierInitials, maskedCarrierCode, matchCarrierPlatform, visibleCarrierPlatforms,
+  carrierCategoryLabel, carrierCodeFor, carrierInitials, maskedCarrierCode, matchCarrierPlatform,
+  splitCarrierLauncherPlatforms, visibleCarrierPlatforms,
 } from './carrier-portals';
 
 describe('carrier record matching', () => {
@@ -57,6 +58,16 @@ describe('carrier platform visibility', () => {
     ];
     expect(visibleCarrierPlatforms(rows, false).map((row) => row.id)).toEqual(['a']);
     expect(visibleCarrierPlatforms(rows, true).map((row) => row.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('separates agency tools from carrier portals without duplicating them', () => {
+    const grouped = splitCarrierLauncherPlatforms([
+      { id: 'carrier', category: 'carrier' as const },
+      { id: 'website', category: 'internal' as const },
+      { id: 'rater', category: 'rater' as const },
+    ]);
+    expect(grouped.carrierPortals.map((row) => row.id)).toEqual(['carrier', 'rater']);
+    expect(grouped.agencyTools.map((row) => row.id)).toEqual(['website']);
   });
 });
 

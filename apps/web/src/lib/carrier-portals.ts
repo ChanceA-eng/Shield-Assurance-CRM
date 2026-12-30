@@ -71,6 +71,15 @@ export function carrierCategoryLabel(category: CarrierCategory): string {
   return CARRIER_CATEGORIES.find(([id]) => id === category)?.[1] ?? 'Other';
 }
 
+export function splitCarrierLauncherPlatforms<T extends Pick<CarrierPlatform, 'category'>>(
+  platforms: readonly T[],
+): { carrierPortals: T[]; agencyTools: T[] } {
+  return {
+    carrierPortals: platforms.filter((platform) => platform.category !== 'internal'),
+    agencyTools: platforms.filter((platform) => platform.category === 'internal'),
+  };
+}
+
 export function visibleCarrierPlatforms<T extends { active: boolean; audience: CarrierAudience }>(
   platforms: readonly T[], manager: boolean,
 ): T[] {

@@ -73,9 +73,9 @@ export default function CarrierPlatformSettings(): JSX.Element {
       invalidateCarrierPortals();
       await load();
       setForm((current) => ({ ...current, id: result.id }));
-      setNotice('Carrier saved.');
+      setNotice('Platform saved.');
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Carrier could not be saved.');
+      setError(failure instanceof Error ? failure.message : 'Platform could not be saved.');
     } finally { setBusy(false); }
   };
 
@@ -88,7 +88,7 @@ export default function CarrierPlatformSettings(): JSX.Element {
         body: JSON.stringify({ action: 'delete', platform_id: form.id }),
       });
       invalidateCarrierPortals();
-      setForm(emptyForm()); setNotice('Carrier removed.'); await load();
+      setForm(emptyForm()); setNotice('Platform removed.'); await load();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Carrier could not be removed.');
     } finally { setBusy(false); }

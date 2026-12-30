@@ -5,7 +5,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, Search, Star } from 'lucide-react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { invalidateCarrierPortals } from '../../lib/carrier-portal-client';
-import { carrierCodeFor, carrierInitials, type CarrierPlatform, type CarrierPortalResponse } from '../../lib/carrier-portals';
+import {
+  carrierCodeFor, carrierInitials, splitCarrierLauncherPlatforms,
+  type CarrierPlatform, type CarrierPortalResponse,
+} from '../../lib/carrier-portals';
 import { CarrierCode } from '../crm/CarrierPortalLink';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 
@@ -59,15 +62,17 @@ export default function CarrierQuickLaunch(): JSX.Element | null {
     <Link href="/settings?tab=carriers" className="crm-button-primary">Add carriers</Link>
   </CardBody></Card> : null;
 
-  const pinned = data.platforms.filter((platform) => platform.pinned).slice(0, 6);
-  const visible = showAll ? data.platforms.filter((platform) =>
+  const { carrierPortals, agencyTools } = splitCarrierLauncherPlatforms(data.platforms);
+  const pinned = carrierPortals.filter((platform) => platform.pinned).slice(0, 6);
+  const visible = showAll ? carrierPortals.filter((platform) =>
     `${platform.name} ${platform.lines_of_business.join(' ')} ${platform.states.join(' ')}`.toLowerCase().includes(query.toLowerCase()),
   ) : pinned;
-  return <Card>
+  return <div className="space-y-5">
+    {carrierPortals.length > 0 && <Card>
     <CardHeader actions={<div className="flex items-center gap-3">
       {showAll && <button type="button" className="text-xs font-semibold text-cui-muted" onClick={() => { setShowAll(false); setQuery(''); }}>Pinned only</button>}
       <button type="button" className="text-xs font-semibold text-cui-primary" onClick={() => setShowAll((value) => !value)}>
-        {showAll ? 'Close directory' : `All portals (${data.platforms.length})`}
+        {showAll ? 'Close directory' : `All portals (${carrierPortals.length})`}
       </button>
       {data.manager && <Link href="/settings?tab=carriers" className="text-xs font-semibold text-cui-primary">Manage</Link>}
     </div>}>Carrier portals</CardHeader>
@@ -81,5 +86,16 @@ export default function CarrierQuickLaunch(): JSX.Element | null {
         {visible.map((platform) => <PortalTile key={platform.id} platform={platform} viewerId={data.viewer_id} onPin={(item) => void togglePin(item)} />)}
       </div> : <p className="text-sm text-cui-muted">{showAll ? 'No portals match this search.' : 'No portals are pinned yet. Open the full directory to choose favorites.'}</p>}
     </CardBody>
-  </Card>;
+    </Card>}
+    {agencyTools.length > 0 && <Card>
+      <CardHeader actions={data.manager ? <Link href="/settings?tab=carriers"
+        className="text-xs font-semibold text-cui-primary">Manage</Link> : undefined}>Agency tools</CardHeader>
+      <CardBody>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {agencyTools.map((platform) => <PortalTile key={platform.id} platform={platform} viewerId={data.viewer_id}
+            onPin={(item) => void togglePin(item)} />)}
+        </div>
+      </CardBody>
+    </Card>}
+  </div>;
 }
