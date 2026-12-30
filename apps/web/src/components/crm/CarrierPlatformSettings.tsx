@@ -3,28 +3,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileText, Plus, Star, Trash2 } from 'lucide-react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
+import { invalidateCarrierPortals } from '../../lib/carrier-portal-client';
 import {
   CARRIER_CATEGORIES, carrierCategoryLabel, carrierInitials,
-  type CarrierCategory, type CarrierPlatform, type CarrierPortalResponse, type CarrierProducerCode,
+  type CarrierAudience, type CarrierCategory, type CarrierPlatform, type CarrierPortalResponse, type CarrierProducerCode,
 } from '../../lib/carrier-portals';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 
 interface FormState {
-  id: string | null; name: string; category: CarrierCategory; portal_url: string; logo_url: string;
+  id: string | null; name: string; aliases: string; audience: CarrierAudience; category: CarrierCategory; portal_url: string; logo_url: string;
   description: string; lines_of_business: string; states: string; agency_code: string; support_name: string;
   support_email: string; support_phone: string; active: boolean; default_pinned: boolean; sort_order: string;
   producer_codes: CarrierProducerCode[];
 }
 
 const emptyForm = (): FormState => ({
-  id: null, name: '', category: 'carrier', portal_url: '', logo_url: '', description: '',
+  id: null, name: '', aliases: '', audience: 'staff', category: 'carrier', portal_url: '', logo_url: '', description: '',
   lines_of_business: '', states: '', agency_code: '', support_name: '', support_email: '',
   support_phone: '', active: true, default_pinned: false, sort_order: '0', producer_codes: [],
 });
 
 function formFor(platform: CarrierPlatform): FormState {
   return {
-    id: platform.id, name: platform.name, category: platform.category, portal_url: platform.portal_url,
+    id: platform.id, name: platform.name, aliases: platform.aliases.join(', '), audience: platform.audience,
+    category: platform.category, portal_url: platform.portal_url,
     logo_url: platform.logo_url ?? '', description: platform.description ?? '',
     lines_of_business: platform.lines_of_business.join(', '), states: platform.states.join(', '),
     agency_code: platform.agency_code ?? '', support_name: platform.support_name ?? '',
@@ -62,11 +64,13 @@ export default function CarrierPlatformSettings(): JSX.Element {
       const result = await workspaceFetch<{ id: string }>('/api/carrier-portals', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
           ...form, id: form.id ?? undefined,
+          aliases: form.aliases.split(',').map((item) => item.trim()).filter(Boolean),
           lines_of_business: form.lines_of_business.split(',').map((item) => item.trim()).filter(Boolean),
           states: form.states.split(',').map((item) => item.trim()).filter(Boolean),
           sort_order: Number(form.sort_order || 0),
         }),
       });
+      invalidateCarrierPortals();
       await load();
       setForm((current) => ({ ...current, id: result.id }));
       setNotice('Carrier saved.');
@@ -83,6 +87,7 @@ export default function CarrierPlatformSettings(): JSX.Element {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'delete', platform_id: form.id }),
       });
+      invalidateCarrierPortals();
       setForm(emptyForm()); setNotice('Carrier removed.'); await load();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Carrier could not be removed.');
@@ -141,7 +146,7 @@ export default function CarrierPlatformSettings(): JSX.Element {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-cui-text">{platform.name}</span>
-              <span className="block text-xs text-cui-muted">{carrierCategoryLabel(platform.category)}{platform.active ? '' : ' · Inactive'}</span>
+              <span className="block text-xs text-cui-muted">{carrierCategoryLabel(platform.category)}{platform.audience === 'managers' ? ' · Managers only' : ''}{platform.active ? '' : ' · Inactive'}</span>
             </span>
             {platform.default_pinned && <Star className="h-4 w-4 fill-amber-400 text-amber-500" />}
           </button>)}
@@ -156,9 +161,16 @@ export default function CarrierPlatformSettings(): JSX.Element {
           <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
             <label className="text-sm font-semibold md:col-span-2">Name<input required maxLength={120} className="crm-input mt-1" value={form.name}
               onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+            <label className="text-sm font-semibold md:col-span-2">Also known as<input className="crm-input mt-1" placeholder="Carrier names used on policies, separated by commas"
+              value={form.aliases} onChange={(event) => setForm({ ...form, aliases: event.target.value })} /></label>
             <label className="text-sm font-semibold">Category<select className="crm-input mt-1" value={form.category}
               onChange={(event) => setForm({ ...form, category: event.target.value as CarrierCategory })}>
               {CARRIER_CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+            <label className="text-sm font-semibold">Visible to<select className="crm-input mt-1" value={form.audience}
+              onChange={(event) => setForm({ ...form, audience: event.target.value === 'managers' ? 'managers' : 'staff' })}>
+              <option value="staff">All staff</option>
+              <option value="managers">Managers only</option>
             </select></label>
             <label className="text-sm font-semibold">Sort order<input type="number" min={0} max={10000} className="crm-input mt-1"
               value={form.sort_order} onChange={(event) => setForm({ ...form, sort_order: event.target.value })} /></label>

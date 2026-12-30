@@ -23,6 +23,7 @@ import RecordWorkPanel from '../../../components/crm/RecordWorkPanel';
 import QuoteOptionsPanel from '../../../components/crm/QuoteOptionsPanel';
 import PlacementDocuments from '../../../components/crm/PlacementDocuments';
 import PolicyServiceRequests from '../../../components/crm/PolicyServiceRequests';
+import CarrierPortalLink from '../../../components/crm/CarrierPortalLink';
 import { accountLifecycle } from '../../../lib/account-lifecycle';
 import { workspaceFetch, workspacePages, workspacePage } from '../../../lib/workspace-fetch';
 import type { WorkspaceNote, WorkspaceTask } from '@crm/shared';
@@ -1294,7 +1295,7 @@ export default function ClientWorkspacePage(): JSX.Element {
                   {policies.length === 0 ? <p className="text-sm text-cui-muted">No linked policies.</p> : null}
                   {policies.map((policy) => (
                     <article key={policy.id} className="rounded-lg border border-cui-light bg-cui-panel p-3">
-                      <p className="text-sm font-semibold text-cui-text">{policy.carrier || '--'} · {policy.line_of_business || 'Policy'}</p>
+                      <p className="text-sm font-semibold text-cui-text"><CarrierPortalLink carrier={policy.carrier} line={policy.line_of_business} /> · {policy.line_of_business || 'Policy'}</p>
                       <p className="text-xs text-cui-muted">
                         Premium {formatCurrency(policy.premium)} · Status {policy.status || '--'} · Policy # {policy.policy_number || '--'}
                       </p>

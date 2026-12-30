@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import SectionLayout from '../../components/crm/SectionLayout';
+import CarrierPortalLink from '../../components/crm/CarrierPortalLink';
 import { isRenewalReviewStatus } from '../../lib/renewal-review';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 
@@ -294,7 +295,7 @@ export default function RenewalsPage(): JSX.Element {
                   <React.Fragment key={policy.id}>
                     <tr className="border-t border-cui-light">
                       <td className="px-3 py-2 font-semibold text-cui-primary-strong">{policy.insured_name}</td>
-                      <td className="px-3 py-2">{policy.carrier}</td>
+                      <td className="px-3 py-2"><CarrierPortalLink carrier={policy.carrier} line={policy.line_of_business} /></td>
                       <td className="px-3 py-2">{policy.line_of_business}</td>
                       <td className="px-3 py-2">{policy.premium === null ? '--' : `$${policy.premium.toLocaleString()}`}</td>
                       <td className="px-3 py-2">{policy.renewal_on}</td>

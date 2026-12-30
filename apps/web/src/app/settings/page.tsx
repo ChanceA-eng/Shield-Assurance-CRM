@@ -49,7 +49,7 @@ export default async function SettingsPage(): Promise<JSX.Element> {
       readPendingEmailChanges(db, user.id).catch((failure: unknown) => { console.error('[settings/account-email]', failure); return null; }),
     ]);
     return <SectionLayout title="Settings"><SettingsWorkspace team={team} emailRequests={requests} restricted
-      allowedTabs={['team', 'email', 'integrations', 'carriers']} /><SalesTemplateSettings showChooser /></SectionLayout>;
+      allowedTabs={['team', 'carriers']} /><SalesTemplateSettings showChooser /></SectionLayout>;
   }
   if (member?.active && member.role !== 'owner') {
     const manager = await db.rpc('team_profile_manager', { p_actor: user.id });

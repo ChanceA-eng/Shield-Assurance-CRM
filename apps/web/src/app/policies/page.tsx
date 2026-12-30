@@ -17,6 +17,7 @@ import { policyConfirmation } from '../../lib/policy-confirmation';
 import { useUnsavedChanges, useWorkspaceNavigation } from '../../context/WorkspaceNavigationContext';
 import { useStaffWorkspace } from '../../context/StaffWorkspaceContext';
 import StaffRecordList from '../../components/crm/StaffRecordList';
+import CarrierPortalLink from '../../components/crm/CarrierPortalLink';
 import { StaffPolicyInbox } from '../../components/crm/StaffPolicyRequests';
 import * as Dialog from '@radix-ui/react-dialog';
 
@@ -480,7 +481,7 @@ function PoliciesContent(): JSX.Element {
 								{policies.map((policy) => (
 									<tr key={policy.id} className="border-t border-cui-light">
 										<td className="px-3 py-2 font-semibold text-cui-primary-strong">{policy.insured_name}</td>
-										<td className="px-3 py-2">{policy.carrier}</td>
+										<td className="px-3 py-2"><CarrierPortalLink carrier={policy.carrier} line={policy.line_of_business} /></td>
 										<td className="px-3 py-2">{policy.line_of_business}</td>
 										<td className="px-3 py-2">${policy.premium.toLocaleString()}</td>
 										<td className="px-3 py-2">{policy.policy_number || '--'}</td>

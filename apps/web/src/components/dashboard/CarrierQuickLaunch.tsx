@@ -4,29 +4,27 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, Search, Star } from 'lucide-react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
-import { carrierInitials, maskedCarrierCode, type CarrierPlatform, type CarrierPortalResponse } from '../../lib/carrier-portals';
+import { invalidateCarrierPortals } from '../../lib/carrier-portal-client';
+import { carrierCodeFor, carrierInitials, type CarrierPlatform, type CarrierPortalResponse } from '../../lib/carrier-portals';
+import { CarrierCode } from '../crm/CarrierPortalLink';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 
-function PortalTile({ platform, onPin }: { platform: CarrierPlatform; onPin: (platform: CarrierPlatform) => void }): JSX.Element {
-  const producerCode = platform.producer_codes.find((code) => code.code)?.code ?? null;
-  const code = producerCode ?? platform.agency_code;
+function PortalTile({ platform, viewerId, onPin }: { platform: CarrierPlatform; viewerId: string; onPin: (platform: CarrierPlatform) => void }): JSX.Element {
+  const code = carrierCodeFor(platform, viewerId);
   return <div className="group relative flex min-w-0 flex-col items-center rounded-xl border border-cui-border bg-white p-3 text-center hover:border-cui-primary">
     <button type="button" aria-label={platform.pinned ? `Unpin ${platform.name}` : `Pin ${platform.name}`}
       aria-pressed={platform.pinned} onClick={() => onPin(platform)}
       className="absolute right-2 top-2 rounded p-1 text-cui-muted hover:bg-cui-light">
       <Star className={`h-4 w-4 ${platform.pinned ? 'fill-amber-400 text-amber-500' : ''}`} />
     </button>
-    <a href={platform.portal_url} target="_blank" rel="noreferrer" className="flex min-h-14 w-full flex-col items-center justify-center gap-2 focus:outline-none">
+    <a href={platform.portal_url} target="_blank" rel="noopener noreferrer" className="flex min-h-14 w-full flex-col items-center justify-center gap-2 focus:outline-none">
       <span className="flex h-10 w-16 items-center justify-center overflow-hidden rounded-md bg-white">
         {platform.logo_url ? <img src={platform.logo_url} alt="" className="h-9 w-14 object-contain" /> : <span className="text-sm font-black text-cui-primary">{carrierInitials(platform.name)}</span>}
       </span>
       <span className="line-clamp-2 text-sm font-semibold text-cui-text">{platform.name}</span>
       <ExternalLink className="absolute bottom-3 right-3 h-3.5 w-3.5 text-cui-muted opacity-0 transition group-hover:opacity-100" />
     </a>
-    {code && <button type="button" className="mt-1 truncate font-mono text-[11px] text-cui-muted hover:text-cui-primary"
-      title="Copy code" onClick={() => { void navigator.clipboard.writeText(code); }}>
-      Code: {maskedCarrierCode(code)}
-    </button>}
+    {code && <span className="mt-1"><CarrierCode code={code} /></span>}
   </div>;
 }
 
@@ -48,6 +46,7 @@ export default function CarrierQuickLaunch(): JSX.Element | null {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'pin', platform_id: platform.id, pinned: !platform.pinned }),
       });
+      invalidateCarrierPortals();
       setData((current) => current ? {
         ...current, platforms: current.platforms.map((item) => item.id === platform.id ? { ...item, pinned: !item.pinned } : item),
       } : current);
@@ -79,7 +78,7 @@ export default function CarrierQuickLaunch(): JSX.Element | null {
         <input className="crm-input pl-9" placeholder="Search portals" value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>}
       {visible.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {visible.map((platform) => <PortalTile key={platform.id} platform={platform} onPin={(item) => void togglePin(item)} />)}
+        {visible.map((platform) => <PortalTile key={platform.id} platform={platform} viewerId={data.viewer_id} onPin={(item) => void togglePin(item)} />)}
       </div> : <p className="text-sm text-cui-muted">{showAll ? 'No portals match this search.' : 'No portals are pinned yet. Open the full directory to choose favorites.'}</p>}
     </CardBody>
   </Card>;

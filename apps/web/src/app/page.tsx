@@ -12,6 +12,7 @@ import { useDashboardCountUp } from '../lib/use-dashboard-count-up';
 import type { TaskTimeliness } from '../lib/task-timeliness';
 import DailyRadar from '../components/dashboard/DailyRadar';
 import CarrierQuickLaunch from '../components/dashboard/CarrierQuickLaunch';
+import CarrierPortalLink from '../components/crm/CarrierPortalLink';
 
 type InitialSection = 'overview' | 'task-chart' | 'renewals' | 'members' | 'radar-tasks' | 'messages' | 'appointments' | 'charts';
 const initialSections: InitialSection[] = ['overview', 'task-chart', 'renewals', 'members', 'radar-tasks', 'messages', 'appointments', 'charts'];
@@ -141,7 +142,7 @@ export default function DashboardPage(): JSX.Element {
                 <div aria-hidden="true" className="h-8 animate-pulse rounded bg-cui-light" />
               </td></tr> : renewals?.length ? renewals.map((renewal) => <tr key={renewal.id} className="hover:bg-cui-light/60">
                 <td className="px-4 py-3 font-medium text-cui-text">{renewal.insured_name}</td>
-                <td className="px-4 py-3 text-cui-muted">{renewal.carrier}</td>
+                <td className="px-4 py-3 text-cui-muted"><CarrierPortalLink carrier={renewal.carrier} line={renewal.line_of_business} /></td>
                 <td className="px-4 py-3 text-cui-muted">{renewal.line_of_business}</td>
                 <td className="px-4 py-3 text-cui-muted">{renewal.renewal_date ?? renewal.expiration_date ?? '--'}</td>
                 <td className="px-4 py-3 font-medium text-cui-text">{renewal.premium === null ? '--' : currency(Number(renewal.premium))}</td>

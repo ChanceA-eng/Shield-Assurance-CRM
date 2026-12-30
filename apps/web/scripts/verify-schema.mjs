@@ -34,7 +34,7 @@ const checks = [
   supabase.from('team_setup_challenges').select('user_id').limit(0),
   supabase.from('personnel_documents').select('id').limit(0),
   supabase.from('personnel_uploads').select('id').limit(0),
-  supabase.from('carrier_platforms').select('id,name,portal_url,active,default_pinned').limit(0),
+  supabase.from('carrier_platforms').select('id,name,aliases,audience,portal_url,active,default_pinned').limit(0),
   supabase.from('carrier_producer_codes').select('platform_id,member_id,code').limit(0),
   supabase.from('carrier_platform_pins').select('platform_id,member_id,pinned').limit(0),
   supabase.from('carrier_platform_documents').select('id,platform_id,storage_path').limit(0),

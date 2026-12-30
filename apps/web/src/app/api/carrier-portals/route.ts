@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getApiSession } from '../../../lib/api-auth';
 import { accountMembership } from '../../../lib/agency-access';
-import { CARRIER_CATEGORIES, type CarrierCategory, type CarrierPlatformDocument, type CarrierProducerCode } from '../../../lib/carrier-portals';
+import {
+  CARRIER_CATEGORIES, visibleCarrierPlatforms,
+  type CarrierAudience, type CarrierCategory, type CarrierPlatformDocument, type CarrierProducerCode,
+} from '../../../lib/carrier-portals';
 import { WorkspaceError } from '../../../lib/record-scope';
 import { getSupabaseServerClient } from '../../../lib/supabase-server';
 import { hasTeamPermission, type RequestAccess } from '../../../lib/team-request-access';
@@ -9,7 +12,7 @@ import { databaseError, workspaceApiError, workspaceBody, assertSameOriginJson }
 import { isRecord, isUuid } from '../../../lib/workspace-validation';
 
 interface PlatformRow {
-  id: string; name: string; slug: string; category: CarrierCategory; portal_url: string; logo_url: string | null;
+  id: string; name: string; slug: string; aliases: string[]; audience: CarrierAudience; category: CarrierCategory; portal_url: string; logo_url: string | null;
   description: string | null; lines_of_business: string[]; states: string[]; agency_code: string | null;
   support_name: string | null; support_email: string | null; support_phone: string | null;
   active: boolean; default_pinned: boolean; sort_order: number;
@@ -72,7 +75,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const manager = await canManage(db, session.user.id, session.teamAccess);
     const [platforms, pins, codes, documents, members] = await Promise.all([
-      db.from('carrier_platforms').select('id,name,slug,category,portal_url,logo_url,description,lines_of_business,states,agency_code,support_name,support_email,support_phone,active,default_pinned,sort_order')
+      db.from('carrier_platforms').select('id,name,slug,aliases,audience,category,portal_url,logo_url,description,lines_of_business,states,agency_code,support_name,support_email,support_phone,active,default_pinned,sort_order')
         .order('sort_order').order('name'),
       db.from('carrier_platform_pins').select('platform_id,pinned').eq('member_id', session.user.id),
       manager ? db.from('carrier_producer_codes').select('platform_id,member_id,state,line_of_business,code')
@@ -92,8 +95,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const documentRows = (documents.data ?? []) as unknown as Array<CarrierPlatformDocument & { platform_id: string }>;
     const items = (platforms.data ?? []) as unknown as PlatformRow[];
     const memberRows = (members.data ?? []) as unknown as Array<{ user_id: string; team_name: string | null; email: string }>;
-    return reply({ manager, members: memberRows.map((member) => ({ user_id: member.user_id, name: member.team_name ?? member.email })),
-      platforms: items.filter((item) => manager || item.active).map((item) => {
+    return reply({ manager, viewer_id: session.user.id,
+      members: memberRows.map((member) => ({ user_id: member.user_id, name: member.team_name ?? member.email })),
+      platforms: visibleCarrierPlatforms(items, manager).map((item) => {
       const override = pinRows.find((pin) => pin.platform_id === item.id);
       return {
         ...item,
@@ -102,7 +106,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           .map(({ member_id, state, line_of_business, code }) => ({ member_id, state, line_of_business, code })),
         documents: documentRows.filter((document) => document.platform_id === item.id)
           .map(({ id, file_name, content_type, file_size, created_at }) => ({ id, file_name, content_type, file_size, created_at })),
-        agency_code: manager || item.active ? item.agency_code : null,
       };
     }) });
   } catch (error) { return workspaceApiError(error, 'carrier-portals/list'); }
@@ -148,8 +151,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (inputId !== null && !isUuid(inputId)) throw new WorkspaceError('Choose a valid carrier.', 400);
     const id = inputId;
     if (!slug) throw new WorkspaceError('Choose a carrier name with letters or numbers.', 400);
+    const audience: CarrierAudience | null = body.audience === undefined || body.audience === 'staff' ? 'staff'
+      : body.audience === 'managers' ? 'managers' : null;
+    if (!audience) throw new WorkspaceError('Choose who can see this platform.', 400);
+    const producerCodes = parseCodes(body.producer_codes);
     const record = {
-      name, slug, category, portal_url: portalUrl, logo_url: logoUrl, description: text(body.description, 'Description', 500),
+      name, slug, category, audience, aliases: body.aliases === undefined ? [] : list(body.aliases, 'Other names', 20),
+      portal_url: portalUrl, logo_url: logoUrl, description: text(body.description, 'Description', 500),
       lines_of_business: list(body.lines_of_business, 'Lines of business', 30),
       states: list(body.states, 'States', 60).map((state) => state.toUpperCase()),
       agency_code: text(body.agency_code, 'Agency code', 120),
@@ -166,7 +174,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (saved.error) throw databaseError(saved.error);
     if (!isRecord(saved.data) || !isUuid(saved.data.id)) throw new Error('Carrier save returned invalid data.');
     const platformId = saved.data.id;
-    const producerCodes = parseCodes(body.producer_codes);
     const cleared = await db.from('carrier_producer_codes').delete().eq('platform_id', platformId);
     if (cleared.error) throw databaseError(cleared.error);
     if (producerCodes.length) {
