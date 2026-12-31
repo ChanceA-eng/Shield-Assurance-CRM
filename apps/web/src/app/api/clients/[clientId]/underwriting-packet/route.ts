@@ -33,6 +33,7 @@ interface PolicyRow {
   renewal_date: string | null;
   expiration_date: string | null;
   premium: number | string | null;
+  quote_snapshot: unknown;
 }
 interface AssetRow { title: string | null; asset_type: string | null; metadata: Record<string, unknown> | null }
 
@@ -60,7 +61,7 @@ async function packetContext(request: NextRequest, clientId: string): Promise<{
   if (!client.data) throw new WorkspaceError('Account not found or unavailable.', 404);
 
   const [policies, assets, files] = await Promise.all([
-    db.from('policies').select('id,carrier,line_of_business,policy_number,status,effective_date,renewal_date,expiration_date,premium')
+    db.from('policies').select('id,carrier,line_of_business,policy_number,status,effective_date,renewal_date,expiration_date,premium,quote_snapshot')
       .eq('client_id', clientId).order('expiration_date', { ascending: false }).limit(30),
     db.from('client_assets').select('title,asset_type,metadata').eq('client_id', clientId).is('archived_at', null)
       .order('updated_at', { ascending: false }).limit(100),
@@ -79,16 +80,35 @@ async function packetContext(request: NextRequest, clientId: string): Promise<{
   };
 }
 
-function missingItems(client: ClientRow, policies: PolicyRow[]): string[] {
+function missingItems(client: ClientRow, policies: PolicyRow[], assets: AssetRow[], files: ClientFileRecord[]): string[] {
   const missing: string[] = [];
   if (!client.full_name.trim()) missing.push('Named insured');
+  if (!client.account_type || client.account_type === 'unknown') missing.push('Account type (personal or commercial)');
   if (!client.phone && !client.email) missing.push('Phone or email');
-  if (!client.address) missing.push('Mailing or garaging address');
+  const address = client.address?.trim() ?? '';
+  if (!address || !/\b\d{5}(?:-\d{4})?\b/.test(address) || !/\b[A-Z]{2}\b/.test(address) || address.split(',').filter(Boolean).length < 3) {
+    missing.push('Complete address: street, city, state and ZIP');
+  }
   if (!policies.length) missing.push('Requested coverage, limits and effective date');
+  const assetTypes = new Set(assets.map((asset) => asset.asset_type?.toLowerCase() ?? ''));
+  const lines = policies.map((policy) => String(policy.line_of_business ?? '').toLowerCase());
   for (const policy of policies.slice(0, 5)) {
     if (!policy.carrier) missing.push(`Carrier for ${policy.line_of_business ?? 'policy'}`);
     if (!policy.line_of_business) missing.push('Line of business');
     if (!policy.effective_date || !policy.renewal_date && !policy.expiration_date) missing.push('Policy term dates');
+  }
+  if (lines.some((line) => /auto/.test(line))) {
+    if (![...assetTypes].some((type) => /driver/.test(type))) missing.push('Driver schedule');
+    if (![...assetTypes].some((type) => /vehicle|auto|trailer/.test(type))) missing.push('Vehicle schedule');
+  }
+  if (lines.some((line) => /home|dwelling|property|renter|condo|landlord/.test(line))
+    && ![...assetTypes].some((type) => /property|location|home/.test(type))) missing.push('Property / location schedule');
+  const names = files.map((file) => file.file_name.toLowerCase());
+  if (!files.length) missing.push('Supporting documents: declarations page / loss runs / schedules');
+  else {
+    if (!names.some((name) => /dec|declaration/.test(name))) missing.push('Declarations page or dec confirmation');
+    if (lines.some((line) => /commercial|business|workers|umbrella|liability/.test(line))
+      && !names.some((name) => /loss/.test(name))) missing.push('Loss runs');
   }
   return [...new Set(missing)];
 }
@@ -98,7 +118,7 @@ function sourceFor(
   included: ClientFileRecord[],
   generatedAt: string,
 ): UnderwritingPacketSource {
-  const missing = missingItems(context.client, context.policies);
+  const missing = missingItems(context.client, context.policies, context.assets, included);
   return {
     generatedAt,
     generatedBy: context.actor,
@@ -119,6 +139,7 @@ function sourceFor(
       effective: policy.effective_date,
       expiration: policy.renewal_date ?? policy.expiration_date,
       premium: policy.premium === null ? null : Number(policy.premium),
+      coverage: policy.quote_snapshot ?? null,
     })),
     assets: context.assets.map((asset) => ({
       title: asset.title || 'Schedule item',
@@ -144,7 +165,7 @@ export async function GET(request: NextRequest, context: Context): Promise<NextR
       .maybeSingle();
     if (lastExport.error) throw databaseError(lastExport.error);
     return NextResponse.json({
-      missing: missingItems(packet.client, packet.policies),
+      missing: missingItems(packet.client, packet.policies, packet.assets, packet.files),
       carrier: latest?.carrier ?? null,
       line_of_business: latest?.line_of_business ?? null,
       documents: packet.files.map((file) => ({ id: file.id, file_name: file.file_name, file_size: file.file_size })),
