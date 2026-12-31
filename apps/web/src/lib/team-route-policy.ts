@@ -45,6 +45,8 @@ routes(['/carrier-portals'], { GET: handler('carrier-portals'), POST: handler('c
 routes(['/carrier-portals/[platformId]/documents', '/carrier-portals/documents/[documentId]'], {
   GET: handler('carrier-portals'), POST: handler('carrier-portals'), DELETE: handler('carrier-portals'),
 });
+routes(['/client-materials'], { GET: permission('documents.view'), POST: permission('documents.edit') });
+routes(['/client-materials/[materialId]'], { GET: permission('documents.view'), DELETE: permission('documents.delete') });
 routes(['/clients'], { GET: permission('accounts.view'), POST: permission('accounts.edit'), PATCH: permission('accounts.edit'), DELETE: permission('accounts.delete') });
 routes(['/clients/directory', '/clients/[clientId]', '/clients/[clientId]/context', '/clients/[clientId]/workspace'], { GET: permission('accounts.view') });
 routes(['/clients/[clientId]/activities'], { GET: permission('accounts.view'), POST: permission('accounts.edit') });
