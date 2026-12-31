@@ -6,6 +6,9 @@ import { useIntakeDocuments } from './AccountPolicyIntake';
 import { saveReviewedIntakeDocuments } from '../../lib/account-document-client';
 import ApplicantDetailsFields from './ApplicantDetailsFields';
 import DriverIntakeFields from './DriverIntakeFields';
+import IntakeAddressField from './IntakeAddressField';
+import ComboboxAutocomplete from '../ui/ComboboxAutocomplete';
+import { LEAD_SOURCES } from '../../lib/agent-lead-intake';
 import { EMPTY_APPLICANT, type ApplicantDetails, type IntakeDriver } from '../../lib/applicant-details';
 import { preventImplicitIntakeSubmit } from '../../lib/intake-keyboard';
 import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
@@ -66,14 +69,21 @@ export default function NewAccountIntakeForm({ onCreated, onCancel }: {
     {error ? <p role="alert" className="text-sm text-cui-danger">{error}</p> : null}
     <fieldset disabled={busy} className="space-y-2">
       {savedAccount ? <p role="status" className="text-xs text-cui-muted">Account saved. Retry document uploads to continue.</p> : null}
-      {(['full_name', 'phone', 'email', 'address', 'source'] as const).map((field) => {
-        const label = { full_name: 'Full Name', phone: 'Phone', email: 'Email', address: 'Address', source: 'Source' }[field];
+      {(['full_name', 'phone', 'email'] as const).map((field) => {
+        const label = { full_name: 'Full Name', phone: 'Phone', email: 'Email' }[field];
         return <label key={field} className="block text-xs font-semibold text-cui-muted">{label}
-          <input disabled={Boolean(savedAccount)} required={field === 'full_name' || field === 'source'} type={field === 'email' ? 'email' : 'text'}
+          <input disabled={Boolean(savedAccount)} required={field === 'full_name'} type={field === 'email' ? 'email' : 'text'}
             placeholder={label} value={values[field]} className={input}
             onChange={(event) => setValues((previous) => ({ ...previous, [field]: event.target.value }))} />
         </label>;
       })}
+      <IntakeAddressField label="Address" value={values.address}
+        onChange={(address) => setValues((previous) => ({ ...previous, address }))}
+        onSelect={({ street, city, state, zip }) => setValues((previous) => ({
+          ...previous, address: [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+        }))} />
+      <ComboboxAutocomplete label="Source" value={values.source} options={LEAD_SOURCES} disabled={Boolean(savedAccount)} required
+        onChange={(source) => setValues((previous) => ({ ...previous, source }))} />
       {!showDetails ? (
         <button type="button" disabled={Boolean(savedAccount)} onClick={() => setShowDetails(true)} className="crm-button">Add underwriting details</button>
       ) : (
@@ -96,12 +106,9 @@ export default function NewAccountIntakeForm({ onCreated, onCancel }: {
           onChange={(event) => setValues((previous) => ({ ...previous, sms_consent: event.target.checked }))} />
         Client permission to receive insurance texts is recorded.
           </label>
-          <label className="block text-xs font-semibold text-cui-muted">Preferred contact method
-            <select value={values.preferred_channel} className={input}
-              onChange={(event) => setValues((previous) => ({ ...previous, preferred_channel: event.target.value }))}>
-              <option value="email">Email</option><option value="sms">SMS</option><option value="both">Both</option>
-            </select>
-          </label>
+          <ComboboxAutocomplete label="Preferred contact method" value={values.preferred_channel}
+            options={[{ value: 'email', label: 'Email' }, { value: 'sms', label: 'SMS' }, { value: 'both', label: 'Email and SMS' }]}
+            onChange={(preferred_channel) => setValues((previous) => ({ ...previous, preferred_channel }))} />
         </div>
       )}
       <button type="button" onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void save(); }}

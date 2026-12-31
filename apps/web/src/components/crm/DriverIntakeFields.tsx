@@ -2,6 +2,7 @@
 
 import { EMPTY_DRIVER, LICENSE_STATUSES, RESIDENCE_STATUSES, type IntakeDriver, type PreviousAddress } from '../../lib/applicant-details';
 import { DRIVER_RELATIONSHIPS, US_STATES } from '../../lib/agent-lead-intake';
+import ComboboxAutocomplete from '../ui/ComboboxAutocomplete';
 const input = 'crm-input mt-1';
 export default function DriverIntakeFields({ drivers, onChange, disabled = false, state = '', applicantAddress = '' }: {
   drivers: IntakeDriver[]; onChange: (drivers: IntakeDriver[]) => void; disabled?: boolean; state?: string; applicantAddress?: string;
@@ -18,12 +19,15 @@ export default function DriverIntakeFields({ drivers, onChange, disabled = false
           <input className={input} type={type} min={type === 'number' ? 0 : undefined} max={type === 'number' ? 120 : undefined}
             autoComplete={key === 'license_number' ? 'off' : undefined} value={driver[key] ?? ''} onChange={(event) => update(index, key, event.target.value)} />
         </label>)}
-      {([['relationship', 'relationship', DRIVER_RELATIONSHIPS], ['license_state', 'license state', US_STATES], ['license_status', 'license status', LICENSE_STATUSES]] as const).map(([key, label, options]) =>
+      {([['relationship', 'relationship', DRIVER_RELATIONSHIPS], ['license_status', 'license status', LICENSE_STATUSES]] as const).map(([key, label, options]) =>
         <label key={key} className="text-xs font-semibold text-cui-muted">Driver {index + 1} {label}
           <select value={driver[key] ?? ''} className={input} onChange={(event) => update(index, key, event.target.value)}>
             <option value="">Not recorded</option>{options.map((option) => <option key={option}>{option}</option>)}
           </select>
         </label>)}
+      <ComboboxAutocomplete label={`Driver ${index + 1} license state`} value={driver.license_state ?? ''}
+        options={US_STATES.map((value) => ({ value, label: value }))} allowCustom
+        onChange={(value) => update(index, 'license_state', value.toUpperCase())} />
       <label className="text-xs font-semibold text-cui-muted sm:col-span-2">Driver {index + 1} address
         <input className={input} value={driver.address ?? ''} maxLength={300} onChange={(event) => update(index, 'address', event.target.value)} />
       </label>

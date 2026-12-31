@@ -96,9 +96,11 @@ describe('validateAgentIntake', () => {
     expect(validateAgentIntake({ ...commercial, vehicles: [{ ...commercial.vehicles[0], quote_details: { garaging_zip: '999' } }] })).toMatch(/valid garaging ZIP/);
     expect(validateAgentIntake({ ...commercial, commercial_quote_details: { contacts: [{ email: 'not-an-email' }] } })).toMatch(/valid secondary contact email/);
   });
-  it.each(['street', 'city', 'state', 'zip'])('requires %s for new manual intakes without requiring quote details', (key) => {
-    expect(validateAgentIntake({ ...personal, contact: { ...contact, [key]: '' } })).toMatch(/required/);
-    expect(validateAgentIntake({ ...commercial, contact: { ...commercial.contact, [key]: '' } })).toMatch(/required/);
+  it.each(['street', 'city', 'state', 'zip'])('allows missing %s for a fast lead, but requires it before saving an account', (key) => {
+    expect(validateAgentIntake({ ...personal, contact: { ...contact, [key]: '' } })).not.toBeTypeOf('string');
+    expect(validateAgentIntake({ ...commercial, contact: { ...commercial.contact, [key]: '' } })).not.toBeTypeOf('string');
+    expect(validateAgentIntake({ ...personal, contact: { ...contact, [key]: '' } }, true)).toMatch(/required/);
+    expect(validateAgentIntake({ ...commercial, contact: { ...commercial.contact, [key]: '' } }, true)).toMatch(/required/);
   });
   it('preserves optional quote details in answers, summaries and relevant assets', () => {
     const quote_details = { ...emptyPersonalQuoteDetails(), household_reviewed: 'Yes',

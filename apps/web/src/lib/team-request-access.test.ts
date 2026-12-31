@@ -55,6 +55,12 @@ describe('restricted team request authorization', () => {
     expect(permitsTeamRequest(editor, route, 'PATCH')).toBe(true);
     expect(permitsTeamRequest(editor, route, 'GET')).toBe(false);
   });
+  it('allows address autocomplete for lead or account editors', () => {
+    const route = '/api/leads/intake/address';
+    expect(permitsTeamRequest({ mode: 'restricted', grants: { 'leads.edit': 'agency' } }, route, 'POST')).toBe(true);
+    expect(permitsTeamRequest({ mode: 'restricted', grants: { 'accounts.edit': 'agency' } }, route, 'POST')).toBe(true);
+    expect(permitsTeamRequest({ mode: 'restricted', grants: { 'accounts.view': 'agency' } }, route, 'POST')).toBe(false);
+  });
   it('allows carrier launchers for active staff and reserves configuration for integration managers', () => {
     const agent = { mode: 'restricted' as const, grants: {} };
     const manager = { mode: 'restricted' as const, grants: { 'integrations.manage': 'agency' } };

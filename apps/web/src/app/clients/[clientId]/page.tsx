@@ -18,7 +18,6 @@ import ConversationSequences from '../../../components/crm/ConversationSequences
 import ConversationReplyControl from '../../../components/crm/ConversationReplyControl';
 import { useAgencyTimeZone } from '../../../hooks/useAgencyTimeZone';
 import { agencyDateTimeInput, agencyInputToIso } from '../../../lib/agency-time';
-import IntelligenceDossierPanel from '../../../components/crm/IntelligenceDossierPanel';
 import RecordWorkPanel from '../../../components/crm/RecordWorkPanel';
 import QuoteOptionsPanel from '../../../components/crm/QuoteOptionsPanel';
 import PlacementDocuments from '../../../components/crm/PlacementDocuments';
@@ -1283,7 +1282,6 @@ export default function ClientWorkspacePage(): JSX.Element {
                       );
                     })}
                   </details>
-                  <div className="lg:col-span-2"><IntelligenceDossierPanel key={clientId} target={{ type: 'client', id: clientId }} /></div>
                 </div>
               ) : null}
 

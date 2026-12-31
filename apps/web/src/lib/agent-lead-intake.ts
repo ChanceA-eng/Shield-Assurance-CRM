@@ -19,6 +19,18 @@ export const US_STATES = [
   'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY',
 ] as const;
 
+export const US_STATE_NAMES: Record<(typeof US_STATES)[number], string> = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado',
+  CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia',
+  HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky',
+  LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota',
+  MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire',
+  NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota',
+  OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island',
+  SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah',
+  VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+};
+
 export const LEAD_SOURCES: ReadonlyArray<Option & { warm: boolean }> = [
   { value: 'Phone Call', label: 'Inbound phone call', warm: true },
   { value: 'referral', label: 'Referral', warm: true },
@@ -445,13 +457,13 @@ function coverageList(value: unknown, allowed: readonly Option[]): string[] {
   return unique;
 }
 
-function contact(value: unknown): ContactInput {
+function contact(value: unknown, addressRequired = false): ContactInput {
   const record = obj(value, 'Contact');
   const email = str(record, 'email', 'Email', { max: 254 }).toLowerCase();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new IntakeError('Enter a valid email address.');
   const phone = str(record, 'phone', 'Phone', { required: true, max: 40 });
   if (phoneDigits(phone).length !== 10) throw new IntakeError('Enter a 10-digit phone number.');
-  const zip = str(record, 'zip', 'ZIP code', { required: true, max: 10 });
+  const zip = str(record, 'zip', 'ZIP code', { required: addressRequired, max: 10 });
   if (zip && !/^\d{5}(-\d{4})?$/.test(zip)) throw new IntakeError('Enter a valid ZIP code.');
   return {
     first_name: str(record, 'first_name', 'First name', { required: true, max: 100 }),
@@ -459,9 +471,9 @@ function contact(value: unknown): ContactInput {
     phone,
     email,
     preferred_contact: oneOf(str(record, 'preferred_contact', 'Preferred contact'), CONTACT_METHODS.map((option) => option.value), 'Preferred contact'),
-    street: str(record, 'street', 'Street address', { required: true, max: 200 }),
-    city: str(record, 'city', 'City', { required: true, max: 100 }),
-    state: oneOf(str(record, 'state', 'State', { required: true }).toUpperCase(), US_STATES, 'State'),
+    street: str(record, 'street', 'Street address', { required: addressRequired, max: 200 }),
+    city: str(record, 'city', 'City', { required: addressRequired, max: 100 }),
+    state: oneOf(str(record, 'state', 'State', { required: addressRequired }).toUpperCase(), US_STATES, 'State'),
     zip,
   };
 }
@@ -528,8 +540,8 @@ function validateDrivers(value: unknown): DriverInput[] {
   });
 }
 
-function validatePersonal(record: Record<string, unknown>, source: string): PersonalIntake {
-  const intakeContact = contact(record.contact);
+function validatePersonal(record: Record<string, unknown>, source: string, addressRequired: boolean): PersonalIntake {
+  const intakeContact = contact(record.contact, addressRequired);
   const additionalDetails = validateApplicantDetails(record.additional_details);
   const coverages = coverageList(record.coverages, PERSONAL_COVERAGES);
   const drivers = validateDrivers(record.drivers);
@@ -571,9 +583,9 @@ function validatePersonal(record: Record<string, unknown>, source: string): Pers
   };
 }
 
-function validateCommercial(record: Record<string, unknown>, source: string): CommercialIntake {
+function validateCommercial(record: Record<string, unknown>, source: string, addressRequired: boolean): CommercialIntake {
   const contactRecord = obj(record.contact, 'Contact');
-  const intakeContact = { ...contact(contactRecord), title: oneOf(str(contactRecord, 'title', 'Contact title'), CONTACT_TITLES, 'Contact title') };
+  const intakeContact = { ...contact(contactRecord, addressRequired), title: oneOf(str(contactRecord, 'title', 'Contact title'), CONTACT_TITLES, 'Contact title') };
   const business = obj(record.business, 'Business');
   const industryGroup = str(business, 'industry_group', 'Industry', { required: true, max: 60 });
   const group = INDUSTRY_GROUPS[industryGroup];
@@ -628,13 +640,13 @@ function validateCommercial(record: Record<string, unknown>, source: string): Co
   };
 }
 
-export function validateAgentIntake(value: unknown): AgentIntake | string {
+export function validateAgentIntake(value: unknown, addressRequired = false): AgentIntake | string {
   try {
     if (!isRecord(value)) throw new IntakeError('Lead details are required.');
     const source = str(value, 'source', 'Lead source', { required: true, max: 60 });
     oneOf(source, LEAD_SOURCES.map((option) => option.value), 'Lead source');
-    if (value.kind === 'personal') return validatePersonal(value, source);
-    if (value.kind === 'commercial') return validateCommercial(value, source);
+    if (value.kind === 'personal') return validatePersonal(value, source, addressRequired);
+    if (value.kind === 'commercial') return validateCommercial(value, source, addressRequired);
     throw new IntakeError('Choose personal or commercial lines.');
   } catch (error) {
     if (error instanceof IntakeError || error instanceof WorkspaceError && error.status === 400) return error.message;

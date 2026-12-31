@@ -12,6 +12,8 @@ import DriverIntakeFields from '../../components/crm/DriverIntakeFields';
 import PolicyDocumentIntake, { type ReviewedIntakeFields } from '../../components/crm/PolicyDocumentIntake';
 import IntakeAddressField from '../../components/crm/IntakeAddressField';
 import ResearchSearchSelect from '../../components/crm/ResearchSearchSelect';
+import ComboboxAutocomplete from '../../components/ui/ComboboxAutocomplete';
+import { useCarrierPortals } from '../../lib/carrier-portal-client';
 import PersonalQuoteFields, { QuoteDetailFields } from '../../components/crm/PersonalQuoteFields';
 import FileDropZone from '../../components/ui/FileDropZone';
 import LeadIntakeDocumentReview from '../../components/crm/LeadIntakeDocumentReview';
@@ -26,7 +28,7 @@ import { useUnsavedChanges } from '../../context/WorkspaceNavigationContext';
 import {
   CARRIERS, COMMERCIAL_COVERAGES, COMMERCIAL_VEHICLE_TYPES, CONSTRUCTION_TYPES, CONTACT_METHODS, CONTACT_TITLES,
   ENTITY_TYPES, INDUSTRY_GROUPS, LEAD_SOURCES, OWNERSHIP, PERSONAL_COVERAGES, PRIOR_LIMITS, PROPERTY_USES, ROOF_TYPES,
-  UMBRELLA_LIMITS, US_STATES, VEHICLE_USES, formatIntakePhone, phoneDigits,
+  UMBRELLA_LIMITS, US_STATES, US_STATE_NAMES, VEHICLE_USES, formatIntakePhone, phoneDigits,
   type AgentIntake, type CurrentInsuranceInput, type DriverInput, type ExistingRecord, type IntakeKind, type PropertyInput, type VehicleInput,
 } from '../../lib/agent-lead-intake';
 
@@ -44,7 +46,6 @@ const EMPTY_BUSINESS = {
 const EMPTY_VEHICLE: VehicleInput = { year: '', make: '', model: '', vin: '', use: '', ownership: '', vehicle_type: '' };
 const PROPERTY_COVERAGES = new Set(['home', 'condo', 'landlord', 'renters']);
 const ignoreScript = (): void => undefined;
-
 const input = 'mt-1 w-full rounded border border-cui-border px-2.5 py-1.5 text-sm text-cui-text focus:border-cui-primary focus:outline-none';
 const labelCls = 'block text-xs font-semibold text-cui-muted';
 
@@ -145,6 +146,7 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
   const [error, setError] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [destination, setDestination] = useState<'lead' | 'account'>('lead');
+  const carrierPortals = useCarrierPortals();
   const formScroll = useRef<HTMLDivElement>(null);
 
   const fullName = `${contact.first_name} ${contact.last_name}`.trim();
@@ -152,6 +154,12 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
     ? [contact.street, [contact.city, [contact.state, contact.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ') : '';
   const group = business.industry_group ? INDUSTRY_GROUPS[business.industry_group] : undefined;
   const renewalDays = daysUntil(current.expiration);
+  const stateOptions = US_STATES.map((code) => ({ value: code, label: `${US_STATE_NAMES[code]} (${code})` }));
+  const appointedCarriers = carrierPortals?.platforms
+    .filter((platform) => platform.active && (platform.category === 'carrier' || platform.category === 'mga'))
+    .flatMap((platform) => [platform.name, ...platform.aliases]) ?? [];
+  const carrierOptions = [...new Set([...appointedCarriers, ...CARRIERS, ...(current.carrier ? [current.carrier] : [])])]
+    .map((name) => ({ value: name, label: name }));
 
   const applyReviewedDocument = (fields: ReviewedIntakeFields): void => {
     if (fields.full_name) {
@@ -448,14 +456,14 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                 {contact.phone && phoneDigits(contact.phone).length !== 10 ? <span className="mt-1 block text-cui-danger">Enter a 10-digit phone number.</span> : null}
               </label>
               <TextField label="Email" type="email" value={contact.email} onChange={(value) => setContactField('email', value)} />
-              <SelectField label="Preferred contact" value={contact.preferred_contact} onChange={(value) => setContactField('preferred_contact', value)} options={CONTACT_METHODS} />
-              <SelectField label="Lead source" value={source} onChange={setSource} options={LEAD_SOURCES} required />
+              <ComboboxAutocomplete label="Preferred contact" value={contact.preferred_contact} onChange={(value) => setContactField('preferred_contact', value)} options={CONTACT_METHODS} />
+              <ComboboxAutocomplete label="Lead source" value={source} onChange={setSource} options={LEAD_SOURCES} required />
                 <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
                   <IntakeAddressField label={kind === 'commercial' ? 'Business street address' : 'Home street address'} value={contact.street}
                     onChange={(value) => setContactField('street', value)} onSelect={(address) => setContact((prev) => ({ ...prev, ...address }))} />
                   <TextField label="City" value={contact.city} onChange={(value) => setContactField('city', value)} />
                   <div className="grid grid-cols-2 gap-3">
-                    <SelectField label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={US_STATES} />
+                    <ComboboxAutocomplete label="State" value={contact.state} onChange={(value) => setContactField('state', value)} options={stateOptions} />
                     <TextField label="ZIP" value={contact.zip} onChange={(value) => setContactField('zip', value.replace(/[^\d-]/g, '').slice(0, 10))} />
                   </div>
                 </div>
@@ -499,8 +507,9 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
               </div> : null}
               <p className="text-xs font-semibold text-cui-text sm:col-span-2">Coverage</p>
               <CoveragePicker options={kind === 'personal' ? PERSONAL_COVERAGES : COMMERCIAL_COVERAGES} selected={coverages} onToggle={toggleCoverage} />
-              <SelectField label="Current carrier" value={current.carrier} onChange={(value) => setCurrent((prev) => ({ ...prev, carrier: value }))}
-                options={current.carrier && !(CARRIERS as readonly string[]).includes(current.carrier) ? [...CARRIERS, current.carrier] : CARRIERS} />
+              <ComboboxAutocomplete label="Current carrier" value={current.carrier}
+                onChange={(value) => setCurrent((prev) => ({ ...prev, carrier: value }))}
+                options={carrierOptions} allowCustom placeholder="Search appointed carriers" />
               <label className={labelCls}>
                 Current policy expires (X-date)
                 <input type="date" className={input} value={current.expiration} onChange={(event) => setCurrent((prev) => ({ ...prev, expiration: event.target.value }))} />

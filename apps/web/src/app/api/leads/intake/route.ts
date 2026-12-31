@@ -72,7 +72,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const body = await workspaceBody(request);
     if (body.destination !== undefined && body.destination !== 'lead' && body.destination !== 'account') throw new WorkspaceError('Choose Lead or Account as the save destination.', 400);
     destination = body.destination === 'account' ? 'account' : 'lead';
-    const intake = validateAgentIntake(body.intake);
+    const intake = validateAgentIntake(body.intake, destination === 'account');
     if (typeof intake === 'string') throw new WorkspaceError(intake, 400);
     if (body.allow_duplicate !== undefined && typeof body.allow_duplicate !== 'boolean') throw new WorkspaceError('allow_duplicate must be true or false.', 400);
     if (body.follow_up_days !== undefined && body.follow_up_days !== null
