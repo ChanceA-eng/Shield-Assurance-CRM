@@ -23,7 +23,7 @@ import RecordWorkPanel from '../../../components/crm/RecordWorkPanel';
 import QuoteOptionsPanel from '../../../components/crm/QuoteOptionsPanel';
 import PlacementDocuments from '../../../components/crm/PlacementDocuments';
 import PolicyServiceRequests from '../../../components/crm/PolicyServiceRequests';
-import { accountLifecycle, isInForcePolicy } from '../../../lib/account-lifecycle';
+import { accountLifecycle } from '../../../lib/account-lifecycle';
 import { workspaceFetch, workspacePages, workspacePage } from '../../../lib/workspace-fetch';
 import type { WorkspaceNote, WorkspaceTask } from '@crm/shared';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
@@ -1240,7 +1240,7 @@ export default function ClientWorkspacePage(): JSX.Element {
               {profileTab === 'policies' ? (
                 <div className="space-y-3">
                   <p className="text-xs text-cui-muted">Policy details stay in sync with the Policies page.</p>
-                  {policies.some(isInForcePolicy) ? <details className="rounded-lg border border-cui-primary/30 bg-cui-primary/5 p-3">
+                  {policies.some((policy) => ['active', 'issued', 'bound', 'in_force', 'inforce'].includes((policy.status ?? '').toLowerCase())) ? <details className="rounded-lg border border-cui-primary/30 bg-cui-primary/5 p-3">
                     <summary className="cursor-pointer text-sm font-semibold text-cui-primary-strong">Welcome packet</summary>
                     <div className="mt-3"><ClientMaterialsLibrary compact /></div>
                   </details> : null}
