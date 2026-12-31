@@ -13,6 +13,7 @@ import type { TaskTimeliness } from '../lib/task-timeliness';
 import DailyRadar from '../components/dashboard/DailyRadar';
 import CarrierQuickLaunch from '../components/dashboard/CarrierQuickLaunch';
 import CarrierPortalLink from '../components/crm/CarrierPortalLink';
+import AgencyTools from '../components/dashboard/AgencyTools';
 
 type InitialSection = 'overview' | 'task-chart' | 'renewals' | 'members' | 'radar-tasks' | 'messages' | 'appointments' | 'charts';
 const initialSections: InitialSection[] = ['overview', 'task-chart', 'renewals', 'members', 'radar-tasks', 'messages', 'appointments', 'charts'];
@@ -162,6 +163,7 @@ export default function DashboardPage(): JSX.Element {
         </div>
       </CardBody>
     </Card>}
+    <AgencyTools />
     <CarrierQuickLaunch />
   </div></SectionLayout>;
 }
