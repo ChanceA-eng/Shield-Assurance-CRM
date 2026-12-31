@@ -1,6 +1,12 @@
 export async function workspaceFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: 'no-store', ...init });
-  const payload: T & { message?: string } = await response.json();
+  const text = await response.text();
+  let payload: T & { message?: string };
+  try { payload = JSON.parse(text) as T & { message?: string }; }
+  catch {
+    if (!response.ok) throw new Error(`Request failed (${response.status}). Refresh the page and try again.`);
+    throw new Error('The server returned an invalid response. Refresh the page and try again.');
+  }
   if (!response.ok) throw new Error(payload.message || `Request failed (${response.status}).`);
   return payload;
 }
@@ -8,7 +14,8 @@ export async function workspaceFetch<T>(url: string, init?: RequestInit): Promis
 export async function workspacePages<T>(url: string, size: number, parameter: 'page' | 'offset'): Promise<T[]> {
   const rows: T[] = [];
   for (let page = 0; ; page++) {
-    const batch = await workspaceFetch<T[]>(`${url}&${parameter}=${parameter === 'offset' ? page * size : page}`);
+    const separator = url.includes('?') ? '&' : '?';
+    const batch = await workspaceFetch<T[]>(`${url}${separator}${parameter}=${parameter === 'offset' ? page * size : page}`);
     if (!Array.isArray(batch)) throw new Error('The server returned an invalid record list.');
     rows.push(...batch);
     if (batch.length < size) return rows;

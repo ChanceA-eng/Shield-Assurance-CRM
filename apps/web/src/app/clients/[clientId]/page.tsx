@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEmailDocument } from '../../../hooks/useEmailDocument';
 import { useParams, useSearchParams } from 'next/navigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import SectionLayout from '../../../components/crm/SectionLayout';
 import { useNotifications } from '../../../context/NotificationContext';
 import RecordAssetsPanel from '../../../components/crm/RecordAssetsPanel';
@@ -29,6 +30,7 @@ import { workspaceFetch, workspacePages, workspacePage } from '../../../lib/work
 import type { WorkspaceNote, WorkspaceTask } from '@crm/shared';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import FileDropZone from '../../../components/ui/FileDropZone';
+import IntakeAddressField from '../../../components/crm/IntakeAddressField';
 import { formatArizonaDateTime } from '../../../lib/arizona-time';
 import { uploadAccountDocument, downloadAccountDocument } from '../../../lib/account-document-client';
 import { INTAKE_FIELDS, type ReviewedIntakeFields, type IntakeField } from '../../../lib/policy-document-intake';
@@ -395,6 +397,9 @@ export default function ClientWorkspacePage(): JSX.Element {
   const clientId = params.clientId;
 
   const [client, setClient] = useState<Client | null>(null);
+  const [editingAccount, setEditingAccount] = useState<Pick<Client, 'full_name' | 'phone' | 'email' | 'address' | 'source' | 'account_type'> | null>(null);
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [accountEditError, setAccountEditError] = useState('');
   const [doNotContact, setDoNotContact] = useState(true);
   const [policies, setPolicies] = useState<PolicyItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
@@ -1060,6 +1065,12 @@ export default function ClientWorkspacePage(): JSX.Element {
         </div>
         <div className="flex flex-wrap gap-2 text-xs text-cui-muted">
           {client && <span className="inline-flex items-center rounded-lg bg-cui-primary/10 px-3 py-1 font-semibold text-cui-primary-strong">{lifecycleStage}</span>}
+          <button type="button" disabled={loading || !client} onClick={() => {
+            if (!client) return;
+            setEditingAccount({ full_name: client.full_name, phone: client.phone, email: client.email, address: client.address,
+              source: client.source, account_type: client.account_type });
+            setAccountEditError('');
+          }} className="crm-button min-h-8 px-2 py-1.5 text-xs">Edit info</button>
           <button type="button" disabled={loading || !client} onClick={() => navigate(`/policies?account_id=${clientId}`)}
             className="crm-button min-h-8 px-2 py-1.5 text-xs">Record policy</button>
           <button type="button" disabled={loading || !client} onClick={() => setShowIntake(true)}
@@ -1321,7 +1332,7 @@ export default function ClientWorkspacePage(): JSX.Element {
 
               {profileTab === 'files' ? (
                 <div className="space-y-4">
-                  <UnderwritingPacketExport accountId={clientId} />
+                  <UnderwritingPacketExport target={{ type: 'client', id: clientId }} />
                   {(searchParams.get('placement_type') === 'policy' || searchParams.get('placement_type') === 'quote')
                     && searchParams.get('placement_id') ? <PlacementDocuments accountId={clientId}
                       type={searchParams.get('placement_type') === 'policy' ? 'policy' : 'quote'}
@@ -1898,6 +1909,65 @@ export default function ClientWorkspacePage(): JSX.Element {
       ) : null}
       {showIntake ? <IntakeRequestDialog target={{ type: 'client', id: clientId }}
         onClose={() => setShowIntake(false)} onReviewed={() => void loadData()} /> : null}
+      {editingAccount ? <Dialog.Root open onOpenChange={(open) => { if (!open && !savingAccount) setEditingAccount(null); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/40" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-[101] max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-cui-border bg-white p-4 shadow-xl">
+            <Dialog.Title className="text-lg font-semibold text-cui-text">Edit account information</Dialog.Title>
+            <Dialog.Description className="mt-1 text-xs text-cui-muted">Complete the fields used by underwriting packets and communications.</Dialog.Description>
+            <form className="mt-4 space-y-3" onSubmit={async (event) => {
+              event.preventDefault(); if (savingAccount) return;
+              setSavingAccount(true); setAccountEditError('');
+              try {
+                const updated = await workspaceFetch<Client>('/api/clients', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: clientId, ...editingAccount }) });
+                setClient((previous) => previous ? { ...previous, ...updated } : updated);
+                setEditingAccount(null);
+                await loadData();
+              } catch (failure) {
+                setAccountEditError(failure instanceof Error ? failure.message : 'Account information could not be saved.');
+              } finally { setSavingAccount(false); }
+            }}>
+              <label className="block text-xs font-semibold text-cui-muted">Account name
+                <input required className="crm-input mt-1" value={editingAccount.full_name}
+                  onChange={(event) => setEditingAccount((value) => value ? { ...value, full_name: event.target.value } : value)} />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-semibold text-cui-muted">Phone
+                  <input className="crm-input mt-1" value={editingAccount.phone ?? ''}
+                    onChange={(event) => setEditingAccount((value) => value ? { ...value, phone: event.target.value } : value)} />
+                </label>
+                <label className="block text-xs font-semibold text-cui-muted">Email
+                  <input type="email" className="crm-input mt-1" value={editingAccount.email ?? ''}
+                    onChange={(event) => setEditingAccount((value) => value ? { ...value, email: event.target.value } : value)} />
+                </label>
+              </div>
+              <IntakeAddressField label="Full address" value={editingAccount.address ?? ''}
+                onChange={(address) => setEditingAccount((value) => value ? { ...value, address } : value)}
+                onSelect={({ street, city, state, zip }) => setEditingAccount((value) => value ? {
+                  ...value, address: [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+                } : value)} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-semibold text-cui-muted">Account type
+                  <select className="crm-input mt-1" value={editingAccount.account_type ?? 'unknown'}
+                    onChange={(event) => setEditingAccount((value) => value ? { ...value, account_type: event.target.value } : value)}>
+                    <option value="unknown">Choose type</option><option value="personal">Personal lines</option><option value="commercial">Commercial lines</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-semibold text-cui-muted">Source
+                  <input className="crm-input mt-1" value={editingAccount.source ?? ''}
+                    onChange={(event) => setEditingAccount((value) => value ? { ...value, source: event.target.value } : value)} />
+                </label>
+              </div>
+              {accountEditError ? <p role="alert" className="text-sm text-cui-danger">{accountEditError}</p> : null}
+              <div className="flex justify-end gap-2">
+                <Dialog.Close asChild><button type="button" disabled={savingAccount} className="crm-button">Cancel</button></Dialog.Close>
+                <button type="submit" disabled={savingAccount} className="crm-button-primary">{savingAccount ? 'Saving...' : 'Save account info'}</button>
+              </div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root> : null}
     </SectionLayout>
   );
 }

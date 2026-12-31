@@ -114,6 +114,7 @@ routes(['/leads/[id]/collaboration'], { GET: handler('records'), POST: handler('
 routes(['/leads/intake'], { GET: permission('leads.view'), POST: permission('leads.edit') });
 routes(['/leads/intake/address'], { POST: { kind: 'permission', permissions: ['leads.edit', 'accounts.edit'], recordScoped: false } });
 routes(['/leads/[id]/documents'], { GET: permission('documents.view'), POST: permission('documents.edit'), DELETE: permission('documents.delete') });
+routes(['/leads/[id]/underwriting-packet'], { GET: permission('leads.view'), POST: permission('leads.view') });
 routes(['/leads/upload'], { POST: permission('leads.import', false) });
 routes(['/leads/[id]/conversation'], { GET: permission('messages.view') });
 routes(['/leads/[id]/draft-outreach'], { POST: permission('messages.send') });

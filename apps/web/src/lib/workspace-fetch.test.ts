@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { workspacePage } from './workspace-fetch';
+import { workspaceFetch, workspacePage, workspacePages } from './workspace-fetch';
 
 describe('progressive conversation pages', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
@@ -25,5 +25,15 @@ describe('progressive conversation pages', () => {
   it.each(['-1', 'offset', '1.5'])('rejects invalid next-page offsets (%s)', async (offset) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('[]', { headers: { 'X-Next-Offset': offset } })));
     await expect(workspacePage('/api/communication-log')).rejects.toThrow('invalid message paging');
+  });
+  it('adds the correct first query separator when paging an endpoint', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('[]'));
+    vi.stubGlobal('fetch', fetch);
+    await workspacePages('/api/leads/record/documents', 100, 'page');
+    expect(fetch).toHaveBeenCalledWith('/api/leads/record/documents?page=0', { cache: 'no-store' });
+  });
+  it('turns HTML error responses into an actionable message instead of a JSON parse exception', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<!DOCTYPE html>', { status: 404 })));
+    await expect(workspaceFetch('/api/missing')).rejects.toThrow('Request failed (404). Refresh the page and try again.');
   });
 });

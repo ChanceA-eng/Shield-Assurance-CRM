@@ -12,7 +12,7 @@ interface PacketReadiness {
   last_export: { generated_by_name: string; file_count: number; created_at: string } | null;
 }
 
-export default function UnderwritingPacketExport({ accountId }: { accountId: string }): JSX.Element {
+export default function UnderwritingPacketExport({ target }: { target: { type: 'client' | 'lead'; id: string } }): JSX.Element {
   const [readiness, setReadiness] = useState<PacketReadiness | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -20,18 +20,24 @@ export default function UnderwritingPacketExport({ accountId }: { accountId: str
   const load = useCallback(async () => {
     setError('');
     try {
-      const response = await fetch(`/api/clients/${accountId}/underwriting-packet`, { cache: 'no-store' });
+      const endpoint = target.type === 'client'
+        ? `/api/clients/${target.id}/underwriting-packet`
+        : `/api/leads/${target.id}/underwriting-packet`;
+      const response = await fetch(endpoint, { cache: 'no-store' });
       const body = (await response.json()) as PacketReadiness & { message?: string };
       if (!response.ok) throw new Error(body.message || 'Packet readiness could not be loaded.');
       setReadiness(body);
       setSelected(new Set(body.documents.map((document) => document.id)));
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Packet readiness could not be loaded.'); }
-  }, [accountId]);
+  }, [target.id, target.type]);
   useEffect(() => { void load(); }, [load]);
   const download = async (): Promise<void> => {
     setBusy(true); setError('');
     try {
-      const response = await fetch(`/api/clients/${accountId}/underwriting-packet`, {
+      const endpoint = target.type === 'client'
+        ? `/api/clients/${target.id}/underwriting-packet`
+        : `/api/leads/${target.id}/underwriting-packet`;
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ file_ids: [...selected] }),
