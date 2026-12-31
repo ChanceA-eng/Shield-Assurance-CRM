@@ -33,7 +33,7 @@ const categoryLabels: Record<string, string> = {
   general: 'General',
 };
 
-async function openMaterial(material: ClientMaterial, download: boolean): Promise<void> {
+export async function openMaterial(material: ClientMaterial, download: boolean): Promise<void> {
   const url = material.builtin
     ? material.url
     : `${material.url}${download ? '' : '?disposition=inline'}`;

@@ -426,7 +426,6 @@ function PoliciesContent(): JSX.Element {
 			{!recordMode ? <StaffPolicyInbox /> : null}
 			{recordMode ? <button type="button" onClick={back} className="mb-3 text-sm font-semibold text-cui-primary hover:underline">Back</button> : <>
 			<div className="mb-3 flex gap-4 text-sm font-semibold text-cui-primary">
-				<a className="underline" href="/client-materials">Client materials</a>
 				<Link className="underline" href="/policies/rewrites">Rewrite workspace</Link>
 				<Link className="underline" href="/policies/transactions">Policy record history</Link>
 			</div>

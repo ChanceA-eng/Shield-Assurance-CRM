@@ -35,10 +35,11 @@ export interface ClientMaterial {
 async function canManage(
   db: NonNullable<ReturnType<typeof getSupabaseServerClient>>,
   actor: string,
-  canEdit: boolean,
+  access: Parameters<typeof hasTeamPermission>[0],
 ): Promise<boolean> {
   const member = await accountMembership(db, actor);
-  return Boolean(member?.active && (member.role === 'owner' || member.role === 'admin' || canEdit));
+  return Boolean(member?.active && (member.role === 'owner' || member.role === 'admin'
+    || hasTeamPermission(access, 'agency.manage') || hasTeamPermission(access, 'integrations.manage')));
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const db = getSupabaseServerClient();
   if (!db) return reply({ message: 'Client materials are unavailable.' }, 503);
   try {
-    const manager = await canManage(db, session.user.id, hasTeamPermission(session.teamAccess, 'documents.edit'));
+    const manager = await canManage(db, session.user.id, session.teamAccess);
     const result = await db.from('client_materials')
       .select('id,title,category,description,file_name,content_type,file_size,created_at')
       .eq('active', true).order('category').order('created_at', { ascending: false });
@@ -79,8 +80,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const db = getSupabaseServerClient();
   if (!db) return reply({ message: 'Client material upload is unavailable.' }, 503);
   try {
-    if (!await canManage(db, session.user.id, hasTeamPermission(session.teamAccess, 'documents.edit'))) {
-      throw new WorkspaceError('Document management is required.', 403);
+    if (!await canManage(db, session.user.id, session.teamAccess)) {
+      throw new WorkspaceError('Agency tool management is required.', 403);
     }
     const origin = request.headers.get('origin');
     if (!origin || request.headers.get('sec-fetch-site') === 'cross-site' || new URL(origin).origin !== request.nextUrl.origin) {

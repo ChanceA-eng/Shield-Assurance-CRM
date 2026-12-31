@@ -35,7 +35,8 @@ async function loadMaterial(request: NextRequest, materialId: string): Promise<{
   }
   const member = await accountMembership(db, session.user.id);
   const canDelete = Boolean(member?.active && (member.role === 'owner' || member.role === 'admin'
-    || hasTeamPermission(session.teamAccess, 'documents.delete')));
+    || hasTeamPermission(session.teamAccess, 'agency.manage')
+    || hasTeamPermission(session.teamAccess, 'integrations.manage')));
   return { db, material: result.data as unknown as MaterialRow, userId: session.user.id, canDelete };
 }
 
@@ -61,7 +62,7 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   try {
     const { materialId } = await context.params;
     const { db, material, userId, canDelete } = await loadMaterial(request, materialId);
-    if (!canDelete) throw new WorkspaceError('Document deletion is required.', 403);
+    if (!canDelete) throw new WorkspaceError('Agency tool management is required.', 403);
     const origin = request.headers.get('origin');
     if (!origin || request.headers.get('sec-fetch-site') === 'cross-site' || new URL(origin).origin !== request.nextUrl.origin) {
       throw new WorkspaceError('Remove files from the CRM.', 403);
