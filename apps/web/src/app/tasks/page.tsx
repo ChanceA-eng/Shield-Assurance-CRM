@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, CheckCircle2, Circle, Clock, Filter, Flag, Plus, User, X } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Circle, Clock, Filter, Flag, MoreHorizontal, Plus, X } from 'lucide-react';
 import SectionLayout from '../../components/crm/SectionLayout';
 import LeadWorkspace, { type WorkspaceLead } from '../leads/LeadWorkspace';
 import { addAgencyDays, agencyDateTimeInput, DEFAULT_AGENCY_TIME_ZONE, formatAgencyDateTime, type AgencyTimeZone } from '../../lib/agency-time';
@@ -280,7 +280,7 @@ export default function TasksPage(): JSX.Element {
           setRadarFilter(null); setLoading(true);
         }}>Clear dashboard filter</button>
       </div>}
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-cui-border bg-cui-panel p-2 shadow-card">
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-cui-border pb-3">
         <button ref={newTaskRef} type="button" onClick={() => setCreating(true)} disabled={!agency.timeZone} className="crm-button-primary">
           <Plus className="h-4 w-4" />New task
         </button>
@@ -367,7 +367,7 @@ export default function TasksPage(): JSX.Element {
             <h2 className={`mb-2 text-sm font-bold uppercase tracking-wide ${bucket.tone}`}>
               {bucket.label} <span className="font-normal opacity-70">({bucket.tasks.length})</span>
             </h2>
-            <div className="divide-y divide-cui-light rounded-lg border border-cui-border/60 bg-white shadow-card">
+            <div className="divide-y divide-cui-light overflow-visible border-y border-cui-border/60 bg-white">
               {bucket.tasks.map((task) => {
                 const isHigh = (task.priority ?? '').toLowerCase() === 'high';
                 return (
@@ -390,7 +390,7 @@ export default function TasksPage(): JSX.Element {
                         {task.kind === 'reminder' ? <span className="rounded-lg bg-cui-primary/10 px-1.5 text-[10px] font-semibold text-cui-primary">Reminder</span> : null}
                         {task.action_category ? <span className="rounded-lg bg-cui-light px-1.5 text-[10px] font-semibold text-cui-muted">{task.action_category === 'policy_checkin' ? 'Check-in' : task.action_category === 'reply' ? 'Message' : task.action_category === 'service' ? 'Service request' : task.action_category === 'approval' ? 'Approval' : 'Delivery issue'}</span> : null}
                         {task.related_href || taskRecordHref(task) ? <button type="button" onClick={() => void openRecord(task)}
-                          className="crm-button max-w-full truncate">{task.subject}</button>
+                          className="max-w-full truncate text-left text-sm font-semibold text-cui-primary-strong hover:text-cui-primary">{task.subject}</button>
                           : <p className="truncate text-sm font-semibold text-cui-text">{task.subject}</p>}
                       </div>
                       {stripAutomationMarkers(task.description) ? <p className="truncate text-xs text-cui-muted">{stripAutomationMarkers(task.description)}</p> : null}
@@ -398,25 +398,21 @@ export default function TasksPage(): JSX.Element {
                       <p className="text-xs text-cui-muted md:hidden">{dueLabel(task.due_date, timeZone) || 'No due date'}</p>
                     </div>
 
-                    {task.related_name || task.action_href ? (
-                      <button
-                        type="button"
-                        onClick={() => void openRecord(task)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-cui-primary/30 bg-cui-primary/5 px-2.5 py-1 text-xs font-semibold text-cui-primary transition hover:bg-cui-primary/15"
-                        title={`Open ${task.related_name || 'request'}`}
-                      >
-                        <User className="h-3 w-3" />
-                        <span className="max-w-36 truncate">Open {task.related_name || 'request'}</span>
-                      </button>
-                    ) : null}
-
                     <span className="hidden shrink-0 items-center gap-1 text-xs text-cui-muted md:inline-flex">
                       <Clock className="h-3.5 w-3.5" />
                       {dueLabel(task.due_date, timeZone) || 'No due date'}
                     </span>
-
-                    <button type="button" aria-label={`Reassign ${task.subject}`} disabled={bulkBusy || busyId !== null} onClick={() => setAssignment({ id: task.id, name: task.assignee || '', subject: task.subject })} className="text-xs font-semibold text-cui-primary">Reassign</button>
-                    <TaskSnooze subject={task.subject} timeZone={agency.timeZone ?? undefined} disabled={bulkBusy || busyId === task.id} onSave={(iso) => updateTask(task.id, { due_date: iso })} />
+                    <details className="relative ml-auto shrink-0">
+                      <summary className="cursor-pointer list-none rounded p-1.5 text-cui-muted hover:bg-cui-light hover:text-cui-text"
+                        aria-label={`More actions for ${task.subject}`}><MoreHorizontal className="h-4 w-4" /></summary>
+                      <div className="absolute right-0 z-20 mt-1 w-56 space-y-2 rounded-lg border border-cui-border bg-white p-2 shadow-lg">
+                        <button type="button" aria-label={`Reassign ${task.subject}`} disabled={bulkBusy || busyId !== null}
+                          onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setAssignment({ id: task.id, name: task.assignee || '', subject: task.subject }); }}
+                          className="crm-button w-full justify-start">Reassign</button>
+                        <TaskSnooze subject={task.subject} timeZone={agency.timeZone ?? undefined}
+                          disabled={bulkBusy || busyId === task.id} onSave={(iso) => updateTask(task.id, { due_date: iso })} />
+                      </div>
+                    </details>
                   </div>
                 );
               })}
@@ -427,28 +423,17 @@ export default function TasksPage(): JSX.Element {
 
         {view === 'completed' && completed.length > 0 ? (
           <section>
-            <div className="divide-y divide-cui-light rounded-lg border border-cui-border/60 bg-white shadow-card">
+            <div className="divide-y divide-cui-light overflow-visible border-y border-cui-border/60 bg-white">
               {completed.map((task) => (
                 <div key={task.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-cui-success" />
                   <div className="min-w-0 flex-[1_1_12rem]">
                     {task.related_href || taskRecordHref(task) ? <button type="button" onClick={() => void openRecord(task)}
-                      className="crm-button max-w-full truncate line-through">{task.subject}</button>
+                      className="max-w-full truncate text-left text-sm text-cui-primary-strong line-through hover:text-cui-primary">{task.subject}</button>
                       : <p className="truncate text-sm text-cui-muted line-through">{task.subject}</p>}
                     {stripAutomationMarkers(task.description) ? <p className="truncate text-xs text-cui-muted/70">{stripAutomationMarkers(task.description)}</p> : null}
                     <p className="text-xs text-cui-muted md:hidden">{dueLabel(task.due_date, timeZone) || 'No due date'}</p>
                   </div>
-                  {task.related_name || task.action_href ? (
-                    <button
-                      type="button"
-                      onClick={() => void openRecord(task)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-cui-primary/30 bg-cui-primary/5 px-2.5 py-1 text-xs font-semibold text-cui-primary transition hover:bg-cui-primary/15"
-                      title={`Open ${task.related_name || 'request'}`}
-                    >
-                      <User className="h-3 w-3" />
-                      <span className="max-w-36 truncate">Open {task.related_name || 'request'}</span>
-                    </button>
-                  ) : null}
                   <span className="hidden shrink-0 items-center gap-1 text-xs text-cui-muted md:inline-flex">
                     <Clock className="h-3.5 w-3.5" />
                     {dueLabel(task.due_date, timeZone) || 'No due date'}

@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { MoreHorizontal } from 'lucide-react';
 import SectionLayout from '../../components/crm/SectionLayout';
 import NewLeadModal from './NewLeadModal';
 import PipelineBoard from './PipelineBoard';
@@ -697,15 +698,7 @@ function LeadsPageInner(): JSX.Element {
   return (
     <SectionLayout title="Leads">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/leads/import"
-            className="crm-button"
-          >
-            Import Center
-          </Link>
-          <button type="button" className="crm-button" onClick={() => setShowIntake(true)}>Intake requests</button>
-
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowNewLead(true)}
@@ -713,11 +706,20 @@ function LeadsPageInner(): JSX.Element {
           >
             + New Lead
           </button>
+          <details className="relative">
+            <summary className="crm-button cursor-pointer list-none" aria-label="More lead actions"><MoreHorizontal className="h-4 w-4" /></summary>
+            <div className="absolute left-0 z-20 mt-1 w-44 space-y-1 rounded-lg border border-cui-border bg-white p-1 shadow-lg">
+              <Link href="/leads/import" className="crm-button w-full justify-start border-0">Import Center</Link>
+              <button type="button" className="crm-button w-full justify-start border-0" onClick={(event) => {
+                event.currentTarget.closest('details')?.removeAttribute('open'); setShowIntake(true);
+              }}>Intake requests</button>
+            </div>
+          </details>
         </div>
       </div>
 
       <div className="mb-4 flex min-w-0 items-center gap-2 text-xs">
-      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-1 [&>button]:shrink-0">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 pb-1 [&>button]:shrink-0">
         <button
           type="button"
           onClick={() => setPipelineFilter('all')}
@@ -748,14 +750,17 @@ function LeadsPageInner(): JSX.Element {
 
         <span className="mx-1 h-5 w-px bg-cui-border" />
 
-        {(
+        <details className="relative">
+          <summary className="cursor-pointer list-none rounded border border-cui-border bg-white px-3 py-1.5 font-semibold text-cui-text">Other statuses</summary>
+          <div className="absolute left-0 z-20 mt-1 w-40 space-y-1 rounded-lg border border-cui-border bg-white p-1 shadow-lg">
+          {(
           [
             ['won', 'Won', stats.won, 'text-green-700 border-cui-success/50', 'bg-cui-success text-white border-cui-success'],
             ['lost', 'Lost', stats.lost, 'text-cui-danger border-cui-danger/50', 'bg-cui-danger text-white border-cui-danger'],
             ['inactive', 'Inactive', stats.inactive, 'text-cui-muted border-cui-border', 'bg-cui-muted text-white border-cui-muted'],
           ] as Array<['won' | 'lost' | 'inactive', string, number, string, string]>
         ).map(([key, label, count, idle, selected]) => (
-          <button
+            <button
             key={key}
             type="button"
             onClick={() => {
@@ -766,13 +771,13 @@ function LeadsPageInner(): JSX.Element {
                 setViewMode('list');
               }
             }}
-            className={`rounded border bg-white px-3 py-1.5 font-semibold ${outcomeFilter === key ? selected : idle}`}
+            className={`crm-button w-full justify-start border-0 ${outcomeFilter === key ? selected : idle}`}
             title={`View ${label.toLowerCase()} leads`}
           >
             {label}{statsLoaded ? ` (${count})` : ''}
           </button>
         ))}
-        <button
+          <button
           type="button"
           onClick={() => {
             if (outcomeFilter === 'archived') {
@@ -782,12 +787,14 @@ function LeadsPageInner(): JSX.Element {
               setViewMode('list');
             }
           }}
-          className={`rounded border px-3 py-1.5 font-semibold ${outcomeFilter === 'archived' ? 'border-[#2f353a] bg-[#2f353a] text-white' : 'border-cui-border bg-white text-[#2f353a]'}`}
+          className={`crm-button w-full justify-start border-0 ${outcomeFilter === 'archived' ? 'bg-[#2f353a] text-white' : 'text-[#2f353a]'}`}
           title="View archived leads"
           aria-label="Archived leads"
         >
           Archived
         </button>
+          </div>
+        </details>
 
         <OwnerScopeToggle className="ml-2" value={ownerScope} onChange={setOwnerScope} />
 
@@ -912,7 +919,13 @@ function LeadsPageInner(): JSX.Element {
                     <span className="shrink-0 text-xs text-cui-muted">
                       {task.due_date ? formatAgencyDateTime(task.due_date, timeZone) : '--'}
                     </span>
-                    <TaskSnooze subject={task.subject} timeZone={agency.timeZone ?? undefined} onSave={(iso) => snoozeQueueTask(task, iso)} />
+                    <details className="relative shrink-0">
+                      <summary className="cursor-pointer list-none rounded p-1.5 text-cui-muted hover:bg-cui-light hover:text-cui-text"
+                        aria-label={`More actions for ${lead?.full_name ?? task.subject}`}><MoreHorizontal className="h-4 w-4" /></summary>
+                      <div className="absolute right-0 z-20 mt-1 w-56 rounded-lg border border-cui-border bg-white p-2 shadow-lg">
+                        <TaskSnooze subject={task.subject} timeZone={agency.timeZone ?? undefined} onSave={(iso) => snoozeQueueTask(task, iso)} />
+                      </div>
+                    </details>
                     <button
                       type="button"
                       onClick={() => void completeQueueTask(task, true)}
@@ -1039,7 +1052,7 @@ function LeadsPageInner(): JSX.Element {
             <>
             <p className="mb-2 text-xs text-cui-muted sm:hidden">Swipe horizontally to see more lead details and actions.</p>
             <div role="region" aria-label="Leads table; scroll horizontally for more details and actions" tabIndex={0} className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-cui-primary">
-              <table className="w-full min-w-[1050px] table-fixed text-left text-sm">
+              <table className="w-full min-w-[920px] table-fixed text-left text-sm">
                 <thead className="border-b border-[#e1e6ea] bg-cui-light text-xs uppercase tracking-wide text-cui-muted">
                   <tr>
                     <th className="w-10 px-4 py-2.5">
@@ -1060,7 +1073,7 @@ function LeadsPageInner(): JSX.Element {
                         ['followup', 'Follow-Up', true, 'w-28'],
                         ['source', 'Source', false, 'w-24'],
                         ['created', 'Created', true, 'w-24'],
-                        ['actions', '', false, 'w-36'],
+                        ['actions', '', false, 'w-16'],
                       ] as Array<[string, string, boolean, string]>
                     ).map(([key, label, sortable, width]) => (
                       <th key={key} className={`px-3 py-2.5 font-bold ${width} ${key === 'premium' ? 'text-right' : ''}`}>
@@ -1115,9 +1128,6 @@ function LeadsPageInner(): JSX.Element {
                             {lead.full_name}
                           </button>
                           <p className="truncate text-xs text-cui-muted">{lead.line_of_business || 'No line of business'}</p>
-                          <p className="truncate text-xs text-cui-muted">Owner: {lead.producer_label || 'Unassigned'}{lead.csr_label ? ` · CSR: ${lead.csr_label}` : ''}</p>
-                          {canAssignLeads && !lead.archived_at && isActiveLeadStatus(lead.status)
-                            ? <div className="mt-1"><OpenLeadAssignment id={lead.id} name={lead.full_name} onAssigned={() => void fetchLeads(false)} /></div> : null}
                         </td>
                         <td className="px-3 py-2.5">
                           <p className="max-w-40 truncate text-cui-text">{formatPhone(lead.phone) || '--'}</p>
@@ -1175,39 +1185,23 @@ function LeadsPageInner(): JSX.Element {
                           {new Date(lead.created_at).toLocaleDateString()}
                         </td>
                         <td className="px-3 py-2.5 text-right text-xs" onClick={(event) => event.stopPropagation()}>
-                          <Link
-                            href={`/clients/workspace?lead=${lead.id}`}
-                            aria-label={`Client for ${lead.full_name}`}
-                            className="mr-2 font-semibold text-[#2f353a] hover:underline"
-                          >
-                            Client
-                          </Link>
-                          <button
-                            type="button"
-                            aria-label={`Edit ${lead.full_name}`}
-                            className="mr-2 font-semibold text-cui-primary-strong hover:underline"
-                            onClick={(event) => editLead(lead, event.currentTarget)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`${lead.archived_at ? 'Restore' : 'Archive'} ${lead.full_name}`}
-                            className={`font-semibold hover:underline ${lead.archived_at ? 'text-cui-primary-strong' : 'text-[#c23934]'}`}
-                            onClick={() => void changeArchive(lead.archived_at ? 'restore' : 'archive', [lead.id])}
-                          >
-                            {lead.archived_at ? 'Restore' : 'Archive'}
-                          </button>
-                          {lead.archived_at ? (
-                            <button
-                              type="button"
-                              aria-label={`Delete ${lead.full_name}`}
-                              className="ml-2 font-semibold text-[#c23934] hover:underline"
-                              onClick={() => void changeArchive('delete', [lead.id])}
-                            >
-                              Delete
-                            </button>
-                          ) : null}
+                          <details className="relative ml-auto inline-block text-left">
+                            <summary className="cursor-pointer list-none rounded p-1.5 text-cui-muted hover:bg-cui-light hover:text-cui-text"
+                              aria-label={`More actions for ${lead.full_name}`}><MoreHorizontal className="h-4 w-4" /></summary>
+                            <div className="absolute right-0 z-20 mt-1 w-44 space-y-1 rounded-lg border border-cui-border bg-white p-1 shadow-lg">
+                              <Link href={`/clients/workspace?lead=${lead.id}`} className="crm-button w-full justify-start border-0">Open account</Link>
+                              <button type="button" className="crm-button w-full justify-start border-0"
+                                onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); editLead(lead, event.currentTarget); }}>Edit lead</button>
+                              {canAssignLeads && !lead.archived_at && isActiveLeadStatus(lead.status)
+                                ? <OpenLeadAssignment id={lead.id} name={lead.full_name} onAssigned={() => void fetchLeads(false)} /> : null}
+                              <button type="button" className={`crm-button w-full justify-start border-0 ${lead.archived_at ? '' : 'text-cui-danger'}`}
+                                onClick={() => void changeArchive(lead.archived_at ? 'restore' : 'archive', [lead.id])}>
+                                {lead.archived_at ? 'Restore lead' : 'Archive lead'}
+                              </button>
+                              {lead.archived_at ? <button type="button" className="crm-button w-full justify-start border-0 text-cui-danger"
+                                onClick={() => void changeArchive('delete', [lead.id])}>Delete permanently</button> : null}
+                            </div>
+                          </details>
                         </td>
                       </tr>
                     );

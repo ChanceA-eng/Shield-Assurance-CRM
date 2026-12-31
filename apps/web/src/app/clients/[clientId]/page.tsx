@@ -21,6 +21,7 @@ import { agencyDateTimeInput, agencyInputToIso } from '../../../lib/agency-time'
 import RecordWorkPanel from '../../../components/crm/RecordWorkPanel';
 import QuoteOptionsPanel from '../../../components/crm/QuoteOptionsPanel';
 import PlacementDocuments from '../../../components/crm/PlacementDocuments';
+import UnderwritingPacketExport from '../../../components/crm/UnderwritingPacketExport';
 import PolicyServiceRequests from '../../../components/crm/PolicyServiceRequests';
 import CarrierPortalLink from '../../../components/crm/CarrierPortalLink';
 import { accountLifecycle } from '../../../lib/account-lifecycle';
@@ -1320,6 +1321,7 @@ export default function ClientWorkspacePage(): JSX.Element {
 
               {profileTab === 'files' ? (
                 <div className="space-y-4">
+                  <UnderwritingPacketExport accountId={clientId} />
                   {(searchParams.get('placement_type') === 'policy' || searchParams.get('placement_type') === 'quote')
                     && searchParams.get('placement_id') ? <PlacementDocuments accountId={clientId}
                       type={searchParams.get('placement_type') === 'policy' ? 'policy' : 'quote'}

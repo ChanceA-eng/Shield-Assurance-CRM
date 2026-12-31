@@ -22,7 +22,7 @@ function PortalTile({ platform, viewerId, onPin }: { platform: CarrierPlatform; 
     <ExternalLink className="absolute bottom-3 right-3 h-3.5 w-3.5 text-cui-muted opacity-0 transition group-hover:opacity-100" />
   </>;
   const launchClass = 'flex min-h-14 w-full flex-col items-center justify-center gap-2 focus:outline-none';
-  return <div className="group relative flex min-w-0 flex-col items-center rounded-xl border border-cui-border bg-white p-3 text-center hover:border-cui-primary">
+  return <div className="group relative flex min-w-0 flex-col items-center rounded-md bg-white px-2 py-3 text-center hover:bg-cui-light/60">
     <button type="button" aria-label={platform.pinned ? `Unpin ${platform.name}` : `Pin ${platform.name}`}
       aria-pressed={platform.pinned} onClick={() => onPin(platform)}
       className="absolute right-2 top-2 rounded p-1 text-cui-muted hover:bg-cui-light">

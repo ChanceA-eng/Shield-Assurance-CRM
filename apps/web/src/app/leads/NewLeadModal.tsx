@@ -391,8 +391,9 @@ export default function NewLeadModal({ onClose, onCreated, onAccountCreated }: N
                       <span className="font-semibold">{record.full_name}</span>
                       {record.business ? <span className="text-cui-muted">· {record.business}</span> : null}
                       <span className="text-xs text-cui-muted">matched {record.match.join(' + ')}{record.status ? ` · ${record.status}` : ''}</span>
-                      <button type="button" onClick={() => prefillFrom(record)} className="crm-button">Use details</button>
-                      <Link href={(record.type === 'account' ? `/clients/${record.id}` : `/leads?lead=${record.id}`) as Route} className="crm-button">Open</Link>
+                      <button type="button" onClick={() => prefillFrom(record)} className="text-xs font-semibold text-cui-primary-strong">Use details</button>
+                      <Link href={(record.type === 'account' ? `/clients/${record.id}` : `/leads?lead=${record.id}`) as Route}
+                        className="text-xs font-semibold text-cui-primary-strong hover:text-cui-primary">Open record</Link>
                     </li>
                   ))}
                 </ul>
