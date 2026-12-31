@@ -120,7 +120,7 @@ export default function ClientMaterialsLibrary({ compact = false }: { compact?: 
   };
 
   const remove = async (material: ClientMaterial): Promise<void> => {
-    if (!window.confirm(`Remove "${material.title}" from the client material library?`)) return;
+    if (!window.confirm(`Remove "${material.title}" from Welcome Packets (WP)?`)) return;
     setSaving(true); setError('');
     try {
       await workspaceFetch(`/api/client-materials/${material.id}`, { method: 'DELETE' });
@@ -166,9 +166,9 @@ export default function ClientMaterialsLibrary({ compact = false }: { compact?: 
       {error} <button type="button" className="font-semibold underline" onClick={() => void load()}>Retry</button>
     </p> : null}
     {loading ? <p role="status" className="text-sm text-cui-muted">Loading client materials...</p> : list}
-    {!loading && !materials.length ? <p className="text-sm text-cui-muted">No client materials have been added.</p> : null}
+    {!loading && !materials.length ? <p className="text-sm text-cui-muted">No welcome packets have been added.</p> : null}
     {compact ? null : manager ? <Card>
-      <CardHeader>Add client material</CardHeader>
+      <CardHeader>Add welcome packet</CardHeader>
       <CardBody>
         <form onSubmit={(event) => void upload(event)} className="grid gap-3 md:grid-cols-2">
           <label className="text-xs font-semibold text-cui-muted">Title
@@ -184,20 +184,20 @@ export default function ClientMaterialsLibrary({ compact = false }: { compact?: 
             <input maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)}
               className="crm-input mt-1" placeholder="Used for newly bound policy packets" />
           </label>
-          <FileDropZone label="Client material" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt"
+          <FileDropZone label="Welcome packet file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt"
             className="md:col-span-2" disabled={saving} selectedNames={file ? [file.name] : []}
             hint="PDF, Office, image, or text · 25 MB maximum"
             onFiles={(files) => setFile(files[0] ?? null)} resetAfterSelection />
           <div className="md:col-span-2">
             <button type="submit" disabled={saving || !file || !title.trim()} className="crm-button-primary">
-              {saving ? 'Uploading...' : 'Add to library'}
+              {saving ? 'Uploading...' : 'Add welcome packet'}
             </button>
           </div>
         </form>
       </CardBody>
     </Card> : null}
-    {!compact ? <a href="/policies" className="inline-flex items-center gap-1 text-sm font-semibold text-cui-primary">
-      Back to policies <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+    {!compact ? <a href="/" className="inline-flex items-center gap-1 text-sm font-semibold text-cui-primary">
+      Back to dashboard <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
     </a> : null}
   </div>;
 }

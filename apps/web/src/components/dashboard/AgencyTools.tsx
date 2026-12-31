@@ -21,7 +21,7 @@ export default function AgencyTools(): JSX.Element {
     try {
       setData(await workspaceFetch<ClientMaterialsResponse>('/api/client-materials'));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Agency tools could not be loaded.');
+      setError(failure instanceof Error ? failure.message : 'Welcome packets could not be loaded.');
     }
   }, []);
 
@@ -42,14 +42,14 @@ export default function AgencyTools(): JSX.Element {
   return <Card>
     <CardHeader actions={data?.manager
       ? <a href="/client-materials" className="inline-flex items-center gap-1 text-xs font-semibold text-cui-primary">
-        <Settings2 className="h-3.5 w-3.5" aria-hidden="true" /> Manage tools
+        <Settings2 className="h-3.5 w-3.5" aria-hidden="true" /> Manage WP
       </a>
-      : undefined}>Agency tools</CardHeader>
+      : undefined}>Welcome Packets (WP)</CardHeader>
     <CardBody>
       {error ? <p role="alert" className="mb-3 text-sm text-cui-danger">{error}{' '}
         <button type="button" className="font-semibold underline" onClick={() => void load()}>Retry</button>
       </p> : null}
-      {!data && !error ? <div role="status" className="h-20 animate-pulse rounded-lg bg-cui-light" aria-label="Loading agency tools" /> : null}
+      {!data && !error ? <div role="status" className="h-20 animate-pulse rounded-lg bg-cui-light" aria-label="Loading welcome packets" /> : null}
       {data?.materials.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {data.materials.map((material) => <article key={material.id} className="flex min-w-0 items-center gap-3 rounded-lg border border-cui-border bg-white p-3">
           <span className="rounded-lg bg-cui-primary/10 p-2 text-cui-primary-strong">
@@ -72,8 +72,8 @@ export default function AgencyTools(): JSX.Element {
           </button>
         </article>)}
       </div> : data ? <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-cui-muted">No client materials available.</p>
-        {data.manager ? <a href="/client-materials" className="crm-button-primary">Add tools</a> : null}
+        <p className="text-sm text-cui-muted">No welcome packets available.</p>
+        {data.manager ? <a href="/client-materials" className="crm-button-primary">Add WP</a> : null}
       </div> : null}
     </CardBody>
   </Card>;
