@@ -11,6 +11,7 @@ import {
 } from '../../lib/carrier-portals';
 import { CarrierCode } from '../crm/CarrierPortalLink';
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import WelcomePacketsTool from './WelcomePacketsTool';
 
 function PortalTile({ platform, viewerId, onPin }: { platform: CarrierPlatform; viewerId: string; onPin: (platform: CarrierPlatform) => void }): JSX.Element {
   const code = carrierCodeFor(platform, viewerId);
@@ -62,11 +63,19 @@ export default function CarrierQuickLaunch(): JSX.Element | null {
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Favorite could not be updated.'); }
   };
 
-  if (!data && error) return <Card><CardBody><p role="alert" className="text-sm text-cui-danger">{error} <button className="underline" onClick={() => void load()}>Retry</button></p></CardBody></Card>;
-  if (!data?.platforms.length) return data?.manager ? <Card><CardBody className="flex items-center justify-between gap-3">
-    <p className="text-sm text-cui-muted">No carrier portals configured.</p>
-    <Link href="/settings?tab=carriers" className="crm-button-primary">Add carriers</Link>
-  </CardBody></Card> : null;
+  if (!data && error) return <div className="space-y-5">
+    <Card><CardBody><p role="alert" className="text-sm text-cui-danger">{error} <button className="underline" onClick={() => void load()}>Retry</button></p></CardBody></Card>
+    <Card><CardHeader>Agency tools</CardHeader><CardBody>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"><WelcomePacketsTool /></div>
+    </CardBody></Card>
+  </div>;
+  if (!data?.platforms.length) return <Card>
+    <CardHeader actions={data?.manager ? <Link href="/settings?tab=carriers" className="text-xs font-semibold text-cui-primary">Manage</Link> : undefined}>Agency tools</CardHeader>
+    <CardBody>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"><WelcomePacketsTool /></div>
+      {data?.manager ? <p className="mt-3 text-xs text-cui-muted">Add carrier or website tools in Settings.</p> : null}
+    </CardBody>
+  </Card>;
 
   const { carrierPortals, agencyTools } = splitCarrierLauncherPlatforms(data.platforms);
   const pinned = carrierPortals.filter((platform) => platform.pinned).slice(0, 6);
@@ -93,15 +102,16 @@ export default function CarrierQuickLaunch(): JSX.Element | null {
       </div> : <p className="text-sm text-cui-muted">{showAll ? 'No portals match this search.' : 'No portals are pinned yet. Open the full directory to choose favorites.'}</p>}
     </CardBody>
     </Card>}
-    {agencyTools.length > 0 && <Card>
+    <Card>
       <CardHeader actions={data.manager ? <Link href="/settings?tab=carriers"
         className="text-xs font-semibold text-cui-primary">Manage</Link> : undefined}>Agency tools</CardHeader>
       <CardBody>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {agencyTools.map((platform) => <PortalTile key={platform.id} platform={platform} viewerId={data.viewer_id}
             onPin={(item) => void togglePin(item)} />)}
+          <WelcomePacketsTool />
         </div>
       </CardBody>
-    </Card>}
+    </Card>
   </div>;
 }

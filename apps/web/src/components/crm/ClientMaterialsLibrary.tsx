@@ -40,7 +40,7 @@ export async function openMaterial(material: ClientMaterial, download: boolean):
   setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
 }
 
-export default function ClientMaterialsLibrary(): JSX.Element {
+export default function ClientMaterialsLibrary({ showBack = true }: { showBack?: boolean }): JSX.Element {
   const [materials, setMaterials] = useState<ClientMaterial[]>([]);
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -137,6 +137,6 @@ export default function ClientMaterialsLibrary(): JSX.Element {
         </button></div>
       </form></CardBody>
     </Card> : null}
-    <a href="/" className="inline-flex items-center gap-1 text-sm font-semibold text-cui-primary">Back to dashboard <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
+    {showBack ? <a href="/" className="inline-flex items-center gap-1 text-sm font-semibold text-cui-primary">Back to dashboard <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a> : null}
   </div>;
 }
