@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, BellRing, ChevronDown, ClipboardList, LogOut, Menu, MessageSquare, Shield, User, UserPlus } from 'lucide-react';
+import { ArrowLeft, Bell, BellRing, ChevronDown, ClipboardList, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Shield, User, UserPlus } from 'lucide-react';
 import { useNav } from '../../context/NavContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { createSupabaseBrowserAuthClient } from '../../lib/supabase-auth-browser';
@@ -45,7 +45,7 @@ function Breadcrumbs(): JSX.Element {
 }
 
 export default function AppHeader(): JSX.Element {
-  const { toggleNav } = useNav();
+  const { isNavOpen, toggleNav } = useNav();
   const pathname = usePathname();
   const isCommunication = pathname === '/communication';
   const { back, previousHref, confirmLeave } = useWorkspaceNavigation();
@@ -123,21 +123,22 @@ export default function AppHeader(): JSX.Element {
   return (
     <header className={`flex h-14 shrink-0 items-center border-b border-cui-border bg-cui-panel shadow-card ${isCommunication ? 'gap-1 px-2 sm:gap-3 sm:px-4' : 'gap-2 px-3 sm:gap-3 sm:px-4'}`}>
       <a href="#crm-main" className="sr-only z-50 focus:not-sr-only focus:absolute focus:left-3 focus:top-2 focus:rounded-lg focus:bg-cui-panel focus:px-3 focus:py-2 focus:text-cui-text">Skip to content</a>
-      <Link href={full ? '/' : landing} aria-label="Shield Assurance CRM home" prefetch={full ? undefined : false} className="flex items-center gap-2 pr-2">
+      <button
+        type="button"
+        onClick={toggleNav}
+        aria-label={isNavOpen ? 'Close navigation' : 'Open navigation'}
+        aria-expanded={isNavOpen}
+        className="rounded p-1.5 text-cui-muted transition hover:bg-cui-light hover:text-cui-text"
+      >
+        {isNavOpen ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}
+      </button>
+
+      <Link href={full ? '/' : landing} aria-label="Shield Assurance CRM home" prefetch={full ? undefined : false} className="flex items-center gap-2 border-l border-cui-border pl-3 pr-2">
         <Shield className="h-6 w-6 text-cui-primary" />
         <span className="hidden text-base font-bold tracking-tight text-cui-text sm:inline">
           Shield <span className="font-normal text-cui-muted">Assurance</span>
         </span>
       </Link>
-
-      <button
-        type="button"
-        onClick={toggleNav}
-        aria-label="Toggle navigation"
-        className="rounded p-1.5 text-cui-muted transition hover:bg-cui-light hover:text-cui-text"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
 
       {full && (pathname !== '/' || previousHref) ? <button type="button" onClick={back} aria-label="Back"
         title={`Back to ${previousHref ?? navigationFallback(pathname)}`}

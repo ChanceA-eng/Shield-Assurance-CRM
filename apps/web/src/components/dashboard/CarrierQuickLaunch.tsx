@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Search, Star } from 'lucide-react';
+import { ExternalLink, Pin, Search } from 'lucide-react';
 import { workspaceFetch } from '../../lib/workspace-fetch';
 import { invalidateCarrierPortals } from '../../lib/carrier-portal-client';
 import {
@@ -25,9 +25,10 @@ function PortalTile({ platform, viewerId, onPin }: { platform: CarrierPlatform; 
   const launchClass = 'flex min-h-14 w-full flex-col items-center justify-center gap-2 focus:outline-none';
   return <div className="group relative flex min-w-0 flex-col items-center rounded-md bg-white px-2 py-3 text-center hover:bg-cui-light/60">
     <button type="button" aria-label={platform.pinned ? `Unpin ${platform.name}` : `Pin ${platform.name}`}
+      title={platform.pinned ? `Pinned to dashboard` : `Pin ${platform.name} to dashboard`}
       aria-pressed={platform.pinned} onClick={() => onPin(platform)}
-      className="absolute right-2 top-2 rounded p-1 text-cui-muted hover:bg-cui-light">
-      <Star className={`h-4 w-4 ${platform.pinned ? 'fill-amber-400 text-amber-500' : ''}`} />
+      className={`absolute right-1.5 top-1.5 rounded p-1.5 transition hover:bg-cui-light ${platform.pinned ? 'text-cui-primary-strong' : 'text-cui-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
+      <Pin className={`h-4 w-4 ${platform.pinned ? 'fill-cui-primary/15' : ''}`} aria-hidden="true" />
     </button>
     {isWebsiteAdminPortal(platform.portal_url)
       ? <form method="post" action="/api/website-admin/sso" target="_blank" className="w-full">

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { radarBucketLabels, radarBuckets, radarCategories, radarCategoryLabels, type RadarBucket } from '../../lib/dashboard-radar';
 import type { RadarTaskSummary } from '../../lib/dashboard-radar-tasks';
@@ -50,19 +51,26 @@ export default function PersonalTaskRadar({ agent, onReady }: { agent: string; o
             {radarBuckets.map((item) => {
               const count = Object.values(summary.counts[item]).reduce((total, value) => total + value, 0);
               return <button key={item} type="button" className="crm-tab" aria-pressed={bucket === item}
-                onClick={() => setBucket(item)}>{radarBucketLabels[item]} ({count})</button>;
+                onClick={() => setBucket(item)}>
+                {radarBucketLabels[item]}
+                <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[11px] ${bucket === item ? 'bg-white/20 text-white' : 'bg-cui-light text-cui-muted'}`}>{count}</span>
+              </button>;
             })}
           </div>
           <div className="divide-y divide-cui-border">
             {radarCategories.map((category) => {
               const params = new URLSearchParams({ radarAgent: agent, radarBucket: bucket, radarCategory: category });
               return <Link key={category} href={`/tasks?${params.toString()}`}
-                className={`flex items-center justify-between border-l-2 py-2 pl-3 text-sm hover:bg-cui-light ${bucket === 'overdue' ? 'border-cui-danger/60' : 'border-transparent'}`}>
-                <span>{radarCategoryLabels[category]}</span><span className="font-semibold">{summary.counts[bucket][category]} →</span>
+                className={`group flex items-center justify-between border-l-2 py-2 pl-3 pr-1 text-sm hover:bg-cui-light ${bucket === 'overdue' ? 'border-cui-danger/60' : 'border-transparent'}`}>
+                <span className="text-cui-text group-hover:text-cui-primary-strong">{radarCategoryLabels[category]}</span>
+                <span className="flex items-center gap-1 text-cui-muted">
+                  <span className="min-w-6 rounded-full bg-cui-light px-1.5 py-0.5 text-center font-semibold text-cui-text">{summary.counts[bucket][category]}</span>
+                  <ChevronRight className="h-4 w-4 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
+                </span>
               </Link>;
             })}
           </div>
-          <Link href="/tasks" className="mt-4 inline-block text-xs font-semibold text-cui-primary-strong hover:underline">View tasks →</Link>
+          <Link href="/tasks" className="mt-4 inline-block text-xs font-semibold text-cui-primary-strong hover:underline">View all tasks</Link>
         </>}
     </CardBody>
   </Card>;

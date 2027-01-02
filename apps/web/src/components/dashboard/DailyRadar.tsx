@@ -45,10 +45,16 @@ function ReplyRadar({ agent, onReady }: { agent: string; onReady: () => void }):
           <button type="button" className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button></p>
         : !data ? <p className="text-sm text-cui-muted">Message access unavailable.</p>
         : <>
-          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <span className="font-semibold">Unread conversations: {data.unread}</span>
-            <span className="text-cui-muted">Waiting 24h+: {data.waiting.count}{data.uncertain > 0 ? '+' : ''}</span>
-            {data.uncertain > 0 && <span className="text-cui-muted">Reply status to verify: {data.uncertain}</span>}
+          <div className="mb-3 grid grid-cols-2 gap-2 text-sm">
+            <div className="rounded-lg bg-cui-light/60 px-3 py-2">
+              <span className="block text-xs text-cui-muted">Unread</span>
+              <strong className="text-cui-text">{data.unread}</strong>
+            </div>
+            <div className="rounded-lg bg-cui-light/60 px-3 py-2">
+              <span className="block text-xs text-cui-muted">Waiting over 24 hours</span>
+              <strong className="text-cui-text">{data.waiting.count}</strong>
+            </div>
+            {data.uncertain > 0 ? <p className="col-span-2 text-xs font-semibold text-amber-700">Verify {data.uncertain} reply status{data.uncertain === 1 ? '' : 'es'}</p> : null}
           </div>
           {data.previews.length ? <ul className="max-h-80 divide-y divide-cui-border overflow-y-auto">
             {data.previews.map((item) => <li key={item.key}>
@@ -66,7 +72,7 @@ function ReplyRadar({ agent, onReady }: { agent: string; onReady: () => void }):
               </Link>
             </li>)}
           </ul> : <p className="py-3 text-sm text-cui-muted">No unread conversations.</p>}
-          <Link href="/communication" className="mt-4 inline-block text-xs font-semibold text-cui-primary-strong hover:underline">Open Communication →</Link>
+          <Link href="/communication" className="mt-4 inline-block text-xs font-semibold text-cui-primary-strong hover:underline">Open communication</Link>
         </>}
   </section>;
 }
