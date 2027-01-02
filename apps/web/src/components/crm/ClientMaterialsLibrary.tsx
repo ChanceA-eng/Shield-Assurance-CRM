@@ -40,7 +40,17 @@ export async function openMaterial(material: ClientMaterial, download: boolean):
   setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
 }
 
-export default function ClientMaterialsLibrary({ showBack = true }: { showBack?: boolean }): JSX.Element {
+export default function ClientMaterialsLibrary({
+  showBack = true,
+  manage = false,
+  onManagerChange,
+  onDirtyChange,
+}: {
+  showBack?: boolean;
+  manage?: boolean;
+  onManagerChange?: (manager: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}): JSX.Element {
   const [materials, setMaterials] = useState<ClientMaterial[]>([]);
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -55,11 +65,13 @@ export default function ClientMaterialsLibrary({ showBack = true }: { showBack?:
     try {
       const response = await workspaceFetch<LibraryResponse>('/api/client-materials');
       setMaterials(response.materials); setManager(response.manager);
+      onManagerChange?.(response.manager);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Welcome Packets could not be loaded.');
     } finally { setLoading(false); }
-  }, []);
+  }, [onManagerChange]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { onDirtyChange?.(manage && Boolean(file || title || description || category !== 'welcome')); }, [category, description, file, manage, onDirtyChange, title]);
 
   const upload = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
@@ -74,12 +86,13 @@ export default function ClientMaterialsLibrary({ showBack = true }: { showBack?:
         throw new Error(payload.message ?? 'Packet upload failed.');
       }
       setFile(null); setTitle(''); setDescription(''); setCategory('welcome'); await load();
+      onDirtyChange?.(false);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Packet upload failed.');
     } finally { setSaving(false); }
   };
   const remove = async (material: ClientMaterial): Promise<void> => {
-    if (!window.confirm(`Remove "${material.title}" from Welcome Packets (WP)?`)) return;
+    if (!window.confirm(`Remove "${material.title}" from Welcome Packets?`)) return;
     setSaving(true); setError('');
     try {
       await workspaceFetch(`/api/client-materials/${material.id}`, { method: 'DELETE' });
@@ -106,7 +119,7 @@ export default function ClientMaterialsLibrary({ showBack = true }: { showBack?:
                 className="crm-button min-h-8 px-2 py-1"><Printer className="h-3.5 w-3.5" aria-hidden="true" /> Preview / print</button>
               <button type="button" disabled={saving} onClick={() => void openMaterial(material, true).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Packet download failed.'))}
                 className="crm-button min-h-8 px-2 py-1"><Download className="h-3.5 w-3.5" aria-hidden="true" /> Download</button>
-              {manager && !material.builtin ? <button type="button" disabled={saving} onClick={() => void remove(material)}
+              {manage && manager && !material.builtin ? <button type="button" disabled={saving} onClick={() => void remove(material)}
                 className="ml-auto inline-flex items-center gap-1 text-cui-danger"><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Remove</button> : null}
             </div>
           </div>
@@ -114,7 +127,7 @@ export default function ClientMaterialsLibrary({ showBack = true }: { showBack?:
       </article>)}
     </div>}
     {!loading && !materials.length ? <p className="text-sm text-cui-muted">No Welcome Packets have been added.</p> : null}
-    {manager ? <Card>
+    {manage && manager ? <Card>
       <CardHeader>Add Welcome Packet</CardHeader>
       <CardBody><form onSubmit={(event) => void upload(event)} className="grid gap-3 md:grid-cols-2">
         <label className="text-xs font-semibold text-cui-muted">Title
@@ -132,7 +145,7 @@ export default function ClientMaterialsLibrary({ showBack = true }: { showBack?:
           <input required type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt" disabled={saving}
             onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" />
         </label>
-        <div className="md:col-span-2"><button type="submit" disabled={saving || !file || !title.trim()} className="crm-button-primary">
+        <div className="md:col-span-2"><button type="submit" disabled={saving} className="crm-button-primary">
           {saving ? 'Uploading...' : 'Add Welcome Packet'}
         </button></div>
       </form></CardBody>

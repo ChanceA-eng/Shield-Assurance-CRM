@@ -114,6 +114,16 @@ h1, h2, h3 {
     @apply min-h-9 w-full min-w-0 rounded-lg border border-cui-border bg-cui-panel px-3 py-2 text-sm text-cui-text placeholder:text-cui-muted focus:border-cui-primary focus:outline-none focus:ring-2 focus:ring-cui-primary/20 disabled:cursor-not-allowed disabled:bg-cui-light disabled:opacity-60;
   }
 
+  .crm-shell :where(input, select, textarea)[required]:invalid,
+  .crm-shell :where(input, select, textarea)[aria-invalid='true'] {
+    @apply border-cui-danger ring-2 ring-cui-danger/25;
+  }
+
+  .crm-shell label:has(input[required]:invalid, select[required]:invalid, textarea[required]:invalid),
+  .crm-shell label:has(input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true']) {
+    @apply text-cui-danger;
+  }
+
   .crm-tabs {
     @apply flex gap-1 overflow-x-auto rounded-xl border border-cui-border bg-cui-panel p-1 shadow-card;
     scrollbar-width: none;
