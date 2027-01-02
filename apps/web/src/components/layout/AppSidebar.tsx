@@ -153,8 +153,6 @@ function SidebarNavigation(): JSX.Element {
         <span>Dashboard</span>
       </Link>
 
-      <p className="px-4 pb-1 pt-4 text-[11px] font-bold uppercase tracking-wider text-cui-muted">Menu</p>
-
       {navigationCategories.map((category) => {
         const Icon = iconMap[category.icon] ?? LayoutGrid;
         const isOpen = openGroups.has(category.id);
